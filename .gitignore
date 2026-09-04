@@ -1,0 +1,40 @@
+# ---- 密钥与环境 ----
+.env
+.env.local
+
+# ---- 系统文件 ----
+.DS_Store
+
+# ---- Python ----
+*.pyc
+__pycache__/
+.pytest_cache/
+.venv/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Node / Web 构建 ----
+node_modules/
+dist/
+
+# ---- 已废弃的 Flutter 端（待移出项目归档，不入库） ----
+app/
+release/
+
+# ---- 运行时数据：数据库、TTS/听力音频缓存、试卷解析产物 ----
+work/
+
+# ---- 大体积资料：真题原卷 PDF（词表 txt 仍入库） ----
+data/exams/
+
+# ---- 旧版 MVP 与中间产物（待归档/可再生产物） ----
+mvp-v0-2-1-web-text/
+output/
+outputs/
+tmp/
+
+# ---- 日志 ----
+*.log
+
+# ---- 项目外归档目录 ----
+_archive/

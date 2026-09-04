@@ -1,0 +1,11 @@
+node_modules/
+dist/
+work/
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+.git/
+*.sqlite
+.qoderworkcn/
