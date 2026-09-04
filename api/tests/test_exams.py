@@ -5,6 +5,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+# exams 已拆为包；patch 内部协作函数时必须指向调用方子模块的命名空间
+from api.services.exams import jobs as exam_jobs
+
 
 def sample_exam_markdown() -> str:
     lines = ["# sample", "## Section I", "### Part A"]
@@ -46,7 +49,7 @@ def exam_app(tmp_path, monkeypatch):
     monkeypatch.setattr(deps, "DB_PATH", tmp_path / "exam.sqlite")
     monkeypatch.setattr(deps, "EXAM_DIR", tmp_path / "exams")
     monkeypatch.setattr(deps, "env_path", lambda: tmp_path / "settings.env")
-    monkeypatch.setattr(exam_service, "_launch", lambda _job_id: None)
+    monkeypatch.setattr(exam_jobs, "_launch", lambda _job_id: None)
     main.init_db()
     return TestClient(main.app), deps, exam_service
 
@@ -381,19 +384,19 @@ def test_exam_job_reports_pipeline_states_and_resumes_queue(tmp_path, monkeypatc
     paper_id = paper["id"]
     job_id = paper["latest_job"]["id"]
     launched: list[str] = []
-    monkeypatch.setattr(exam_service, "_launch", lambda value: launched.append(value))
+    monkeypatch.setattr(exam_jobs, "_launch", lambda value: launched.append(value))
     exam_service.resume_jobs()
     assert job_id in launched
 
     states: list[str] = []
-    monkeypatch.setattr(exam_service, "_update_paper_status", lambda _paper_id, status, **_kwargs: states.append(status))
-    monkeypatch.setattr(exam_service, "find_mineru", lambda: None)
+    monkeypatch.setattr(exam_jobs, "_update_paper_status", lambda _paper_id, status, **_kwargs: states.append(status))
+    monkeypatch.setattr(exam_jobs, "find_mineru", lambda: None)
     monkeypatch.setattr(
-        exam_service,
+        exam_jobs,
         "_content_entries_from_bundle",
         lambda _bundle, _source: ([], ["1. sample page"], sample_exam_markdown(), "text-layer"),
     )
-    monkeypatch.setattr(exam_service, "_render_pages", lambda _source, _pages: 1)
+    monkeypatch.setattr(exam_jobs, "_render_pages", lambda _source, _pages: 1)
     source = Path(paper["original_path"] or exam_service.paper_dir(paper_id) / "original.pdf")
     exam_service._run_paper_job(job_id, paper_id, source)
     assert states == ["converting", "extracting", "validating"]
