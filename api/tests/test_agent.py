@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import json
+
+from api.tests.helpers import fresh_app
+
+
+def test_agent_rotates_key_pool_across_requests(monkeypatch):
+    from api.services import agent as agent_service
+
+    monkeypatch.setenv("SENSENOVA_AGENT_ENABLED", "true")
+    monkeypatch.setenv("SENSENOVA_API_KEYS", "key-one,key-two")
+    monkeypatch.delenv("SENSENOVA_API_KEY", raising=False)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_CURSOR", 0)
+    authorizations = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [{
+                    "message": {
+                        "content": '{"text":"approach","item_type":"word","meaning_zh":"方法"}',
+                    }
+                }]
+            }
+
+    def fake_post(*_args, **kwargs):
+        authorizations.append(kwargs["headers"]["Authorization"])
+        return FakeResponse()
+
+    monkeypatch.setattr(agent_service.httpx, "post", fake_post)
+    first, first_provider = agent_service.sensenova_lookup("approach", lambda: None)
+    second, second_provider = agent_service.sensenova_lookup("maintain", lambda: None)
+
+    assert first and second
+    assert first_provider == second_provider == "sensenova"
+    assert authorizations == ["Bearer key-one", "Bearer key-two"]
+
+
+def test_agent_fails_over_to_next_key_after_provider_error(monkeypatch):
+    from api.services import agent as agent_service
+
+    import httpx
+
+    monkeypatch.setenv("SENSENOVA_AGENT_ENABLED", "true")
+    monkeypatch.setenv("SENSENOVA_API_KEYS", "key-one,key-two")
+    monkeypatch.delenv("SENSENOVA_API_KEY", raising=False)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_CURSOR", 0)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_STATES", {})
+    authorizations = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [{"message": {"content": '{"text":"approach","item_type":"word","meaning_zh":"方法"}'}}]
+            }
+
+    def fake_post(*_args, **kwargs):
+        authorizations.append(kwargs["headers"]["Authorization"])
+        if len(authorizations) == 1:
+            raise httpx.ReadTimeout("first key timed out")
+        return FakeResponse()
+
+    monkeypatch.setattr(agent_service.httpx, "post", fake_post)
+    result, provider = agent_service.sensenova_lookup("approach", lambda: None)
+
+    assert result and result["meaning_zh"] == "方法"
+    assert provider == "sensenova"
+    assert authorizations == ["Bearer key-one", "Bearer key-two"]
+
+
+def test_agent_adds_requested_words(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+
+    first = client.post("/api/agent/chat", json={"message": "我想学习 apple，banana 的单词"}).json()
+
+    assert [item["text"] for item in first["created_items"]] == ["apple", "banana"]
+    assert first["created_items"][0]["meaning_zh"] == "苹果"
+    assert first["created_items"][1]["meaning_zh"] == "香蕉"
+
+    second = client.post("/api/agent/chat", json={"message": "学习 apple，banana"}).json()
+    assert second["created_items"] == []
+    assert [item["text"] for item in second["existing_items"]] == ["apple", "banana"]
+
+
+def test_agent_uses_function_tool_calls(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("SENSENOVA_AGENT_ENABLED", "true")
+    monkeypatch.setenv("SENSENOVA_API_KEY", "test-key")
+
+    from api.services import agent as agent_service
+    from api.services.agent_tools import ADD_LEARNING_ITEMS_TOOL
+
+    captured: dict = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "call_add_learning_items",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "add_learning_items",
+                                        "arguments": json.dumps(
+                                            {
+                                                "items": [
+                                                    {
+                                                        "text": "resilient",
+                                                        "item_type": "word",
+                                                        "meaning_zh": "有韧性的",
+                                                        "priority": "core",
+                                                    }
+                                                ]
+                                            },
+                                            ensure_ascii=False,
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+
+    def fake_post(*args, **kwargs):
+        captured["payload"] = kwargs["json"]
+        return FakeResponse()
+
+    monkeypatch.setattr(agent_service.httpx, "post", fake_post)
+
+    result = client.post("/api/agent/chat", json={"message": "学习 resilient"}).json()
+
+    assert captured["payload"]["tools"] == [ADD_LEARNING_ITEMS_TOOL]
+    assert captured["payload"]["tool_choice"] == "auto"
+    assert result["provider"] == "sensenova"
+    assert [item["text"] for item in result["created_items"]] == ["resilient"]
+    assert result["created_items"][0]["meaning_zh"] == "有韧性的"
+
+
+def test_agent_extracts_dictionary_entries_without_definition_noise(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    dictionary_text = (
+        "volatilize /vɒ'lætɪlaɪz/ vt. 使挥发；使气化 "
+        "change or cause to change from a solid or liquid to a vapor. "
+        "cellular /'seljʊlə/ adj. 细胞的 connected with the cells of a plant or animal. "
+        "detect /dɪ'tekt/ vt. 发现；查明 notice or discover sth, especially sth that is not easy to see, hear, etc. "
+        "olfactory sensory relating to or using senses of sight, hearing, smell, taste or touch. "
+        "soldering iron circuit chip install technicality navigation prompt facial-recognition "
+        "revive restore cardiac tablet monitor disengaged intense."
+    )
+
+    result = client.post("/api/agent/chat", json={"message": dictionary_text}).json()
+
+    assert result["provider"] == "dictionary_parser"
+    assert [item["text"] for item in result["created_items"]] == ["volatilize", "cellular", "detect"]
+    assert result["created_items"][0]["meaning_zh"] == "使挥发；使气化"
+    assert result["created_items"][1]["meaning_zh"] == "细胞的"
+    assert result["created_items"][2]["meaning_zh"] == "发现；查明"
+    assert "connected with the cells" not in [item["text"] for item in result["created_items"]]
+    assert "vt" not in [item["text"] for item in result["created_items"]]
+    assert result["existing_items"] == []
+    items = client.get("/api/items").json()["items"]
+    assert len(items) == 3
+
+
+def test_agent_ignores_long_non_dictionary_text(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    long_text = (
+        "This paragraph explains that a cellular process can be connected with the cells of a plant or animal. "
+        "It may mention dedication, insert, revive, cardiac, tablet, monitor, intense, navigation and prompt, "
+        "but it is not asking the system to create learning items and does not include dictionary entries. "
+    ) * 4
+
+    result = client.post("/api/agent/chat", json={"message": long_text}).json()
+
+    assert result["created_items"] == []
+    assert result["existing_items"] == []
+    assert "没有识别到明确" in result["reply"]
+    assert client.get("/api/items").json()["items"] == []
