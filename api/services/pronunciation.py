@@ -1,15 +1,25 @@
 from __future__ import annotations
 
+import hashlib
 import re
+import sqlite3
+import time
 from html import unescape
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
+from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
 
 from api.config import FREE_DICTIONARY_API_URL, WIKIMEDIA_COMMONS_API_URL
-from api.utils import normalize_term
+from api.utils import normalize_term, row_to_dict
+
+PRONUNCIATION_LOOKUP_TIMEOUT_SECONDS = 8.0
+PRONUNCIATION_DOWNLOAD_TIMEOUT_SECONDS = 10.0
+PRONUNCIATION_DOWNLOAD_BUDGET_SECONDS = 12.0
+MAX_SAVED_PRONUNCIATIONS = 2
 
 
 def _accent_for(audio_url: str) -> str:
@@ -73,7 +83,7 @@ def lookup_lingua_libre(text: str) -> dict[str, Any]:
             },
             headers={"User-Agent": "VocabularyInternalization/1.0"},
             follow_redirects=True,
-            timeout=5,
+            timeout=PRONUNCIATION_LOOKUP_TIMEOUT_SECONDS,
         )
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail="Wikimedia 真人发音服务暂时不可用") from exc
@@ -130,7 +140,7 @@ def lookup_free_dictionary(text: str) -> dict[str, Any]:
             url,
             headers={"User-Agent": "VocabularyInternalization/1.0"},
             follow_redirects=True,
-            timeout=5,
+            timeout=PRONUNCIATION_LOOKUP_TIMEOUT_SECONDS,
         )
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail="真人发音服务暂时不可用，请稍后重试") from exc
@@ -204,3 +214,214 @@ def lookup_pronunciation(text: str) -> dict[str, Any]:
     if failures:
         raise HTTPException(status_code=502, detail="真人发音源均不可用，请检查网络后重试")
     raise HTTPException(status_code=502, detail="真人发音查询失败，请重试")
+
+
+def _audio_format(audio_url: str, content_type: str | None = None) -> str:
+    """Infer the audio container format from the URL suffix or content type."""
+    suffix = urlsplit(audio_url).path.lower()
+    for fmt in (".wav", ".mp3", ".ogg", ".m4a", ".webm"):
+        if suffix.endswith(fmt):
+            return fmt[1:]
+    if content_type:
+        main = content_type.split(";")[0].strip().lower()
+        mapping = {
+            "audio/wav": "wav",
+            "audio/x-wav": "wav",
+            "audio/mpeg": "mp3",
+            "audio/mp3": "mp3",
+            "audio/ogg": "ogg",
+            "application/ogg": "ogg",
+            "audio/mp4": "m4a",
+            "audio/x-m4a": "m4a",
+            "audio/webm": "webm",
+        }
+        if main in mapping:
+            return mapping[main]
+    return "mp3"
+
+
+def download_audio_file(
+    audio_url: str,
+    timeout: float = PRONUNCIATION_DOWNLOAD_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    """Download one human recording; return its bytes and inferred format."""
+    response = httpx.get(
+        audio_url,
+        headers={"User-Agent": "VocabularyInternalization/1.0"},
+        follow_redirects=True,
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    if not response.content:
+        raise HTTPException(status_code=502, detail="真人音频下载内容为空")
+    return response.content, _audio_format(audio_url, response.headers.get("content-type"))
+
+
+def _download_with_retry(
+    audio_url: str,
+    timeout: float = PRONUNCIATION_DOWNLOAD_TIMEOUT_SECONDS,
+) -> tuple[bytes, str]:
+    """Download with bounded backoff for Wikimedia rate limiting (429)."""
+    deadline = time.monotonic() + timeout
+    last_error: Exception | None = None
+    for attempt in range(3):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            return download_audio_file(audio_url, timeout=remaining)
+        except httpx.HTTPStatusError as exc:
+            last_error = exc
+            if exc.response.status_code == 429 and attempt < 2:
+                time.sleep(min(3 * (attempt + 1), max(0, deadline - time.monotonic())))
+                continue
+            raise
+        except httpx.RequestError as exc:
+            last_error = exc
+            if attempt < 2:
+                time.sleep(min(2 * (attempt + 1), max(0, deadline - time.monotonic())))
+                continue
+            raise
+    if last_error is not None:
+        raise last_error
+    raise httpx.TimeoutException("真人音频下载超时")
+
+
+def local_audio_url(file_name: str) -> str:
+    return f"/api/pronunciation-audio/{file_name}"
+
+
+def saved_pronunciations(
+    conn: sqlite3.Connection,
+    text: str,
+    audio_dir: Path,
+) -> dict[str, Any]:
+    """Return locally saved human recordings for one term, or an empty result.
+
+    This is the persistent store the frontend reads on every card open, so a
+    recording fetched once can be played directly later without another lookup.
+    """
+    term = normalize_term(text)
+    rows = conn.execute(
+        """
+        SELECT * FROM pronunciation_audio_assets
+        WHERE normalized_text = ?
+        ORDER BY created_at ASC, id ASC
+        """,
+        (term,),
+    ).fetchall()
+    phonetics: list[dict[str, Any]] = []
+    provider = ""
+    source_urls: list[str] = []
+    for row in rows:
+        asset = row_to_dict(row)
+        if not asset:
+            continue
+        file_path = audio_dir / Path(asset["file_path"]).name
+        if not file_path.exists():
+            continue
+        phonetics.append({
+            "audio_url": local_audio_url(file_path.name),
+            "phonetic": asset["phonetic"],
+            "accent": asset["accent"],
+            "source_url": asset["source_url"],
+            "license_name": asset["license_name"],
+            "license_url": asset["license_url"],
+            "speaker": asset["speaker"],
+            "saved": True,
+        })
+        provider = provider or asset["provider"]
+        if asset["source_url"] and asset["source_url"] not in source_urls:
+            source_urls.append(asset["source_url"])
+    return {
+        "provider": provider,
+        "word": term,
+        "phonetics": phonetics,
+        "source_urls": source_urls,
+        "saved": True,
+    }
+
+
+def ensure_pronunciation(
+    conn: sqlite3.Connection,
+    text: str,
+    audio_dir: Path,
+) -> dict[str, Any]:
+    """Return saved recordings, or look the term up and persist every hit.
+
+    Once fetched, the human recordings live on disk and in SQLite, so later
+    requests for the same term never touch the external providers again.
+    """
+    existing = saved_pronunciations(conn, text, audio_dir)
+    if existing["phonetics"]:
+        return existing
+
+    result = lookup_pronunciation(text)
+    if not result["phonetics"]:
+        return result
+
+    term = normalize_term(text)
+    saved_entries: list[dict[str, Any]] = []
+    download_deadline = time.monotonic() + PRONUNCIATION_DOWNLOAD_BUDGET_SECONDS
+    for index, entry in enumerate(result["phonetics"][:MAX_SAVED_PRONUNCIATIONS]):
+        remaining = download_deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if index > 0:
+            time.sleep(min(0.6, remaining))
+        try:
+            audio_bytes, fmt = _download_with_retry(entry["audio_url"], timeout=remaining)
+        except (httpx.RequestError, httpx.HTTPStatusError, HTTPException):
+            continue
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        key_source = entry.get("source_url") or entry["audio_url"]
+        audio_key = hashlib.sha256(f"{term}|{result['provider']}|{key_source}".encode("utf-8")).hexdigest()[:16]
+        file_name = f"{audio_key}.{fmt}"
+        (audio_dir / file_name).write_bytes(audio_bytes)
+        asset_id = str(uuid4())
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO pronunciation_audio_assets
+              (id, normalized_text, text, provider, accent, speaker, phonetic,
+               license_name, license_url, source_url, audio_key, format, file_path)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                asset_id,
+                term,
+                result["word"],
+                result["provider"],
+                entry.get("accent"),
+                entry.get("speaker"),
+                entry.get("phonetic"),
+                entry.get("license_name"),
+                entry.get("license_url"),
+                entry.get("source_url"),
+                audio_key,
+                fmt,
+                file_name,
+            ),
+        )
+        saved_entries.append({
+            "audio_url": local_audio_url(file_name),
+            "phonetic": entry.get("phonetic"),
+            "accent": entry.get("accent"),
+            "source_url": entry.get("source_url"),
+            "license_name": entry.get("license_name"),
+            "license_url": entry.get("license_url"),
+            "speaker": entry.get("speaker"),
+            "saved": True,
+        })
+
+    if not saved_entries:
+        # Every download failed; fall back to the remote URLs so the card
+        # still has something to play (without persisting anything).
+        return result
+
+    return {
+        "provider": result["provider"],
+        "word": result["word"],
+        "phonetics": saved_entries,
+        "source_urls": result["source_urls"],
+        "saved": True,
+    }

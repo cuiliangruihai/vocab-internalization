@@ -379,6 +379,27 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_word_book_audio_assets_text
               ON word_book_audio_assets(normalized_text);
 
+            CREATE TABLE IF NOT EXISTS pronunciation_audio_assets (
+              id TEXT PRIMARY KEY,
+              normalized_text TEXT NOT NULL,
+              text TEXT NOT NULL,
+              provider TEXT NOT NULL,
+              accent TEXT NOT NULL,
+              speaker TEXT,
+              phonetic TEXT,
+              license_name TEXT,
+              license_url TEXT,
+              source_url TEXT,
+              audio_key TEXT NOT NULL,
+              format TEXT NOT NULL,
+              file_path TEXT NOT NULL,
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(normalized_text, provider, audio_key)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_pronunciation_audio_text
+              ON pronunciation_audio_assets(normalized_text);
+
 CREATE TABLE IF NOT EXISTS reading_articles (
               id TEXT PRIMARY KEY,
               title TEXT NOT NULL,

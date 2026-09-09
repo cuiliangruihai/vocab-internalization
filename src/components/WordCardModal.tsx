@@ -122,6 +122,18 @@ export function WordCardModal({
   }, [item]);
 
   useEffect(() => {
+    let cancelled = false;
+    request<PronunciationLookup>(`/pronunciation/saved?text=${encodeURIComponent(displayItem.text)}`)
+      .then((next) => {
+        if (!cancelled && next.phonetics.length) {
+          setPronunciation(next);
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [displayItem.text]);
+
+  useEffect(() => {
     if (manageable) return;
     let cancelled = false;
     request<ListeningAudio>(`/wordbook/audio?text=${encodeURIComponent(displayItem.text)}`)
@@ -219,11 +231,15 @@ export function WordCardModal({
 
   async function loadPronunciation() {
     if (pronunciationLoading) return;
+    if (pronunciation?.phonetics.length) {
+      await playPronunciation(pronunciation.phonetics[0]);
+      return;
+    }
     setPronunciationLoading(true);
     setPronunciationError("");
     setPronunciationNotice("");
     try {
-      const next = await request<PronunciationLookup>(`/pronunciation?text=${encodeURIComponent(displayItem.text)}`);
+      const next = await request<PronunciationLookup>(`/pronunciation?text=${encodeURIComponent(displayItem.text)}`, { timeoutMs: 20_000 });
       setPronunciation(next);
       if (!next.phonetics.length) {
         await playPronunciationFallback();
@@ -270,7 +286,7 @@ export function WordCardModal({
             {(manageable || audio) && <NeoButton size="sm" variant="outline" disabled={audioLoading} onClick={() => audio ? playAudioUrl(audio.audio_url).catch(() => setAudioError("音频播放失败，请重试")) : loadAudio()}><Volume2 size={18}/>{audioLoading ? "加载中" : audio ? "播放 AI 音频" : "生成 AI 音频"}</NeoButton>}
             {manageable && <NeoButton size="sm" variant="outline" disabled={audioLoading} onClick={() => loadAudio(true)}><RotateCcw size={18}/>重新生成</NeoButton>}
           </>}
-          <NeoButton size="sm" variant="secondary" disabled={pronunciationLoading} onClick={() => { void loadPronunciation(); }}><Volume2 size={18}/>{pronunciationLoading ? "查询真人音频" : "试听真人音频"}</NeoButton>
+          <NeoButton size="sm" variant="secondary" disabled={pronunciationLoading} onClick={() => { void loadPronunciation(); }}><Volume2 size={18}/>{pronunciationLoading ? "获取真人音频" : pronunciation?.phonetics.length ? "播放真人音频" : "获取并保存真人音频"}</NeoButton>
         </div>
       </div>
       {audioError && <p className="mb-3 text-sm font-bold text-rose-700" role="alert">{audioError}</p>}
@@ -279,7 +295,7 @@ export function WordCardModal({
       {pronunciation?.phonetics.length ? <section className="mb-4 border-l-4 border-neo-accent bg-neo-secondary/40 p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
           <p className="font-black text-neo-accent">{pronunciation.provider === "lingua_libre" ? "Lingua Libre / Wikimedia 真人发音" : "Free Dictionary 真人发音"}</p>
-          <span className="text-xs font-bold text-neo-black/60">已自动播放第一条</span>
+          <span className="text-xs font-bold text-neo-black/60">{pronunciation.saved ? "已保存 · 点击可直接播放" : "已自动播放第一条"}</span>
         </div>
         <div className="space-y-2">
           {pronunciation.phonetics.map((entry) => <div key={entry.audio_url} className="flex flex-wrap items-center gap-2 border-2 border-neo-black/15 bg-white p-2">

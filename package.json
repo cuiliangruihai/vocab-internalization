@@ -1,4 +1,8 @@
 {
+  "name": "vocab-internalization-web",
+  "version": "0.2.0",
+  "private": true,
+  "description": "本地优先的英语词汇内化学习工作台",
   "scripts": {
     "dev": "concurrently \"npm:dev:api\" \"npm:dev:client\"",
     "dev:api": "python -m uvicorn api.main:app --host 127.0.0.1 --port 5174 --reload",

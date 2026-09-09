@@ -19,6 +19,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY api/ api/
+COPY data/ data/
 COPY --from=frontend /build/dist/ dist/
 
 RUN mkdir -p /app/work/audio

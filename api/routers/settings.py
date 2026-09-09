@@ -28,7 +28,7 @@ def get_settings() -> dict[str, Any]:
     ]
     return {
         "agent": {
-            "enabled": deps.setting_value("SENSENOVA_AGENT_ENABLED", "true").lower() == "true",
+            "enabled": deps.setting_value("SENSENOVA_AGENT_ENABLED", "false").lower() == "true",
             "api_url": deps.setting_value("SENSENOVA_API_URL", SENSENOVA_API_URL),
             "model": deps.setting_value("SENSENOVA_MODEL", SENSENOVA_MODEL),
             "model_options": list(config.SENSENOVA_MODELS),
@@ -36,7 +36,7 @@ def get_settings() -> dict[str, Any]:
             "api_keys": agent_key_statuses,
         },
         "tts": {
-            "enabled": deps.setting_value("MIMO_TTS_ENABLED", "true").lower() == "true",
+            "enabled": deps.setting_value("MIMO_TTS_ENABLED", "false").lower() == "true",
             "base_url": deps.setting_value("MIMO_API_BASE_URL", MIMO_API_BASE_URL),
             "model": deps.setting_value("MIMO_TTS_MODEL", MIMO_TTS_MODEL),
             "voice": deps.setting_value("MIMO_TTS_VOICE", MIMO_TTS_VOICE),

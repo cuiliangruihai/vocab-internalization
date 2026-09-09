@@ -11,6 +11,31 @@ from api.utils import row_to_dict
 
 router = APIRouter()
 
+_PRONUNCIATION_AUDIO_RE = re.compile(r"[0-9a-f]{16}\.(?:wav|mp3|ogg|m4a|webm)$", re.IGNORECASE)
+_PRONUNCIATION_MEDIA_TYPES = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".webm": "audio/webm",
+}
+
+
+@router.get("/api/pronunciation-audio/{filename}")
+def serve_pronunciation_audio(filename: str) -> FileResponse:
+    if not _PRONUNCIATION_AUDIO_RE.fullmatch(filename):
+        raise HTTPException(status_code=404, detail="音频不存在")
+    audio_dir = deps.PRONUNCIATION_AUDIO_DIR
+    file_path = audio_dir / filename
+    if not file_path.exists() or file_path.parent.resolve() != audio_dir.resolve():
+        raise HTTPException(status_code=404, detail="音频不存在")
+    return FileResponse(
+        file_path,
+        media_type=_PRONUNCIATION_MEDIA_TYPES.get(file_path.suffix.lower(), "application/octet-stream"),
+        filename=filename,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
 
 @router.get("/api/audio/{filename}")
 def serve_audio(filename: str) -> FileResponse:

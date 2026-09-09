@@ -15,7 +15,9 @@ IELTS_WORD_BOOK_ID = "ielts-english"
 
 DEFAULT_DB_PATH = Path.cwd() / "work" / "vocab_mvp.sqlite"
 DEFAULT_AUDIO_DIR = Path.cwd() / "work" / "audio"
-DEFAULT_CET_WORD_LIST_PATH = Path(os.environ.get("CET_WORD_LIST_PATH", "/Users/reha/Downloads/word-list.txt"))
+DEFAULT_CET_WORD_LIST_PATH = Path(
+    os.environ.get("CET_WORD_LIST_PATH", str(Path.cwd() / "data" / "cet4-6-word-list.txt"))
+)
 DEFAULT_CET4_WORD_LIST_PATH = Path(
     os.environ.get("CET4_WORD_LIST_PATH", str(Path.cwd() / "data" / "cet4-word-list.txt"))
 )

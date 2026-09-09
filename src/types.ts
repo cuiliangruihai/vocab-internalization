@@ -189,6 +189,7 @@ export type PronunciationAudio = {
   license_name: string | null;
   license_url: string | null;
   speaker?: string | null;
+  saved?: boolean;
 };
 
 export type PronunciationLookup = {
@@ -196,6 +197,7 @@ export type PronunciationLookup = {
   word: string;
   phonetics: PronunciationAudio[];
   source_urls: string[];
+  saved?: boolean;
 };
 
 export type PracticeResult = {

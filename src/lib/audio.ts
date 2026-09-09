@@ -1,6 +1,20 @@
+let activeAudio: HTMLAudioElement | null = null;
+
 export async function playAudioUrl(url: string) {
+  activeAudio?.pause();
+  if (activeAudio) activeAudio.currentTime = 0;
+
   const audio = new Audio(url);
-  await audio.play();
+  activeAudio = audio;
+  audio.onended = () => {
+    if (activeAudio === audio) activeAudio = null;
+  };
+  try {
+    await audio.play();
+  } catch (error) {
+    if (activeAudio === audio) activeAudio = null;
+    throw error;
+  }
 }
 
 export function speakText(text: string): Promise<void> {

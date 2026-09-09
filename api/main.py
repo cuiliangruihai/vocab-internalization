@@ -22,7 +22,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="英语词汇内化学习系统 MVP v0.2", lifespan=lifespan)
+app = FastAPI(title="词汇内化 · 英语学习工作台", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

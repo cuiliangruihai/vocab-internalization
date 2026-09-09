@@ -17,15 +17,22 @@ __pycache__/
 node_modules/
 dist/
 
-# ---- 已废弃的 Flutter 端（待移出项目归档，不入库） ----
+# ---- 本机 Flutter 工作区（当前开源主线为 Web + API） ----
 app/
 release/
 
+# ---- Xcode 本机用户状态 ----
+**/xcuserdata/
+*.xcuserstate
+
 # ---- 运行时数据：数据库、TTS/听力音频缓存、试卷解析产物 ----
 work/
+*.sqlite
+*.sqlite3
 
-# ---- 大体积资料：真题原卷 PDF（词表 txt 仍入库） ----
+# ---- 大体积资料：PDF 真题原卷（词表 txt 仍入库） ----
 data/exams/
+*.pdf
 
 # ---- 旧版 MVP 与中间产物（待归档/可再生产物） ----
 mvp-v0-2-1-web-text/

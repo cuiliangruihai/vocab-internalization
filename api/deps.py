@@ -10,6 +10,7 @@ from api import db
 
 DB_PATH = config.DEFAULT_DB_PATH
 AUDIO_DIR = config.DEFAULT_AUDIO_DIR
+PRONUNCIATION_AUDIO_DIR = Path.cwd() / "work" / "pronunciation-audio"
 EXAM_DIR = Path.cwd() / "work" / "exams"
 EXAM_AUDIO_DIR = Path.cwd() / "work" / "exam-audio"
 CET_WORD_LIST_PATH = config.DEFAULT_CET_WORD_LIST_PATH
