@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Layers3, Undo2 } from "lucide-react";
-import { NeoBadge, NeoButton, NeoInput, NeoLabel, NeoSelect } from "../components/neo";
+import { NeoButton, NeoSelect } from "../components/neo";
 import { request } from "../api/client";
 import { BackButton, DailyPracticeChart, Heatmap, StatsPanel } from "../components/ui";
 import { getCachedStatsBoardData, loadStatsBoardData } from "../lib/statsBoardCache";
-import type { Deck, DeckPreview, StatsActivity, View, WordBook } from "../types";
+import type { DeckPreview, StatsActivity, View, WordBook } from "../types";
 
 const WORD_BOOK_STORAGE_KEY = "selected-word-book";
 const DEFAULT_WORD_BOOK_ID = "cet4-6";
 const DECK_LAYOUT_STORAGE_KEY = "deck-workbench-layout-v1";
-const COMPOSITION_BOOK_ID = "__composition__";
 
 type PersistedDeckTree =
   | { id: string; kind: "deck"; deck_id: string }
@@ -56,72 +55,70 @@ function readPersistedDeckTree(): PersistedDeckTree | null {
   }
 }
 
-function describePersistedDeckTree(tree: PersistedDeckTree, decks: Deck[]): string {
-  if (tree.kind === "deck") return decks.find((deck) => deck.id === tree.deck_id)?.name || "未知卡组";
-  const joiner = tree.operator === "intersection" ? " ∩ " : " ∪ ";
-  const expression = tree.children.map((child) => describePersistedDeckTree(child, decks)).join(joiner);
-  return tree.children.length > 2 ? `(${expression})` : expression;
-}
-
 function storedWordBookId() {
   return window.localStorage.getItem(WORD_BOOK_STORAGE_KEY) || DEFAULT_WORD_BOOK_ID;
 }
 
 function WordBookProgressBar({ wordBook }: { wordBook: WordBook }) {
-  const enrolledPercent = Math.min(100, Math.max(0, wordBook.coverage_percent));
-  const readingMasteredItems = wordBook.reading_mastered_items ?? 0;
-  const fullyMasteredItems = wordBook.fully_mastered_items ?? wordBook.mastered_items;
-  const readingMasteredPercent = Math.min(100, Math.max(0, wordBook.reading_mastery_percent ?? 0));
-  const fullyMasteredPercent = Math.min(100, Math.max(0, wordBook.fully_mastery_percent ?? wordBook.mastery_percent));
-  const readingWithinEnrolled = enrolledPercent > 0
-    ? Math.min(100, (readingMasteredPercent / enrolledPercent) * 100)
-    : 0;
-  const fullyWithinEnrolled = enrolledPercent > 0
-    ? Math.min(100, (fullyMasteredPercent / enrolledPercent) * 100)
-    : 0;
+  const totalWords = Math.max(0, wordBook.total_words);
+  const includedWords = Math.min(totalWords, Math.max(0, wordBook.matched_items));
+  const fullyMasteredItems = Math.min(
+    includedWords,
+    Math.max(0, wordBook.fully_mastered_items ?? wordBook.mastered_items),
+  );
+  const readingMasteredItems = Math.min(
+    includedWords - fullyMasteredItems,
+    Math.max(0, wordBook.reading_mastered_items ?? 0),
+  );
+  const includedNotMasteredItems = includedWords - fullyMasteredItems - readingMasteredItems;
+  const notIncludedItems = totalWords - includedWords;
+  const percent = (count: number) => totalWords ? (count / totalWords) * 100 : 0;
 
   return (
-    <div className="mb-4">
+    <div>
       <div
-        className="h-4 w-full overflow-hidden border-4 border-neo-black bg-white"
+        className="h-5 w-full overflow-hidden border-2 border-neo-black bg-white"
         role="progressbar"
-        aria-label={`${wordBook.name}掌握进度`}
+        aria-label={`${wordBook.name}词汇进度`}
         aria-valuemin={0}
-        aria-valuemax={wordBook.total_words}
-        aria-valuenow={fullyMasteredItems}
-        aria-valuetext={`单阅读掌握 ${readingMasteredItems} 个，完全掌握 ${fullyMasteredItems} 个，已纳入 ${wordBook.matched_items} 个，共 ${wordBook.total_words} 个`}
+        aria-valuemax={totalWords}
+        aria-valuenow={includedWords}
+        aria-valuetext={`未纳入 ${notIncludedItems} 个，已纳入未达掌握标准 ${includedNotMasteredItems} 个，阅读已掌握 ${readingMasteredItems} 个，完全掌握 ${fullyMasteredItems} 个，共 ${totalWords} 个`}
       >
-        <div className="h-full bg-neo-secondary" style={{ width: `${enrolledPercent}%` }}>
-          <div className="flex h-full">
-            <div className="h-full bg-neo-accent" style={{ width: `${readingWithinEnrolled}%` }} />
-            <div className="h-full bg-neo-black" style={{ width: `${fullyWithinEnrolled}%` }} />
-          </div>
+        <div className="flex h-full w-full">
+          <span className="h-full bg-neo-black/15" style={{ width: `${percent(notIncludedItems)}%` }} title={`未纳入 ${notIncludedItems}`} />
+          <span className="h-full bg-neo-secondary" style={{ width: `${percent(includedNotMasteredItems)}%` }} title={`已纳入未达掌握标准 ${includedNotMasteredItems}`} />
+          <span className="h-full bg-neo-accent" style={{ width: `${percent(readingMasteredItems)}%` }} title={`阅读已掌握 ${readingMasteredItems}`} />
+          <span className="h-full bg-neo-black" style={{ width: `${percent(fullyMasteredItems)}%` }} title={`完全掌握 ${fullyMasteredItems}`} />
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs font-black text-neo-black/70">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-secondary" />
-          已纳入 {wordBook.matched_items}/{wordBook.total_words}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-accent" />
-          单阅读掌握 {readingMasteredItems}/{wordBook.total_words}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-black" />
-          完全掌握 {fullyMasteredItems}/{wordBook.total_words}
-        </span>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-bold text-neo-black/70 sm:grid-cols-4">
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-black/15" />未纳入</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-secondary" />已纳入未达标</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-accent" />阅读已掌握</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-black" />完全掌握</span>
       </div>
-      <div className="mt-3 grid gap-2 text-xs font-bold text-neo-black/70 sm:grid-cols-2">
-        <div className="border-2 border-neo-black/20 bg-neo-cream p-2">
-          <strong className="mr-1">普通词汇</strong>
-          默认按“核心掌握”学习，需要五项能力。
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="border-t border-neo-black/10 py-2">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">已纳入</span>
+          <strong className="text-base font-black sm:text-lg">{includedWords}/{totalWords}</strong>
         </div>
-        <div className="border-2 border-neo-black/20 bg-neo-cream p-2">
-          <strong className="mr-1">识记型词汇</strong>
-          选择“认识即可”，只要求阅读和听力。
+        <div className="border-t border-neo-black/10 py-2 sm:border-l sm:pl-4">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">阅读已掌握</span>
+          <strong className="text-base font-black sm:text-lg">{readingMasteredItems}/{totalWords}</strong>
+        </div>
+        <div className="border-t border-neo-black/10 py-2 sm:border-l sm:pl-4">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">完全掌握</span>
+          <strong className="text-base font-black sm:text-lg">{fullyMasteredItems}/{totalWords}</strong>
         </div>
       </div>
+      <details className="mt-4 border-t-2 border-neo-black/10 pt-3">
+        <summary className="cursor-pointer text-sm font-black">掌握标准</summary>
+        <ul className="mt-2 grid gap-2 text-sm font-bold text-neo-black/70 sm:grid-cols-2">
+          <li><strong>普通词汇：</strong>核心掌握包含阅读、听力、拼写、口语和使用。</li>
+          <li><strong>识记型词汇：</strong>认识即可，只需达到阅读和听力标准。</li>
+        </ul>
+      </details>
     </div>
   );
 }
@@ -136,7 +133,7 @@ function CompositionProgressBar({ preview }: { preview: DeckPreview }) {
   return (
     <div className="mb-4">
       <div
-        className="h-4 w-full overflow-hidden border-4 border-neo-black bg-white"
+        className="h-4 w-full overflow-hidden border-2 border-neo-black/70 bg-white"
         role="progressbar"
         aria-label="共同词表学习进度"
         aria-valuemin={0}
@@ -148,13 +145,13 @@ function CompositionProgressBar({ preview }: { preview: DeckPreview }) {
           <div className="h-full bg-neo-black" style={{ width: `${masteredWithinIncluded}%` }} />
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs font-black text-neo-black/70">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-neo-black/65">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-secondary" />
+          <span aria-hidden="true" className="h-3 w-3 border border-neo-black bg-neo-secondary" />
           已纳入 {includedWords}/{totalWords}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-black" />
+          <span aria-hidden="true" className="h-3 w-3 border border-neo-black bg-neo-black" />
           完全掌握 {masteredWords}/{totalWords}
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -170,11 +167,9 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
   const [stats, setStats] = useState<StatsActivity | null>(null);
   const [selectedBookId, setSelectedBookId] = useState(() => storedWordBookId());
   const [wordBooks, setWordBooks] = useState<WordBook[]>([]);
-  const [deckCatalog, setDeckCatalog] = useState<Deck[]>([]);
   const [composition, setComposition] = useState<{ tree: PersistedDeckGroup; preview: DeckPreview } | null>(null);
   const [compositionLoading, setCompositionLoading] = useState(true);
   const [compositionError, setCompositionError] = useState("");
-  const [showComposition, setShowComposition] = useState(false);
   const [compositionReviewMessage, setCompositionReviewMessage] = useState("");
   const [compositionReviewError, setCompositionReviewError] = useState("");
   const [compositionReviewWords, setCompositionReviewWords] = useState<CompositionReviewWord[]>([]);
@@ -184,11 +179,6 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
   const [compositionReviewing, setCompositionReviewing] = useState<string | null>(null);
   const [compositionReviewStarted, setCompositionReviewStarted] = useState(false);
   const [compositionReviewUndo, setCompositionReviewUndo] = useState<CompositionReviewUndo | null>(null);
-  const [randomCount, setRandomCount] = useState("10");
-  const [randomAdding, setRandomAdding] = useState(false);
-
-  const [randomMessage, setRandomMessage] = useState("");
-  const [randomError, setRandomError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
 
@@ -242,15 +232,6 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
 
   useEffect(() => {
     let active = true;
-    request<{ decks: Deck[] }>("/decks")
-      .then((data) => {
-        if (active) setDeckCatalog(data.decks ?? []);
-      });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
     const tree = readPersistedDeckTree();
     setComposition(null);
     setCompositionError("");
@@ -294,35 +275,8 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
   const displayedBooks = wordBooks.length > 0
     ? wordBooks
     : [{ ...stats.word_book, sample_words: [], next_words: [] }];
-  const selectedBookName = displayedBooks.find((book) => book.id === selectedBookId)?.name || stats.word_book.name;
-  const fullyMasteryPercent = stats.word_book.fully_mastery_percent ?? stats.word_book.mastery_percent;
-  const compositionName = composition ? describePersistedDeckTree(composition.tree, deckCatalog) : "";
-
   function changeWordBook(bookId: string) {
-    if (bookId === COMPOSITION_BOOK_ID) {
-      setShowComposition(true);
-      setRandomMessage("");
-      setRandomError("");
-      setCompositionReviewMessage("");
-      setCompositionReviewError("");
-      setCompositionReviewStarted(false);
-      setCompositionReviewWords([]);
-      setCompositionReviewExcluded([]);
-      setCompositionReviewRemaining(0);
-      setCompositionReviewUndo(null);
-      return;
-    }
-    setShowComposition(false);
     window.localStorage.setItem(WORD_BOOK_STORAGE_KEY, bookId);
-    setRandomMessage("");
-    setRandomError("");
-    setCompositionReviewMessage("");
-    setCompositionReviewError("");
-    setCompositionReviewStarted(false);
-    setCompositionReviewWords([]);
-    setCompositionReviewExcluded([]);
-    setCompositionReviewRemaining(0);
-    setCompositionReviewUndo(null);
     setSelectedBookId(bookId);
   }
 
@@ -454,199 +408,105 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
     }
   }
 
-  async function addRandomWords() {
-    if (showComposition) return;
-    const count = Number(randomCount);
-    if (!Number.isInteger(count) || count < 1 || count > 200) {
-      setRandomError("请输入 1–200 之间的整数");
-      setRandomMessage("");
-      return;
-    }
-    setRandomAdding(true);
-    setRandomMessage("");
-    setRandomError("");
-    try {
-      const data = await request<{ added_count: number; skipped_count: number; word_book: WordBook }>("/wordbook/add-random", {
-        method: "POST",
-        body: JSON.stringify({ count, book_id: selectedBookId }),
-      });
-      setStats((current) => current ? { ...current, word_book: data.word_book } : current);
-      const skipped = data.skipped_count ? `，${data.skipped_count} 个词因资料未准备好跳过` : "";
-      setRandomMessage(data.added_count ? `已从“${selectedBookName}”随机纳入 ${data.added_count} 个词条${skipped}` : `没有新增词条${skipped}`);
-    } catch (error) {
-      setRandomError(error instanceof Error ? error.message : "随机纳入失败，请稍后重试");
-    } finally {
-      setRandomAdding(false);
-    }
-  }
-
   return (
     <section className="mx-auto max-w-7xl px-4 py-8">
       <div className="grid grid-cols-1 gap-6">
-        <StatsPanel title="词书进度" eyebrow="词书只记录进度，学习范围由卡组决定">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <NeoLabel className="mb-1 block text-neo-accent">当前词书</NeoLabel>
-              <h2 className="text-2xl font-black">{showComposition ? "共同词表" : stats.word_book.name}</h2>
-              <NeoSelect
-                aria-label="选择词书或共同词表"
-                value={showComposition ? COMPOSITION_BOOK_ID : selectedBookId}
-                onChange={(event) => changeWordBook(event.target.value)}
-                className="mt-3 min-w-[220px]"
-              >
-                <option value={COMPOSITION_BOOK_ID}>共同词表</option>
-                {displayedBooks.map((book) => (
-                  <option key={book.id} value={book.id}>{book.name}</option>
-                ))}
+        <StatsPanel title="词书进度">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="w-full max-w-sm">
+              <span className="mb-1 block text-xs font-bold text-neo-black/60">选择词书</span>
+              <NeoSelect aria-label="选择词书" value={selectedBookId} onChange={(event) => changeWordBook(event.target.value)}>
+                {displayedBooks.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
               </NeoSelect>
-              <p className="mt-2 text-xs font-bold text-neo-black/60">词书记录进度；共同词表来自卡组工作台的已保存组合。</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {!showComposition && <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "wordbook", bookId: selectedBookId })}>
-                浏览词条 <ArrowRight size={16} />
-              </NeoButton>}
-              <NeoBadge color="secondary" className="text-base">
-                {showComposition ? `${composition?.preview.entry_count ?? 0} 个共同词` : `${fullyMasteryPercent}% 完全掌握`}
-              </NeoBadge>
-            </div>
+            </label>
+            <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "wordbook", bookId: selectedBookId })}>
+              浏览词条 <ArrowRight size={16} />
+            </NeoButton>
           </div>
-          {showComposition ? (
-            <div className="mt-5 border-t-4 border-neo-black/10 pt-5">
-              {compositionLoading ? (
-                <p className="border-2 border-neo-black/15 bg-neo-cream p-3 text-sm font-black" aria-live="polite">正在加载共同词表...</p>
-              ) : compositionError ? (
-                <p className="border-2 border-rose-500 bg-neo-cream p-3 text-sm font-black text-rose-700" role="alert">{compositionError}</p>
-              ) : composition ? (
-                <div>
-                  <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                      <NeoLabel className="mb-1 block text-neo-accent">当前组合</NeoLabel>
-                      <h3 className="break-words text-xl font-black">{compositionName}</h3>
-                      <p className="mt-1 text-sm font-bold text-neo-black/60">连接端取这些卡组的共同词。</p>
-                    </div>
-                    <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
-                      <Layers3 size={16} />管理组合<ArrowRight size={16} />
-                    </NeoButton>
-                  </div>
-                  <div className="mt-5 border-t-4 border-neo-black/10 pt-5">
-                    <NeoLabel className="mb-2 block text-neo-accent">共同词进度</NeoLabel>
-                    <CompositionProgressBar preview={composition.preview} />
-                  </div>
-                  <div className="mt-5 border-t-4 border-neo-black/10 pt-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <NeoLabel className="mb-1 block text-neo-accent">共同词审查</NeoLabel>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <h4 className="text-xl font-black">每次 10 个</h4>
-                        </div>
-                        <p className="mt-1 text-sm font-bold text-neo-black/60">
-                          逐个判断熟悉程度，直接选择这个词的阅读分数；不认识则跳过。
-                        </p>
-                      </div>
-                      <NeoButton
-                        variant={compositionReviewStarted ? "outline" : "secondary"}
-                        onClick={() => { void startCompositionReview(); }}
-                        disabled={compositionReviewLoading || compositionReviewing !== null}
-                      >
-                        {compositionReviewLoading ? "加载中..." : compositionReviewStarted ? "重新开始" : "开始审查"}
-                      </NeoButton>
-                    </div>
-                    {compositionReviewStarted && (
-                      <>
-                        <p className="mt-3 text-sm font-black text-neo-black/60" aria-live="polite">
-                          {compositionReviewLoading
-                            ? "正在准备下一批..."
-                            : compositionReviewWords.length
-                              ? `本批剩余 ${compositionReviewWords.length} 个${compositionReviewRemaining ? ` · 还有 ${compositionReviewRemaining} 个待审查` : ""}`
-                              : "审查完成，当前共同词表没有待审查词"}
-                        </p>
-                        {compositionReviewWords.length > 0 && (
-                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                            {compositionReviewWords.map((word, index) => (
-                              <div key={word.text} className="flex items-center justify-between gap-3 border-2 border-neo-black/15 bg-neo-cream p-3">
-                                <div className="min-w-0">
-                                  <span className="mr-2 text-xs font-black text-neo-black/50">{index + 1}</span>
-                                  <strong className="font-black">{word.text}</strong>
-                                  <p className="mt-1 text-sm font-bold text-neo-black/65">{word.meaning_zh || "释义暂时不可用"}</p>
-                                </div>
-                                <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                                  <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 30); }} disabled={compositionReviewing !== null}>
-                                    30 分
-                                  </NeoButton>
-                                  <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 60); }} disabled={compositionReviewing !== null}>
-                                    60 分
-                                  </NeoButton>
-                                  <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 90); }} disabled={compositionReviewing !== null}>
-                                    90 分
-                                  </NeoButton>
-                                  <NeoButton size="sm" variant="outline" onClick={() => { void answerCompositionReview(word, null); }} disabled={compositionReviewing !== null}>
-                                    不认识
-                                  </NeoButton>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {compositionReviewMessage && (
-                      <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <p className="text-sm font-black text-neo-accent" role="status" aria-live="polite">{compositionReviewMessage}</p>
-                        {compositionReviewUndo && (
-                          <NeoButton variant="outline" size="sm" onClick={() => { void undoCompositionReview(); }} disabled={compositionReviewing !== null}>
-                            <Undo2 size={15} />撤销
-                          </NeoButton>
-                        )}
-                      </div>
-                    )}
-                    {compositionReviewError && <p className="mt-3 text-sm font-black text-rose-700" role="alert">{compositionReviewError}</p>}
-                  </div>
-                </div>
-              ) : (
-                <div className="border-2 border-neo-black/15 bg-neo-cream p-3">
-                  <p className="font-black">还没有保存的共同词组合。</p>
-                  <p className="mt-1 text-sm font-bold text-neo-black/60">去卡组工作台把卡组拖到“共同词”连接端，保存编排后就能在这里查看。</p>
-                </div>
-              )}
-            </div>
-          ) : (
+          <div className="mt-5">
+            <WordBookProgressBar wordBook={stats.word_book} />
+          </div>
+        </StatsPanel>
+
+        <StatsPanel title="共同词表" className="lg:self-start">
+          {compositionLoading ? (
+            <p className="text-sm font-bold text-neo-black/60" aria-live="polite">正在加载...</p>
+          ) : compositionError ? (
+            <p className="text-sm font-bold text-rose-700" role="alert">{compositionError}</p>
+          ) : composition ? (
             <>
-              <div className="mt-4">
-                <WordBookProgressBar wordBook={stats.word_book} />
-              </div>
-              <p className="mt-2 text-sm font-bold text-neo-black/60">
-                词书提供固定词表与统计；本次具体学什么，请在“卡组”中决定。
-              </p>
-              <div className="mt-5 border-t-4 border-neo-black/10 pt-5">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <NeoLabel className="mb-1 block text-neo-accent">快速纳入</NeoLabel>
-                    <h3 className="text-xl font-black">随机添加词条</h3>
-                    <p className="mt-1 text-sm font-bold text-neo-black/60">从当前词书随机挑选尚未纳入学习的词条，单次最多 200 个。</p>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <label className="w-28">
-                      <span className="mb-1 block text-xs font-black text-neo-black/70">数量</span>
-                      <NeoInput
-                        aria-label="随机纳入数量"
-                        type="number"
-                        min={1}
-                        max={200}
-                        step={1}
-                        value={randomCount}
-                        onChange={(event) => setRandomCount(event.target.value)}
-                        onKeyDown={(event) => { if (event.key === "Enter") addRandomWords(); }}
-                      />
-                    </label>
-                    <NeoButton onClick={addRandomWords} disabled={randomAdding}>
-                      {randomAdding ? "纳入中..." : "随机纳入"}
-                    </NeoButton>
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-neo-black/60">{composition.preview.entry_count.toLocaleString()} 个词</p>
                 </div>
-                {randomMessage && <p className="mt-3 text-sm font-black text-neo-accent" role="status" aria-live="polite">{randomMessage}</p>}
-                {randomError && <p className="mt-3 text-sm font-black text-rose-700" role="alert">{randomError}</p>}
+                <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
+                  <Layers3 size={16} />管理卡组<ArrowRight size={16} />
+                </NeoButton>
+              </div>
+              <div className="mt-4">
+                <CompositionProgressBar preview={composition.preview} />
+              </div>
+              <div className="border-t border-neo-black/10 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="font-black">共同词审查</span>
+                  <NeoButton
+                    size="sm"
+                    variant={compositionReviewStarted ? "outline" : "secondary"}
+                    onClick={() => { void startCompositionReview(); }}
+                    disabled={compositionReviewLoading || compositionReviewing !== null}
+                  >
+                    {compositionReviewLoading ? "加载中..." : compositionReviewStarted ? "重新开始" : "开始审查"}
+                  </NeoButton>
+                </div>
+                {compositionReviewStarted && (
+                  <>
+                    <p className="mt-3 text-sm font-bold text-neo-black/60" aria-live="polite">
+                      {compositionReviewLoading
+                        ? "正在准备下一批..."
+                        : compositionReviewWords.length
+                          ? `本批剩余 ${compositionReviewWords.length} 个${compositionReviewRemaining ? ` · 还有 ${compositionReviewRemaining} 个待审查` : ""}`
+                          : "审查完成，当前没有待审查词"}
+                    </p>
+                    {compositionReviewWords.length > 0 && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {compositionReviewWords.map((word) => (
+                          <div key={word.text} className="flex flex-wrap items-center justify-between gap-3 border border-neo-black/15 bg-neo-cream/60 p-3">
+                            <div className="min-w-0">
+                              <strong className="font-black">{word.text}</strong>
+                              <p className="text-sm text-neo-black/60">{word.meaning_zh || "释义暂不可用"}</p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap gap-1.5">
+                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 30); }} disabled={compositionReviewing !== null}>30</NeoButton>
+                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 60); }} disabled={compositionReviewing !== null}>60</NeoButton>
+                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 90); }} disabled={compositionReviewing !== null}>90</NeoButton>
+                              <NeoButton size="sm" variant="outline" onClick={() => { void answerCompositionReview(word, null); }} disabled={compositionReviewing !== null}>跳过</NeoButton>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                {compositionReviewMessage && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <p className="text-sm font-bold text-neo-accent" role="status" aria-live="polite">{compositionReviewMessage}</p>
+                    {compositionReviewUndo && (
+                      <NeoButton variant="outline" size="sm" onClick={() => { void undoCompositionReview(); }} disabled={compositionReviewing !== null}>
+                        <Undo2 size={15} />撤销
+                      </NeoButton>
+                    )}
+                  </div>
+                )}
+                {compositionReviewError && <p className="mt-3 text-sm font-bold text-rose-700" role="alert">{compositionReviewError}</p>}
               </div>
             </>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-bold text-neo-black/60">保存卡组组合后，这里会显示它们的共同词和学习进度。</p>
+              <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
+                <Layers3 size={16} />管理卡组<ArrowRight size={16} />
+              </NeoButton>
+            </div>
           )}
         </StatsPanel>
 

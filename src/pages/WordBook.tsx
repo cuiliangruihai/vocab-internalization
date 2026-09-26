@@ -41,6 +41,10 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
   const [skills, setSkills] = useState<Set<SkillName>>(new Set(["reading"]));
   const [recognizedWords, setRecognizedWords] = useState("");
   const [recognizing, setRecognizing] = useState(false);
+  const [randomCount, setRandomCount] = useState("10");
+  const [randomAdding, setRandomAdding] = useState(false);
+  const [randomMessage, setRandomMessage] = useState("");
+  const [randomError, setRandomError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [wordCardItem, setWordCardItem] = useState<Item | null>(null);
@@ -233,6 +237,33 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
     }
   }
 
+  async function addRandomWords() {
+    const count = Number(randomCount);
+    if (!Number.isInteger(count) || count < 1 || count > 200) {
+      setRandomError("请输入 1–200 之间的整数");
+      setRandomMessage("");
+      return;
+    }
+    setRandomAdding(true);
+    setRandomMessage("");
+    setRandomError("");
+    try {
+      const data = await request<{ added_count: number; skipped_count: number; word_book: WordBook }>("/wordbook/add-random", {
+        method: "POST",
+        body: JSON.stringify({ count, book_id: bookId }),
+      });
+      setWordBook(data.word_book);
+      setPage(1);
+      await loadEntries(1, search, true, false, bookId);
+      const skipped = data.skipped_count ? `，${data.skipped_count} 个词因资料未准备好而跳过` : "";
+      setRandomMessage(data.added_count ? `已纳入 ${data.added_count} 个词条${skipped}` : `没有新增词条${skipped}`);
+    } catch (error) {
+      setRandomError(error instanceof Error ? error.message : "随机纳入失败，请稍后重试");
+    } finally {
+      setRandomAdding(false);
+    }
+  }
+
      const selectable = entries.map((entry) => entry.text);
      const allSelected = selectable.length > 0 && selectable.every((text) => selected.has(text));
 
@@ -292,6 +323,29 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
                     : `累计已补全 ${enrichment.completed_total} / ${enrichment.total}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`}
           </div>
         )}
+        <details className="mt-4 border-t border-neo-black/10 pt-3">
+          <summary className="cursor-pointer text-sm font-black">随机纳入词条</summary>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="w-28">
+              <span className="mb-1 block text-xs font-bold text-neo-black/60">数量（最多 200）</span>
+              <NeoInput
+                aria-label="随机纳入数量"
+                type="number"
+                min={1}
+                max={200}
+                step={1}
+                value={randomCount}
+                onChange={(event) => setRandomCount(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") void addRandomWords(); }}
+              />
+            </label>
+            <NeoButton size="sm" onClick={() => { void addRandomWords(); }} disabled={randomAdding}>
+              {randomAdding ? "纳入中..." : "随机纳入"}
+            </NeoButton>
+          </div>
+          {randomMessage && <p className="mt-2 text-sm font-bold text-neo-accent" role="status" aria-live="polite">{randomMessage}</p>}
+          {randomError && <p className="mt-2 text-sm font-bold text-rose-700" role="alert">{randomError}</p>}
+        </details>
       </NeoCard>
 
       <NeoCard className="mb-6 p-5" color="secondary">
