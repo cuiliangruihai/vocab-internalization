@@ -51,14 +51,19 @@ def create_skill_states(conn: sqlite3.Connection, item_id: str, priority: str, u
         )
 
 
-def create_learning_item(conn: sqlite3.Connection, payload, user_id: str | None = None) -> dict[str, Any]:
+def create_learning_item(
+    conn: sqlite3.Connection,
+    payload,
+    user_id: str | None = None,
+    source_type: str = "manual",
+) -> dict[str, Any]:
     item_id = str(uuid4())
     phonetic_parts_json = json.dumps(payload.phonetic_parts) if payload.phonetic_parts else None
     conn.execute(
         """
         INSERT INTO learning_items
-          (id, user_id, text, item_type, meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation, priority, status, note)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+          (id, user_id, text, item_type, meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation, priority, source_type, status, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
         """,
         (
             item_id,
@@ -71,6 +76,7 @@ def create_learning_item(conn: sqlite3.Connection, payload, user_id: str | None 
             payload.example_sentence,
             payload.example_translation,
             payload.priority,
+            source_type,
             payload.note,
         ),
     )

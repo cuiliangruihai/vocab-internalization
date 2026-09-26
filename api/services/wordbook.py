@@ -402,6 +402,7 @@ def add_random_words(
                 note=f"由 {conn.execute('SELECT name FROM word_books WHERE id = ?', (book_id,)).fetchone()['name']} 随机添加",
             ),
             user_id,
+            source_type="wordbook",
         )
         created_items.append({"id": item["id"], "text": item["text"], "status": item["status"]})
     return {"added_count": len(created_items), "skipped_count": skipped_count, "items": created_items}

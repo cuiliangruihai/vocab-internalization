@@ -128,6 +128,9 @@ export type Item = {
   example_translation?: string;
   priority: string;
   status: string;
+  source_type?: string;
+  started_at?: string | null;
+  needs_definition?: boolean;
   note?: string;
   skills: Partial<Record<SkillName, number>>;
   skill_states?: Array<SkillState>;
@@ -166,7 +169,37 @@ export type Today = {
   internalized_count: number;
   weak_skill: SkillName | null;
   skill_counts: Record<SkillName, number>;
+  new_item_count?: number;
+  review_item_count?: number;
+  overdue_review_count?: number;
+  plan_progress?: LearningProgress;
   tasks: PracticeTask[];
+};
+
+export type LearningGoal = "core" | "recognize";
+
+export type LearningSettings = {
+  daily_new_limit: number;
+  daily_review_limit: number;
+  selected_book_id: string | null;
+};
+
+export type LearningProgress = {
+  queued_items: number;
+  started_items: number;
+  mastered_items: number;
+  overdue_review_count: number;
+  today_items: { completed: number; total: number };
+  today_prompts: { completed: number; total: number };
+};
+
+export type LearningPlan = {
+  settings: LearningSettings;
+  new_items: Item[];
+  review_items: Item[];
+  new_candidates: Item[];
+  overdue_review_count: number;
+  progress: LearningProgress;
 };
 
 export type PracticeMode = SkillName | "mixed";
@@ -369,6 +402,7 @@ export type DeckTree =
 
 export type View =
   | { name: "dashboard" }
+  | { name: "learning" }
   | { name: "agent" }
   | { name: "settings" }
   | { name: "stats" }

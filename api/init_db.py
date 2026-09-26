@@ -203,11 +203,50 @@ def init_db() -> None:
               example_sentence TEXT,
               example_translation TEXT,
               priority TEXT DEFAULT 'core',
+              source_type TEXT DEFAULT 'manual',
               difficulty INTEGER DEFAULT 3,
               status TEXT DEFAULT 'new',
               note TEXT,
+              started_at TEXT,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
               updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS user_learning_settings (
+              user_scope TEXT PRIMARY KEY,
+              daily_new_limit INTEGER NOT NULL DEFAULT 10,
+              daily_review_limit INTEGER NOT NULL DEFAULT 20,
+              selected_book_id TEXT,
+              updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_daily_plan_items (
+              user_scope TEXT NOT NULL,
+              plan_date TEXT NOT NULL,
+              item_id TEXT NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
+              plan_kind TEXT NOT NULL CHECK(plan_kind IN ('new', 'review')),
+              position INTEGER NOT NULL DEFAULT 0,
+              prompt_count INTEGER NOT NULL DEFAULT 0,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY(user_scope, plan_date, item_id, plan_kind)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_learning_daily_plan_scope_date
+              ON learning_daily_plan_items(user_scope, plan_date, plan_kind, position);
+
+            CREATE TABLE IF NOT EXISTS learning_daily_plan_state (
+              user_scope TEXT NOT NULL,
+              plan_date TEXT NOT NULL,
+              new_is_customized INTEGER NOT NULL DEFAULT 0,
+              new_selection_json TEXT,
+              PRIMARY KEY(user_scope, plan_date)
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_daily_plan_tasks (
+              task_id TEXT PRIMARY KEY REFERENCES practice_tasks(id) ON DELETE CASCADE,
+              user_scope TEXT NOT NULL,
+              plan_date TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS item_skill_states (
@@ -682,7 +721,41 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             "learning_items",
             {
                 "phonetic_parts": "TEXT",
+                "source_type": "TEXT DEFAULT 'manual'",
+                "started_at": "TEXT",
             },
+        )
+        ensure_columns(
+            conn,
+            "learning_daily_plan_items",
+            {
+                "prompt_count": "INTEGER NOT NULL DEFAULT 0",
+                "is_active": "INTEGER NOT NULL DEFAULT 1",
+            },
+        )
+        ensure_columns(conn, "learning_daily_plan_state", {"new_selection_json": "TEXT"})
+        conn.execute(
+            """
+            UPDATE learning_items
+            SET started_at = COALESCE(created_at, CURRENT_TIMESTAMP)
+            WHERE started_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM item_skill_states
+                WHERE item_skill_states.item_id = learning_items.id
+                  AND item_skill_states.review_count > 0
+              )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS mark_learning_item_started_after_practice
+            AFTER INSERT ON practice_results
+            BEGIN
+              UPDATE learning_items
+              SET started_at = COALESCE(started_at, NEW.created_at, CURRENT_TIMESTAMP)
+              WHERE id = NEW.item_id;
+            END
+            """
         )
         ensure_columns(
             conn,

@@ -17,6 +17,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { AgentChat } from "./pages/AgentChat";
 import { SettingsPage } from "./pages/Settings";
 import { WordBookPage } from "./pages/WordBook";
+import { LearningPlanPage } from "./pages/LearningPlan";
 import { ItemDetail, ItemsList, NewItem } from "./pages/Items";
 import { startWebVitals } from "./lib/webVitals";
 import type { View } from "./types";
@@ -76,6 +77,7 @@ function App() {
 
   const navItems = [
     { key: "dashboard", label: "今日任务", icon: ClipboardList },
+    { key: "learning", label: "学习计划", icon: BookOpenCheck },
     { key: "stats", label: "数据看板", icon: BarChart3 },
     { key: "decks", label: "卡组", icon: Layers3 },
     { key: "reading", label: "阅读", icon: BookText },
@@ -149,6 +151,7 @@ function App() {
 
       <Suspense fallback={<RouteLoading />}>
         {view.name === "dashboard" && <Dashboard setView={setView} />}
+        {view.name === "learning" && <LearningPlanPage setView={setView} flash={flash} />}
         {view.name === "agent" && <AgentChat setView={setView} />}
         {view.name === "settings" && <SettingsPage setView={setView} flash={flash} />}
         {view.name === "stats" && <LazyStatsBoard setView={setView} />}

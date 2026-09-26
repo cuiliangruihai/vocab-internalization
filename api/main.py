@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api import deps  # noqa: F401 — re-export for test compat
 from api.deps import DB_PATH, AUDIO_DIR, connect, env_path, load_env_file, generate_mimo_tts  # noqa: F401
 from api.init_db import init_db  # noqa: F401
-from api.routers import agent, audio, auth, decks, exams, items, practice, reading, settings, stats, wordbook
+from api.routers import agent, audio, auth, decks, exams, items, learning, practice, reading, settings, stats, wordbook
 from api.services import exams as exam_service
 
 
@@ -33,6 +33,7 @@ app.add_middleware(
 app.include_router(settings.router)
 app.include_router(auth.router)
 app.include_router(items.router)
+app.include_router(learning.router)
 app.include_router(practice.router)
 app.include_router(agent.router)
 app.include_router(wordbook.router)

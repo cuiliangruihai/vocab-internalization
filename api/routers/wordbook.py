@@ -251,6 +251,7 @@ def boost_word_book_items(payload: WordBookBoost, user_id: str | None = Depends(
                     note=f"由 {conn.execute('SELECT name FROM word_books WHERE id = ?', (selected_book_id,)).fetchone()['name']} 批量纳入学习",
                 ),
                 user_id,
+                source_type="wordbook",
             )
             existing_by_text[text] = item["id"]
             valid_ids.append(item["id"])

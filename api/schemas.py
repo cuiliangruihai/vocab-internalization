@@ -40,6 +40,43 @@ class ItemCreate(BaseModel):
     note: str | None = None
 
 
+class BatchLearningItem(BaseModel):
+    text: str = Field(min_length=1, max_length=255)
+    item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] = "word"
+    meaning_zh: str | None = Field(default=None, max_length=1000)
+    phonetic: str | None = None
+    phonetic_parts: list[dict[str, str]] | None = None
+    example_sentence: str | None = None
+    example_translation: str | None = None
+    goal: Literal["core", "recognize"] | None = None
+    note: str | None = None
+
+    @field_validator("text")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("学习条目不能为空")
+        return value
+
+
+class LearningBatchInput(BaseModel):
+    items: list[BatchLearningItem] = Field(min_length=1, max_length=500)
+    goal: Literal["core", "recognize"] = "core"
+    source: Literal["manual", "external"] = "manual"
+
+
+class LearningSettingsUpdate(BaseModel):
+    daily_new_limit: int | None = Field(default=None, ge=0, le=200)
+    daily_review_limit: int | None = Field(default=None, ge=0, le=500)
+    selected_book_id: str | None = None
+
+
+class LearningPlanSelection(BaseModel):
+    new_item_ids: list[str] = Field(min_length=0, max_length=500)
+    book_id: str | None = None
+
+
 class ItemUpdate(BaseModel):
     text: str | None = None
     item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] | None = None

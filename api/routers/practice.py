@@ -12,6 +12,7 @@ from api.schemas import Skill, SubmitPractice
 from api.services import items as items_service
 from api.services import memory as memory_service
 from api.services import practice as practice_service
+from api.services import learning_workflow as learning_workflow_service
 from api.services import tts as tts_service
 from api.services import wordbook as wordbook_service
 from api.services.progression import is_skill_unlocked, unlock_rules_by_target
@@ -81,6 +82,8 @@ def create_item_practice(item_id: str, user_id: str | None = Depends(auth.option
             raise HTTPException(status_code=404, detail="学习项不存在")
         if not practice_service.has_practice_meaning(item):
             return {"tasks": []}
+        if not learning_workflow_service.ensure_item_scheduled(conn, item_id, user_id):
+            raise HTTPException(status_code=409, detail="今日学习计划已达到数量上限")
         progressive = deps.progressive_practice_settings()
         scores = {
             row["skill"]: row["score"]
@@ -103,7 +106,9 @@ def create_item_practice(item_id: str, user_id: str | None = Depends(auth.option
         matches = wordbook_service.word_book_matches(conn, [item["text"] for item, _skill, _context in specs]) if specs else {}
         first_audio_spec = next((spec for spec in specs if spec[1] in ("reading", "listening")), None)
         audio = tts_service.cached_audio_assets(conn, [first_audio_spec[0]["id"]], deps.AUDIO_DIR) if first_audio_spec else {}
-        return {"tasks": practice_service.create_tasks_batch(conn, specs, matches, audio)}
+        tasks = practice_service.create_tasks_batch(conn, specs, matches, audio)
+        learning_workflow_service.bind_tasks_to_current_plan(conn, tasks, user_id)
+        return {"tasks": tasks}
 
 
 @router.get("/api/practice/today")
@@ -116,6 +121,11 @@ def today_practice(
 ) -> dict[str, Any]:
     skill_filter = None if skill in (None, "mixed") else skill
     with deps.connect() as conn:
+        plan = learning_workflow_service.get_plan(conn, user_id)
+        plan_item_ids = list(dict.fromkeys(
+            item["id"] for item in [*plan["new_items"], *plan["review_items"]]
+        ))
+        plan_filter = "AND learning_items.id IN (" + ",".join("?" for _ in plan_item_ids) + ")" if plan_item_ids else "AND 0"
         enabled_mixed_skills = deps.mixed_practice_skills()
         scope_clause = practice_scope_clause(deps.practice_item_scope())
         ready_clause = practice_ready_clause()
@@ -138,6 +148,7 @@ def today_practice(
                 {scope_clause}
                 {ready_clause}
                 {progressive_filter}
+                {plan_filter}
                 ORDER BY
                   CASE WHEN next_practice_focus IS NOT NULL THEN 0 ELSE 1 END ASC,
                   stability_level ASC,
@@ -146,7 +157,7 @@ def today_practice(
                   CASE learning_items.priority WHEN 'core' THEN 0 ELSE 1 END ASC
                 LIMIT ? OFFSET ?
                 """,
-                params + [limit, offset],
+                params + plan_item_ids + [limit, offset],
             ).fetchall()
             item_ids = list(dict.fromkeys(state["item_id"] for state in due))
             items_by_id: dict[str, dict[str, Any]] = {}
@@ -170,6 +181,7 @@ def today_practice(
                 first_audio_spec = next((spec for spec in task_specs if spec[1] in ("reading", "listening")), None)
                 audio = tts_service.cached_audio_assets(conn, [first_audio_spec[0]["id"]], deps.AUDIO_DIR) if first_audio_spec else {}
                 tasks.extend(practice_service.create_tasks_batch(conn, task_specs, matches, audio))
+        learning_workflow_service.bind_tasks_to_current_plan(conn, tasks, user_id)
         weak = conn.execute(
             f"""
             SELECT item_skill_states.skill, AVG(item_skill_states.score) AS avg_score
@@ -195,9 +207,10 @@ def today_practice(
                 {scope_clause}
                 {ready_clause}
                 {progressive_filter}
+                {plan_filter}
                 GROUP BY item_skill_states.skill
                 """,
-                (now_iso(), user_id),
+                [now_iso(), user_id, *plan_item_ids],
             )
         }
         total_due = conn.execute(
@@ -210,8 +223,9 @@ def today_practice(
             {scope_clause}
             {ready_clause}
             {progressive_filter}
+            {plan_filter}
             """,
-            [now_iso(), user_id] + ([skill_filter] if skill_filter else enabled_mixed_skills),
+            [now_iso(), user_id] + ([skill_filter] if skill_filter else enabled_mixed_skills) + plan_item_ids,
         ).fetchone()["count"]
         return {
             "review_count": total_due,
@@ -239,6 +253,10 @@ def today_practice(
             , (user_id,)).fetchone()["count"],
             "weak_skill": weak["skill"] if weak else None,
             "skill_counts": {skill_name: skill_counts.get(skill_name, 0) for skill_name in SKILLS},
+            "new_item_count": len(plan["new_items"]),
+            "review_item_count": len(plan["review_items"]),
+            "overdue_review_count": plan["overdue_review_count"],
+            "plan_progress": plan["progress"],
             "tasks": tasks,
         }
 
@@ -246,9 +264,13 @@ def today_practice(
 @router.post("/api/practice/{task_id}/submit")
 def submit_practice(task_id: str, payload: SubmitPractice, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     with deps.connect() as conn:
+        if not learning_workflow_service.task_is_currently_scheduled(conn, task_id, user_id):
+            raise HTTPException(status_code=409, detail="练习任务已不在今日计划中")
         task = row_to_dict(conn.execute("SELECT * FROM practice_tasks WHERE id = ? AND user_id IS ?", (task_id, user_id)).fetchone())
         if not task:
             raise HTTPException(status_code=404, detail="练习任务不存在")
+        if task["status"] != "pending":
+            raise HTTPException(status_code=409, detail="练习任务已完成")
         state = row_to_dict(
             conn.execute("SELECT * FROM item_skill_states WHERE item_id = ? AND skill = ?", (task["item_id"], task["skill"])).fetchone()
         )
@@ -339,6 +361,15 @@ def submit_practice(task_id: str, payload: SubmitPractice, user_id: str | None =
             or (task["task_type"] == "usage_self_check" and self_rating == "failed")
         )
 
+        claimed = conn.execute(
+            """UPDATE practice_tasks
+               SET status = 'completed', completed_at = CURRENT_TIMESTAMP
+               WHERE id = ? AND user_id IS ? AND status = 'pending'""",
+            (task_id, user_id),
+        ).rowcount
+        if claimed != 1:
+            raise HTTPException(status_code=409, detail="练习任务已完成")
+
         conn.execute(
             """
             INSERT INTO practice_results
@@ -362,7 +393,6 @@ def submit_practice(task_id: str, payload: SubmitPractice, user_id: str | None =
                 feedback,
             ),
         )
-        conn.execute("UPDATE practice_tasks SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
         conn.execute(
             """
             UPDATE item_skill_states
