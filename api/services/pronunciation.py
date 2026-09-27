@@ -350,7 +350,7 @@ def _import_legacy_wiktionary_audio(
         return False
     replaced, urls = _load_kaikki_audio_state(str(state_path), modified_ns)
     audio_url = urls.get(term)
-    if term not in replaced or not audio_url:
+    if term not in replaced:
         return False
 
     legacy_asset = conn.execute(
@@ -367,8 +367,9 @@ def _import_legacy_wiktionary_audio(
         return False
 
     provider = "kaikki_wiktionary"
-    source_url = _wiktionary_source_page(audio_url)
-    audio_key = hashlib.sha256(f"{term}|{provider}|{source_url}".encode("utf-8")).hexdigest()[:16]
+    source_url = _wiktionary_source_page(audio_url) if audio_url else None
+    source_identity = source_url or "legacy-local-cache"
+    audio_key = hashlib.sha256(f"{term}|{provider}|{source_identity}".encode("utf-8")).hexdigest()[:16]
     file_name = f"{audio_key}.wav"
     pronunciation_audio_dir.mkdir(parents=True, exist_ok=True)
     destination = pronunciation_audio_dir / file_name
