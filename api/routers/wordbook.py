@@ -10,7 +10,7 @@ from api.routers import auth
 from api.schemas import ItemCreate, WordBookBoost, WordBookEnrichRequest, WordBookRandomAdd, WordBookRecognize, WordBookSettings
 from api.services import agent as agent_service
 from api.services import items as items_service
-from api.services import tts as tts_service
+from api.services import pronunciation as pronunciation_service
 from api.services import wordbook as wordbook_service
 from api.utils import normalize_term, parse_phonetic_parts
 
@@ -167,13 +167,14 @@ def get_prepared_word_book_audio(text: str) -> dict[str, Any]:
     normalized_text = normalize_term(text)
     if not normalized_text:
         raise HTTPException(status_code=422, detail="缺少单词")
-    model = deps.setting_value("MIMO_TTS_MODEL") or config.MIMO_TTS_MODEL
-    voice = deps.setting_value("MIMO_TTS_VOICE") or config.MIMO_TTS_VOICE
     with deps.connect() as conn:
-        asset = tts_service.get_word_book_audio_asset(conn, normalized_text, model, voice, deps.AUDIO_DIR)
-        if not asset:
-            raise HTTPException(status_code=404, detail="词书录音尚未准备")
-        return asset
+        return pronunciation_service.ensure_pronunciation(
+            conn,
+            normalized_text,
+            deps.PRONUNCIATION_AUDIO_DIR,
+            legacy_audio_dir=deps.AUDIO_DIR,
+            legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
+        )
 
 
 @router.get("/api/wordbook/enrich/status")

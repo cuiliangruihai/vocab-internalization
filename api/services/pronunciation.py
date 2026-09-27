@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
+import shutil
 import sqlite3
 import time
+from functools import lru_cache
 from html import unescape
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
@@ -291,17 +294,122 @@ def local_audio_url(file_name: str) -> str:
     return f"/api/pronunciation-audio/{file_name}"
 
 
+@lru_cache(maxsize=4)
+def _load_kaikki_audio_state(path: str, modified_ns: int) -> tuple[frozenset[str], dict[str, str]]:
+    del modified_ns
+    try:
+        state = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return frozenset(), {}
+    if not isinstance(state, dict):
+        return frozenset(), {}
+    replaced = state.get("replaced", [])
+    urls = state.get("map", {})
+    if not isinstance(replaced, list) or not isinstance(urls, dict):
+        return frozenset(), {}
+    return (
+        frozenset(word for word in replaced if isinstance(word, str)),
+        {word: url for word, url in urls.items() if isinstance(word, str) and isinstance(url, str)},
+    )
+
+
+def _wiktionary_source_page(audio_url: str) -> str:
+    parts = urlsplit(audio_url)
+    path_parts = [part for part in unquote(parts.path).split("/") if part]
+    if "transcoded" in path_parts:
+        original_index = path_parts.index("transcoded") + 3
+        file_name = (
+            path_parts[original_index]
+            if original_index < len(path_parts)
+            else path_parts[-1]
+        )
+    else:
+        file_name = path_parts[-1] if path_parts else ""
+    if parts.hostname and parts.hostname.endswith("wikimedia.org") and file_name:
+        title = quote(file_name.replace(" ", "_"), safe="()'._-")
+        return f"https://commons.wikimedia.org/wiki/File:{title}"
+    return audio_url
+
+
+def _import_legacy_wiktionary_audio(
+    conn: sqlite3.Connection,
+    term: str,
+    legacy_audio_dir: Path,
+    pronunciation_audio_dir: Path,
+    state_path: Path,
+) -> bool:
+    existing = conn.execute(
+        "SELECT 1 FROM pronunciation_audio_assets WHERE normalized_text = ? LIMIT 1",
+        (term,),
+    ).fetchone()
+    if existing:
+        return False
+    try:
+        modified_ns = state_path.stat().st_mtime_ns
+    except OSError:
+        return False
+    replaced, urls = _load_kaikki_audio_state(str(state_path), modified_ns)
+    audio_url = urls.get(term)
+    if term not in replaced or not audio_url:
+        return False
+
+    legacy_asset = conn.execute(
+        """SELECT file_path FROM word_book_audio_assets
+           WHERE normalized_text = ? AND provider = 'mimo' AND format = 'wav'
+           ORDER BY created_at ASC LIMIT 1""",
+        (term,),
+    ).fetchone()
+    if not legacy_asset:
+        return False
+
+    source_file = legacy_audio_dir / Path(legacy_asset["file_path"]).name
+    if not source_file.is_file() or source_file.stat().st_size == 0:
+        return False
+
+    provider = "kaikki_wiktionary"
+    source_url = _wiktionary_source_page(audio_url)
+    audio_key = hashlib.sha256(f"{term}|{provider}|{source_url}".encode("utf-8")).hexdigest()[:16]
+    file_name = f"{audio_key}.wav"
+    pronunciation_audio_dir.mkdir(parents=True, exist_ok=True)
+    destination = pronunciation_audio_dir / file_name
+    if not destination.is_file() or destination.stat().st_size == 0:
+        temporary = destination.with_name(f".{file_name}.{uuid4().hex}.tmp")
+        try:
+            shutil.copyfile(source_file, temporary)
+            temporary.replace(destination)
+        except OSError:
+            temporary.unlink(missing_ok=True)
+            return False
+
+    conn.execute(
+        """INSERT OR IGNORE INTO pronunciation_audio_assets
+           (id, normalized_text, text, provider, accent, speaker, phonetic,
+            license_name, license_url, source_url, audio_key, format, file_path)
+           VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, 'wav', ?)""",
+        (str(uuid4()), term, term, provider, "真人录音", source_url, audio_key, file_name),
+    )
+    return True
+
+
 def saved_pronunciations(
     conn: sqlite3.Connection,
     text: str,
     audio_dir: Path,
+    *,
+    legacy_audio_dir: Path | None = None,
+    legacy_state_path: Path | None = None,
 ) -> dict[str, Any]:
     """Return locally saved human recordings for one term, or an empty result.
 
-    This is the persistent store the frontend reads on every card open, so a
-    recording fetched once can be played directly later without another lookup.
+    This is the persistent store the frontend reads on every card open. A
+    matching Wiktionary recording in the old word-book cache is imported once
+    before returning, so later playback does not need another lookup.
     """
     term = normalize_term(text)
+    if legacy_audio_dir is not None and legacy_state_path is not None:
+        _import_legacy_wiktionary_audio(
+            conn, term, legacy_audio_dir, audio_dir, legacy_state_path
+        )
     rows = conn.execute(
         """
         SELECT * FROM pronunciation_audio_assets
@@ -346,13 +454,22 @@ def ensure_pronunciation(
     conn: sqlite3.Connection,
     text: str,
     audio_dir: Path,
+    *,
+    legacy_audio_dir: Path | None = None,
+    legacy_state_path: Path | None = None,
 ) -> dict[str, Any]:
     """Return saved recordings, or look the term up and persist every hit.
 
     Once fetched, the human recordings live on disk and in SQLite, so later
     requests for the same term never touch the external providers again.
     """
-    existing = saved_pronunciations(conn, text, audio_dir)
+    existing = saved_pronunciations(
+        conn,
+        text,
+        audio_dir,
+        legacy_audio_dir=legacy_audio_dir,
+        legacy_state_path=legacy_state_path,
+    )
     if existing["phonetics"]:
         return existing
 

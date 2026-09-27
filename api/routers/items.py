@@ -24,13 +24,25 @@ router = APIRouter()
 @router.get("/api/pronunciation")
 def lookup_pronunciation(text: str) -> dict[str, Any]:
     with deps.connect() as conn:
-        return pronunciation_service.ensure_pronunciation(conn, text, deps.PRONUNCIATION_AUDIO_DIR)
+        return pronunciation_service.ensure_pronunciation(
+            conn,
+            text,
+            deps.PRONUNCIATION_AUDIO_DIR,
+            legacy_audio_dir=deps.AUDIO_DIR,
+            legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
+        )
 
 
 @router.get("/api/pronunciation/saved")
 def saved_pronunciation(text: str) -> dict[str, Any]:
     with deps.connect() as conn:
-        return pronunciation_service.saved_pronunciations(conn, text, deps.PRONUNCIATION_AUDIO_DIR)
+        return pronunciation_service.saved_pronunciations(
+            conn,
+            text,
+            deps.PRONUNCIATION_AUDIO_DIR,
+            legacy_audio_dir=deps.AUDIO_DIR,
+            legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
+        )
 
 
 @router.post("/api/items", status_code=201)

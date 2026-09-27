@@ -1,6 +1,54 @@
 from __future__ import annotations
 
+import json
+
 from api.tests.helpers import fresh_app
+
+
+def test_saved_pronunciation_imports_legacy_wiktionary_audio(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    from api import deps
+
+    legacy_audio_dir = tmp_path / "audio"
+    pronunciation_audio_dir = tmp_path / "pronunciation-audio"
+    state_path = tmp_path / "kaikki_wiktionary_audio_state.json"
+    monkeypatch.setattr(deps, "AUDIO_DIR", legacy_audio_dir)
+    monkeypatch.setattr(deps, "PRONUNCIATION_AUDIO_DIR", pronunciation_audio_dir)
+    monkeypatch.setattr(deps, "KAIKKI_AUDIO_STATE_PATH", state_path)
+
+    legacy_audio_dir.mkdir()
+    audio_bytes = b"RIFFlegacy-human-wav"
+    (legacy_audio_dir / "legacy-abstract.wav").write_bytes(audio_bytes)
+    source_url = (
+        "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/98/"
+        "LL-Q1860_%28eng%29-Vealhurl-abstract_%28noun%29.wav/"
+        "LL-Q1860_%28eng%29-Vealhurl-abstract_%28noun%29.wav.ogg"
+    )
+    state_path.write_text(
+        json.dumps({"map": {"abstract": source_url}, "replaced": ["abstract"]}),
+        encoding="utf-8",
+    )
+    with deps.connect() as conn:
+        conn.execute(
+            """INSERT INTO word_book_audio_assets
+               (id, normalized_text, text, provider, model, voice, format, file_path)
+               VALUES ('legacy-abstract', 'abstract', 'abstract', 'mimo',
+                       'model', 'voice', 'wav', 'legacy-abstract.wav')"""
+        )
+
+    response = client.get("/api/pronunciation/saved?text=abstract")
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["provider"] == "kaikki_wiktionary"
+    assert len(result["phonetics"]) == 1
+    audio_url = result["phonetics"][0]["audio_url"]
+    source_page = result["phonetics"][0]["source_url"]
+    assert audio_url.startswith("/api/pronunciation-audio/")
+    assert source_page.startswith("https://commons.wikimedia.org/wiki/File:")
+    served_audio = client.get(audio_url)
+    assert served_audio.status_code == 200
+    assert served_audio.content == audio_bytes
 
 
 def test_listening_audio_is_generated_once_and_cached(tmp_path, monkeypatch):
