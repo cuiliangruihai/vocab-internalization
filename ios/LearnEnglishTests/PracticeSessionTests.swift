@@ -6,7 +6,7 @@ final class PracticeSessionTests: XCTestCase {
     func testCorrectChoiceShowsWordCard() {
         let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
 
-        session.submit(.choice("gain"))
+        session.submitChoice("gain")
 
         XCTAssertEqual(session.phase, .wordCard)
         XCTAssertEqual(session.outcome, .correct)
@@ -17,16 +17,7 @@ final class PracticeSessionTests: XCTestCase {
     func testWrongChoiceShowsIncorrectWordCard() {
         let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
 
-        session.submit(.choice("naval"))
-
-        XCTAssertEqual(session.phase, .wordCard)
-        XCTAssertEqual(session.outcome, .incorrect)
-    }
-
-    func testUnknownAnswerIsIncorrect() {
-        let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
-
-        session.submit(.unknown)
+        session.submitChoice("naval")
 
         XCTAssertEqual(session.phase, .wordCard)
         XCTAssertEqual(session.outcome, .incorrect)
@@ -34,7 +25,7 @@ final class PracticeSessionTests: XCTestCase {
 
     func testContinuingFromWordCardAdvancesToNextSample() {
         let session = PracticeSession(prompts: Array(PracticePrompt.sampleSet.prefix(2)))
-        session.submit(.choice("gain"))
+        session.submitChoice("gain")
 
         session.continuePractice()
 
@@ -46,7 +37,7 @@ final class PracticeSessionTests: XCTestCase {
 
     func testContinuingFromFinalWordCardCompletesTheSet() {
         let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
-        session.submit(.unknown)
+        session.submitChoice("gain")
 
         session.continuePractice()
 

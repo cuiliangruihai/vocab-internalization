@@ -9,18 +9,12 @@ struct PracticeOption: Equatable, Identifiable {
 struct PracticePrompt: Equatable, Identifiable {
     let id: String
     let word: String
-    let phonetic: String
     let options: [PracticeOption]
     let correctOptionID: String
 
     var correctMeaning: String? {
         options.first { $0.id == correctOptionID }?.text
     }
-}
-
-enum PracticeAnswer {
-    case choice(String)
-    case unknown
 }
 
 enum PracticePhase: Equatable {
@@ -73,16 +67,9 @@ final class PracticeSession {
         phase = prompts.isEmpty ? .completed : .question
     }
 
-    func submit(_ answer: PracticeAnswer) {
+    func submitChoice(_ optionID: String) {
         guard phase == .question, let prompt = currentPrompt else { return }
-
-        switch answer {
-        case .choice(let optionID):
-            outcome = optionID == prompt.correctOptionID ? .correct : .incorrect
-        case .unknown:
-            outcome = .incorrect
-        }
-
+        outcome = optionID == prompt.correctOptionID ? .correct : .incorrect
         phase = .wordCard
     }
 
@@ -111,7 +98,6 @@ extension PracticePrompt {
         PracticePrompt(
             id: "acquire",
             word: "acquire",
-            phonetic: "/əˈkwaɪər/",
             options: [
                 PracticeOption(id: "naval", text: "海洋的；海军的；水兵"),
                 PracticeOption(id: "happy", text: "快乐的；高兴的"),
@@ -123,7 +109,6 @@ extension PracticePrompt {
         PracticePrompt(
             id: "benefit",
             word: "benefit",
-            phonetic: "/ˈbenɪfɪt/",
             options: [
                 PracticeOption(id: "assist", text: "帮助；协助"),
                 PracticeOption(id: "benefit", text: "益处"),
@@ -135,7 +120,6 @@ extension PracticePrompt {
         PracticePrompt(
             id: "curious",
             word: "curious",
-            phonetic: "/ˈkjʊriəs/",
             options: [
                 PracticeOption(id: "certain", text: "确定的；无疑的"),
                 PracticeOption(id: "curious", text: "好奇的"),
