@@ -63,6 +63,8 @@ struct ContentView: View {
                         .padding(.top, 22)
 
                     ForEach(Array(prompt.options.enumerated()), id: \.element.id) { index, option in
+                        let style = Palette.answerStyles[index % Palette.answerStyles.count]
+
                         Button {
                             session.submitChoice(option.id)
                         } label: {
@@ -72,12 +74,12 @@ struct ContentView: View {
                                     .multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
                             }
-                            .foregroundStyle(Palette.answerTextColors[index % Palette.answerTextColors.count])
+                            .foregroundStyle(style.foreground)
                             .padding(.horizontal, 22)
                             .frame(maxWidth: .infinity, minHeight: 64)
                             .frame(height: choiceHeight)
                             .background {
-                                Palette.answerColors[index % Palette.answerColors.count]
+                                style.background
                                     .ignoresSafeArea(edges: index == prompt.options.count - 1 ? .bottom : [])
                             }
                             .contentShape(Rectangle())
@@ -206,11 +208,15 @@ private enum Palette {
     static let violet = Color(red: 0.47, green: 0.25, blue: 0.92)
     static let berry = Color(red: 0.75, green: 0.09, blue: 0.30)
     static let green = Color(red: 0.09, green: 0.46, blue: 0.25)
-    static let answerColors: [Color] = [
-        Color(red: 0.91, green: 0.20, blue: 0.14),
-        Color(red: 1.00, green: 0.54, blue: 0.38),
-        Color(red: 0.78, green: 0.10, blue: 0.31),
-        Color(red: 0.30, green: 0.04, blue: 0.16)
+    static let answerStyles: [AnswerStyle] = [
+        AnswerStyle(background: Color(red: 0.91, green: 0.20, blue: 0.14), foreground: .white),
+        AnswerStyle(background: Color(red: 1.00, green: 0.54, blue: 0.38), foreground: ink),
+        AnswerStyle(background: Color(red: 0.78, green: 0.10, blue: 0.31), foreground: .white),
+        AnswerStyle(background: Color(red: 0.30, green: 0.04, blue: 0.16), foreground: .white)
     ]
-    static let answerTextColors: [Color] = [.white, ink, .white, .white]
+}
+
+private struct AnswerStyle {
+    let background: Color
+    let foreground: Color
 }
