@@ -4,17 +4,18 @@ import XCTest
 @MainActor
 final class PracticeSessionTests: XCTestCase {
     func testCorrectChoiceShowsWordCard() {
-        let session = PracticeSession(prompts: [.acquire])
+        let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
 
         session.submit(.choice("gain"))
 
         XCTAssertEqual(session.phase, .wordCard)
         XCTAssertEqual(session.outcome, .correct)
         XCTAssertEqual(session.progressText, "1 / 1")
+        XCTAssertEqual(session.currentPrompt?.correctMeaning, "获得")
     }
 
     func testWrongChoiceShowsIncorrectWordCard() {
-        let session = PracticeSession(prompts: [.acquire])
+        let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
 
         session.submit(.choice("naval"))
 
@@ -23,7 +24,7 @@ final class PracticeSessionTests: XCTestCase {
     }
 
     func testUnknownAnswerIsIncorrect() {
-        let session = PracticeSession(prompts: [.acquire])
+        let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
 
         session.submit(.unknown)
 
@@ -32,7 +33,7 @@ final class PracticeSessionTests: XCTestCase {
     }
 
     func testContinuingFromWordCardAdvancesToNextSample() {
-        let session = PracticeSession(prompts: [.acquire, .benefit])
+        let session = PracticeSession(prompts: Array(PracticePrompt.sampleSet.prefix(2)))
         session.submit(.choice("gain"))
 
         session.continuePractice()
@@ -44,7 +45,7 @@ final class PracticeSessionTests: XCTestCase {
     }
 
     func testContinuingFromFinalWordCardCompletesTheSet() {
-        let session = PracticeSession(prompts: [.acquire])
+        let session = PracticeSession(prompts: [PracticePrompt.sampleSet[0]])
         session.submit(.unknown)
 
         session.continuePractice()
@@ -52,32 +53,4 @@ final class PracticeSessionTests: XCTestCase {
         XCTAssertEqual(session.phase, .completed)
         XCTAssertNil(session.currentPrompt)
     }
-}
-
-private extension PracticePrompt {
-    static let acquire = PracticePrompt(
-        id: "acquire",
-        word: "acquire",
-        phonetic: "/əˈkwaɪər/",
-        options: [
-            PracticeOption(id: "naval", text: "海洋的；海军的；水兵"),
-            PracticeOption(id: "happy", text: "快乐的；高兴的"),
-            PracticeOption(id: "gain", text: "获得；学到"),
-            PracticeOption(id: "slow", text: "慢的；慢慢地；减慢")
-        ],
-        correctOptionID: "gain"
-    )
-
-    static let benefit = PracticePrompt(
-        id: "benefit",
-        word: "benefit",
-        phonetic: "/ˈbenɪfɪt/",
-        options: [
-            PracticeOption(id: "assist", text: "帮助；协助"),
-            PracticeOption(id: "benefit", text: "益处；使受益"),
-            PracticeOption(id: "arrange", text: "安排；整理"),
-            PracticeOption(id: "appear", text: "出现；似乎")
-        ],
-        correctOptionID: "benefit"
-    )
 }
