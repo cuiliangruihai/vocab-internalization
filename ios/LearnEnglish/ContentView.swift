@@ -7,10 +7,6 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-
             switch session.phase {
             case .question:
                 questionView
@@ -26,30 +22,6 @@ struct ContentView: View {
         .preferredColorScheme(.light)
     }
 
-    private var header: some View {
-        HStack {
-            Text(session.progressText)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundStyle(Palette.ink)
-                .accessibilityLabel("进度，\(session.progressText)")
-
-            Spacer()
-
-            Button {
-                session.goToPreviousQuestion()
-            } label: {
-                Label("上一题", systemImage: "arrow.left")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .foregroundStyle(session.canGoToPreviousQuestion ? Palette.ink : Palette.muted)
-                    .background(Palette.paper, in: Capsule())
-            }
-            .disabled(!session.canGoToPreviousQuestion)
-            .accessibilityIdentifier("previousQuestion")
-        }
-    }
-
     private var questionView: some View {
         GeometryReader { geometry in
             if let prompt = session.currentPrompt {
@@ -57,9 +29,8 @@ struct ContentView: View {
                 let choiceHeight = max(64, (geometry.size.height - wordPanelHeight - 22) / CGFloat(prompt.options.count))
 
                 VStack(spacing: 0) {
-                    wordPanel(isReview: false)
+                    wordPanel(minHeight: 220)
                         .frame(height: wordPanelHeight)
-                        .padding(.horizontal, 20)
                         .padding(.top, 22)
 
                     ForEach(Array(prompt.options.enumerated()), id: \.element.id) { index, option in
@@ -96,7 +67,7 @@ struct ContentView: View {
     private var wordCardView: some View {
         VStack(spacing: 18) {
             if let prompt = session.currentPrompt {
-                wordPanel(isReview: true)
+                wordPanel(minHeight: 230)
 
                 Text(session.outcome == .correct ? "答对了" : "答错了")
                     .font(.system(size: 17, weight: .heavy, design: .rounded))
@@ -151,7 +122,7 @@ struct ContentView: View {
         .accessibilityIdentifier("practiceCompleted")
     }
 
-    private func wordPanel(isReview: Bool) -> some View {
+    private func wordPanel(minHeight: CGFloat) -> some View {
         VStack(spacing: 16) {
             if let prompt = session.currentPrompt {
                 Text(prompt.word)
@@ -175,14 +146,7 @@ struct ContentView: View {
                 .accessibilityIdentifier("replayPronunciation")
             }
         }
-        .frame(maxWidth: .infinity, minHeight: isReview ? 230 : 220)
-        .background(isReview ? Palette.paper : Palette.canvas, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay {
-            if !isReview {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Palette.mint, lineWidth: 2)
-            }
-        }
+        .frame(maxWidth: .infinity, minHeight: minHeight)
     }
 }
 

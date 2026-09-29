@@ -10,7 +10,6 @@ final class PracticeSessionTests: XCTestCase {
 
         XCTAssertEqual(session.phase, .wordCard)
         XCTAssertEqual(session.outcome, .correct)
-        XCTAssertEqual(session.progressText, "1 / 1")
         XCTAssertEqual(session.currentPrompt?.correctMeaning, "获得")
     }
 
@@ -32,7 +31,6 @@ final class PracticeSessionTests: XCTestCase {
         XCTAssertEqual(session.currentPrompt?.id, "benefit")
         XCTAssertEqual(session.phase, .question)
         XCTAssertNil(session.outcome)
-        XCTAssertEqual(session.progressText, "1 / 2")
     }
 
     func testContinuingFromFinalWordCardCompletesTheSet() {

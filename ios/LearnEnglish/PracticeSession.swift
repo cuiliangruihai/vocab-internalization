@@ -40,26 +40,9 @@ final class PracticeSession {
         prompts.count
     }
 
-    var canGoToPreviousQuestion: Bool {
-        currentIndex > 0 && phase == .question
-    }
-
     var currentPrompt: PracticePrompt? {
         guard phase != .completed else { return nil }
         return prompts.indices.contains(currentIndex) ? prompts[currentIndex] : nil
-    }
-
-    var progressText: String {
-        let answeredCount: Int
-        switch phase {
-        case .question:
-            answeredCount = currentIndex
-        case .wordCard:
-            answeredCount = currentIndex + 1
-        case .completed:
-            answeredCount = prompts.count
-        }
-        return "\(answeredCount) / \(prompts.count)"
     }
 
     init(prompts: [PracticePrompt]) {
@@ -84,12 +67,6 @@ final class PracticeSession {
             outcome = nil
             phase = .completed
         }
-    }
-
-    func goToPreviousQuestion() {
-        guard canGoToPreviousQuestion else { return }
-        currentIndex -= 1
-        outcome = nil
     }
 }
 
