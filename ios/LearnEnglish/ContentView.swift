@@ -173,10 +173,10 @@ private enum Palette {
     static let berry = Color(red: 0.75, green: 0.09, blue: 0.30)
     static let green = Color(red: 0.09, green: 0.46, blue: 0.25)
     static let answerStyles: [AnswerStyle] = [
-        AnswerStyle(background: Color(red: 0.91, green: 0.20, blue: 0.14), foreground: .white),
-        AnswerStyle(background: Color(red: 1.00, green: 0.54, blue: 0.38), foreground: ink),
-        AnswerStyle(background: Color(red: 0.78, green: 0.10, blue: 0.31), foreground: .white),
-        AnswerStyle(background: Color(red: 0.30, green: 0.04, blue: 0.16), foreground: .white)
+        AnswerStyle(background: Color(red: 1.00, green: 0.42, blue: 0.37), foreground: ink),
+        AnswerStyle(background: Color(red: 1.00, green: 0.79, blue: 0.34), foreground: ink),
+        AnswerStyle(background: Color(red: 0.18, green: 0.79, blue: 0.62), foreground: ink),
+        AnswerStyle(background: violet, foreground: .white)
     ]
 }
 
