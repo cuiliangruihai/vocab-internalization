@@ -169,14 +169,16 @@ private enum Palette {
     static let canvas = Color(red: 0.98, green: 0.94, blue: 0.88)
     static let paper = Color(red: 1.00, green: 0.97, blue: 0.90)
     static let mint = Color(red: 0.76, green: 0.88, blue: 0.83)
-    static let violet = Color(red: 0.47, green: 0.25, blue: 0.92)
-    static let berry = Color(red: 0.75, green: 0.09, blue: 0.30)
+    static let violet = Color(red: 0.313725, green: 0.011765, blue: 0.752941) // #5003C0
+    static let berry = Color(red: 0.670588, green: 0.011765, blue: 0.662745) // #AB03A9
+    static let rose = Color(red: 1.00, green: 0.274510, blue: 0.478431) // #FF467A
+    static let sunshine = Color(red: 1.00, green: 0.835294, blue: 0.117647) // #FFD51E
     static let green = Color(red: 0.09, green: 0.46, blue: 0.25)
     static let answerStyles: [AnswerStyle] = [
-        AnswerStyle(background: Color(red: 1.00, green: 0.42, blue: 0.37), foreground: ink),
-        AnswerStyle(background: Color(red: 1.00, green: 0.79, blue: 0.34), foreground: ink),
-        AnswerStyle(background: Color(red: 0.18, green: 0.79, blue: 0.62), foreground: ink),
-        AnswerStyle(background: violet, foreground: .white)
+        AnswerStyle(background: violet, foreground: .white),
+        AnswerStyle(background: berry, foreground: .white),
+        AnswerStyle(background: rose, foreground: ink),
+        AnswerStyle(background: sunshine, foreground: ink)
     ]
 }
 
