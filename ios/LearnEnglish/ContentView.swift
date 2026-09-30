@@ -171,14 +171,16 @@ private enum Palette {
     static let mint = Color(red: 0.76, green: 0.88, blue: 0.83)
     static let violet = Color(red: 0.313725, green: 0.011765, blue: 0.752941) // #5003C0
     static let berry = Color(red: 0.670588, green: 0.011765, blue: 0.662745) // #AB03A9
-    static let rose = Color(red: 1.00, green: 0.274510, blue: 0.478431) // #FF467A
-    static let sunshine = Color(red: 1.00, green: 0.835294, blue: 0.117647) // #FFD51E
+    static let optionYellow = Color(red: 1.00, green: 0.968627, blue: 0.803922) // #FFF7CD
+    static let optionPeach = Color(red: 0.992157, green: 0.764706, blue: 0.631373) // #FDC3A1
+    static let optionCoral = Color(red: 0.984314, green: 0.607843, blue: 0.560784) // #FB9B8F
+    static let optionPink = Color(red: 0.960784, green: 0.466667, blue: 0.600000) // #F57799
     static let green = Color(red: 0.09, green: 0.46, blue: 0.25)
     static let answerStyles: [AnswerStyle] = [
-        AnswerStyle(background: violet, foreground: .white),
-        AnswerStyle(background: berry, foreground: .white),
-        AnswerStyle(background: rose, foreground: ink),
-        AnswerStyle(background: sunshine, foreground: ink)
+        AnswerStyle(background: optionYellow, foreground: ink),
+        AnswerStyle(background: optionPeach, foreground: ink),
+        AnswerStyle(background: optionCoral, foreground: ink),
+        AnswerStyle(background: optionPink, foreground: ink)
     ]
 }
 
