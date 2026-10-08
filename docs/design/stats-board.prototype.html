@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="zh-CN" data-palette="plum">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>学习进度整页原型 · 一次性设计预览</title>
+  <!-- 一次性原型：在现有学习进度页确认整页层级、信息密度和视觉节奏；所有数字均为演示数据。 -->
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #282525;
+      --muted: #706a69;
+      --faint: #918a88;
+      --line: #e1dcda;
+      --paper: #fff;
+      --wash: #f8f6f5;
+    }
+    :root[data-palette="plum"] { --accent-strong: #76565e; --accent-mid: #bea6aa; --accent-light: #e7d9dc; --accent-pale: #f5eff0; --heat-0: #f5eff0; --heat-1: #e9dadd; --heat-2: #d9c2c7; --heat-3: #b99aa1; --heat-4: #85646d; --accent-edge: #9f7981; --accent-seam: #b89da2; --accent-bed-line: #d5c2c6; }
+    :root[data-palette="olive"] { --accent-strong: #69705a; --accent-mid: #b8bea8; --accent-light: #e3e6db; --accent-pale: #f1f3ec; --heat-0: #f1f3ec; --heat-1: #e1e6d9; --heat-2: #cad2bd; --heat-3: #a3af93; --heat-4: #707b61; --accent-edge: #8c967b; --accent-seam: #aeb8a0; --accent-bed-line: #cbd2c2; }
+    :root[data-palette="terra"] { --accent-strong: #895f50; --accent-mid: #c9aa96; --accent-light: #ead9cd; --accent-pale: #f5eee8; --heat-0: #f5eee8; --heat-1: #eee0d6; --heat-2: #dec8b9; --heat-3: #c09d8a; --heat-4: #8b6252; --accent-edge: #a97c69; --accent-seam: #c7aa99; --accent-bed-line: #ddc9bd; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: Arial, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.5; }
+    button, select { font: inherit; }
+    button, a, select, summary { -webkit-tap-highlight-color: transparent; }
+    :is(button, a, select, summary):focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 4px; }
+    .prototype-strip { min-height: 28px; display: flex; align-items: center; justify-content: center; padding: 4px 16px; background: var(--accent-pale); border-bottom: 1px solid var(--line); color: var(--accent-strong); font-size: 11px; letter-spacing: .04em; }
+    .app-header { height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 clamp(18px, 4vw, 52px); border-bottom: 1px solid var(--line); background: #fff; }
+    .brand { display: flex; align-items: center; gap: 24px; min-width: 0; color: var(--ink); text-decoration: none; }
+    .brand-mark { font-family: Georgia, serif; font-size: 48px; font-style: italic; line-height: .8; }
+    .brand-title { font-size: 17px; font-weight: 700; white-space: nowrap; }
+    .header-right { display: flex; align-items: center; gap: 24px; color: var(--muted); font-size: 13px; }
+    .header-action { padding: 8px 15px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .page { width: min(100% - 64px, 1130px); margin: 0 auto; padding-bottom: 120px; }
+    .intro { padding: 42px 0 26px; border-bottom: 1px solid var(--line); }
+    .kicker, .section-kicker { margin: 0; color: var(--accent-strong); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+    .intro-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; }
+    h1 { margin: 7px 0 0; font-size: clamp(37px, 5vw, 60px); font-weight: 500; letter-spacing: -.075em; line-height: 1.1; }
+    .intro-note { max-width: 330px; margin: 0 0 4px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .section-nav { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 17px 0 0; }
+    .section-nav a { color: var(--muted); text-decoration: none; font-size: 12px; }
+    .section-nav a span { margin-right: 6px; color: var(--accent-mid); font-size: 10px; }
+    .section-nav a:hover { color: var(--accent-strong); }
+    .palette-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 15px; color: var(--muted); font-size: 11px; }
+    .palette-switch > span { margin-right: 3px; }
+    .palette-switch button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); background: #fff; color: var(--muted); font-size: 10px; cursor: pointer; }
+    .palette-switch button::before { width: 8px; height: 8px; border-radius: 50%; background: var(--palette-swatch); content: ""; }
+    .palette-switch button[data-palette-option="plum"] { --palette-swatch: #76565e; }
+    .palette-switch button[data-palette-option="olive"] { --palette-swatch: #69705a; }
+    .palette-switch button[data-palette-option="terra"] { --palette-swatch: #895f50; }
+    .palette-switch button[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent-strong); background: var(--accent-pale); }
+    .section { scroll-margin-top: 22px; padding: 37px 0 40px; border-bottom: 1px solid var(--line); }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 25px; }
+    .section-head h2 { margin: 5px 0 0; font-size: clamp(25px, 3vw, 32px); font-weight: 500; letter-spacing: -.055em; }
+    .section-note { margin: 0; color: var(--muted); font-size: 12px; }
+    .book-select-label { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .book-select-label select { min-width: 170px; padding: 9px 29px 9px 11px; border: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); cursor: pointer; }
+    .book-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(250px, .65fr); gap: 34px; align-items: end; }
+    .book-primary { min-width: 0; }
+    .label { display: block; color: var(--muted); font-size: 12px; }
+    .book-number { display: flex; align-items: baseline; gap: 7px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .book-number strong { font-size: clamp(58px, 8vw, 92px); font-weight: 400; letter-spacing: -.08em; line-height: 1; }
+    .book-number span { color: var(--muted); font-size: 15px; white-space: nowrap; }
+    .book-primary p { max-width: 390px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .book-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding-bottom: 7px; }
+    .book-fact { padding: 10px 0 5px; border-top: 1px solid var(--line); }
+    .book-fact span { display: block; color: var(--muted); font-size: 11px; }
+    .book-fact strong { display: block; margin-top: 5px; font-size: clamp(23px, 3vw, 34px); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+    .book-fact small { color: var(--faint); font-size: 11px; }
+    .stats-progress { --fold-ink: var(--accent-strong); --fold-bed: var(--accent-pale); --fold-rule: var(--accent-mid); --fold-edge: var(--accent-edge); min-width: 0; width: 100%; }
+    .stats-progress .progress-meter__row-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .stats-progress .progress-meter__mastered { margin-top: 13px; }
+    .stats-progress .ed-fold { position: relative; width: 100%; margin: 0; }
+    .stats-progress .ed-fold-rule { display: flex; justify-content: space-between; align-items: start; height: 11px; }
+    .stats-progress .ed-fold-rule i { display: block; width: 1px; height: 4px; background: var(--fold-rule); }
+    .stats-progress .ed-fold-rule i[data-major="true"] { height: 9px; background: var(--fold-ink); }
+    .stats-progress .ed-fold-bed { position: relative; height: 27px; background: var(--fold-bed); border-bottom: 1px solid var(--accent-bed-line); }
+    .stats-progress .ed-fold-ink { position: absolute; inset: 0 auto 0 0; overflow: hidden; background: var(--fold-ink); }
+    .stats-progress .ed-fold-seams { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), var(--accent-seam) calc(10% - 1px), var(--accent-seam) 10%); }
+    .stats-progress .ed-fold-edge { position: absolute; top: -3px; height: 100%; transform: translateX(-100%) skewY(-28deg); perspective: 100px; }
+    .stats-progress .ed-fold-edge > i { display: block; width: 100%; height: 100%; background: var(--fold-edge); border-left: 2px solid var(--fold-bed); border-right: 1px solid var(--accent-strong); transform-origin: right center; }
+    .stats-progress .ed-fold[data-empty="true"] .ed-fold-bed { background: var(--accent-pale); }
+    .stats-progress .ed-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .stats-progress .ed-fold--compact .ed-fold-rule { height: 7px; }
+    .stats-progress .ed-fold--compact .ed-fold-bed { height: 13px; }
+    .stats-progress .ed-fold--mastered .ed-fold-ink { background: repeating-linear-gradient(135deg, var(--accent-strong) 0, var(--accent-strong) 2px, #fff 2px, #fff 5px); }
+    .coverage-labels { display: flex; flex-wrap: wrap; gap: 5px 22px; justify-content: space-between; margin-top: 11px; color: var(--muted); font-size: 11px; }
+    .coverage-labels span { white-space: nowrap; }
+    .swatch { display: inline-block; width: 8px; height: 8px; margin-right: 7px; vertical-align: 1px; background: var(--accent-pale); }
+    .swatch.mastered { background: var(--accent-strong); }
+    .swatch.included { background: var(--accent-mid); }
+    .book-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 19px; }
+    .book-foot details { max-width: 700px; color: var(--muted); font-size: 11px; }
+    .book-foot summary { color: var(--ink); font-size: 12px; cursor: pointer; }
+    .book-foot details p { margin: 7px 0 0; }
+    .text-action { padding: 5px 0; border: 0; border-bottom: 1px solid var(--ink); background: transparent; color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .mastery-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 50px; }
+    .mastery-feature { padding: 22px 0 24px; border-top: 2px solid var(--accent-strong); }
+    .mastery-feature .label { color: var(--accent-strong); }
+    .mastery-big { display: flex; align-items: baseline; gap: 9px; margin: 9px 0 18px; font-variant-numeric: tabular-nums; }
+    .mastery-big strong { font-size: clamp(53px, 6vw, 75px); font-weight: 400; letter-spacing: -.075em; line-height: 1; }
+    .mastery-big span { color: var(--muted); font-size: 13px; }
+    .mastery-feature p { max-width: 390px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .mastery-list { border-top: 1px solid var(--line); }
+    .mastery-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; align-items: baseline; padding: 9px 0 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .mastery-row span { color: var(--muted); }
+    .mastery-row strong { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .mastery-row strong small { color: var(--faint); font-size: 10px; font-weight: 400; }
+    .mastery-row .ed-fold { grid-column: 1 / -1; }
+    .mastery-foot { margin: 16px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .mastery-foot button { padding: 0; border: 0; border-bottom: 1px solid var(--muted); background: none; color: inherit; font-size: inherit; cursor: pointer; }
+    .mastery-definition { margin-top: 10px; padding: 13px 16px; background: var(--wash); color: var(--muted); font-size: 11px; }
+    .mastery-definition[hidden] { display: none; }
+    .activity-head { margin-bottom: 19px; }
+    .activity-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .activity-metric { min-width: 0; padding: 12px 16px; }
+    .activity-metric:first-child { padding-left: 0; }
+    .activity-metric + .activity-metric { border-left: 1px solid var(--line); }
+    .activity-metric > span { display: block; color: var(--muted); font-size: 11px; }
+    .activity-metric strong { display: block; margin-top: 3px; font-size: 26px; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .activity-metric strong small { color: var(--muted); font-size: 12px; }
+    .activity-metric em { display: block; margin-top: 4px; color: var(--faint); font-size: 10px; font-style: normal; }
+    .activity-tabs { display: flex; gap: 1px; }
+    .activity-tabs button { min-width: 53px; padding: 7px 10px; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+    .activity-tabs button[aria-selected="true"] { background: var(--accent-pale); color: var(--accent-strong); font-weight: 700; }
+    .activity-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 25px 0 14px; }
+    .activity-toolbar p { margin: 0; color: var(--muted); font-size: 12px; }
+    .activity-body { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 28px; align-items: start; }
+    .calendar-scroll { min-width: 0; overflow-x: auto; padding: 5px 2px 8px; }
+    .calendar-content { width: max-content; }
+    .calendar-layout { display: flex; gap: 9px; }
+    .weekdays { display: grid; grid-template-rows: repeat(7, 12px); gap: 4px; color: var(--muted); font-size: 10px; line-height: 12px; }
+    .heatmap-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 4px; }
+    .heatmap-empty { display: block; width: 12px; height: 12px; }
+    .heatmap-cell { width: 12px; height: 12px; padding: 0; border: 0; background: var(--heat-0); cursor: pointer; }
+    .heatmap-cell[data-level="1"] { background: var(--heat-1); }
+    .heatmap-cell[data-level="2"] { background: var(--heat-2); }
+    .heatmap-cell[data-level="3"] { background: var(--heat-3); }
+    .heatmap-cell[data-level="4"] { background: var(--heat-4); }
+    .heatmap-cell[aria-pressed="true"] { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+    .months { display: flex; justify-content: space-between; margin: 10px 0 0 25px; color: var(--muted); font-size: 10px; }
+    .activity-detail { min-height: 145px; padding-left: 22px; border-left: 1px solid var(--line); }
+    .activity-detail > span { display: block; color: var(--muted); font-size: 11px; }
+    .activity-detail > strong { display: block; margin: 5px 0 14px; font-size: 15px; font-weight: 600; }
+    .activity-detail .detail-count { font-size: 29px; font-weight: 400; font-variant-numeric: tabular-nums; }
+    .activity-detail .detail-count small { color: var(--muted); font-size: 12px; }
+    .activity-detail p { margin: 11px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    .activity-detail p b { float: right; color: var(--ink); font-weight: 600; }
+    .week-bars { display: flex; align-items: end; gap: 4px; width: max-content; height: 110px; border-bottom: 1px solid var(--line); }
+    .week-bars button { width: 13px; min-height: 3px; border: 0; padding: 0; background: var(--accent-mid); cursor: pointer; }
+    .week-bars button[aria-pressed="true"] { background: var(--accent-strong); outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+    .cumulative-grid { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .cumulative-grid div { padding: 15px 0; border-top: 1px solid var(--line); }
+    .cumulative-grid span { display: block; color: var(--muted); font-size: 11px; }
+    .cumulative-grid strong { display: block; margin-top: 5px; font-size: 31px; font-weight: 400; }
+    .activity-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 13px; margin-top: 12px; color: var(--muted); font-size: 10px; }
+    .activity-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; background: var(--heat-0); }
+    .activity-legend i.level-1 { background: var(--heat-1); }
+    .activity-legend i.level-2 { background: var(--heat-2); }
+    .activity-legend i.level-3 { background: var(--heat-3); }
+    .activity-legend i.level-4 { background: var(--heat-4); }
+    .activity-legend[hidden] { display: none; }
+    .recent { display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: 26px; align-items: end; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .recent h3 { margin: 0; font-size: 18px; font-weight: 500; }
+    .recent p { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
+    .recent-modes { display: flex; gap: 10px; margin-top: 7px; }
+    .recent-modes button { padding: 3px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--muted); font-size: 10px; cursor: pointer; }
+    .recent-modes button[aria-selected="true"] { border-bottom-color: var(--accent-strong); color: var(--accent-strong); font-weight: 700; }
+    .recent-chart { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 88px; }
+    .recent-chart button { display: flex; flex-direction: column; align-items: center; justify-content: end; height: 88px; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 10px; cursor: pointer; }
+    .recent-chart button i { display: block; width: min(100%, 36px); min-height: 3px; margin-bottom: 5px; background: var(--accent-mid); }
+    .recent-chart button[aria-pressed="true"] i { background: var(--accent-strong); }
+    .recent-chart button[aria-pressed="true"] { color: var(--accent-strong); font-weight: 700; }
+    .recent-chart[data-mode="average"] button i { background: var(--accent-pale); }
+    .recent-chart svg { position: absolute; top: 0; left: 0; width: 100%; height: 68px; overflow: visible; pointer-events: none; }
+    .recent-chart polyline { fill: none; stroke: var(--accent-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .shared-section { border-bottom: 0; }
+    .shared-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 35px; align-items: end; }
+    .shared-measure { display: flex; align-items: baseline; gap: 7px; margin: 2px 0 9px; font-variant-numeric: tabular-nums; }
+    .shared-measure strong { font-size: 40px; font-weight: 400; letter-spacing: -.05em; }
+    .shared-measure span { color: var(--muted); font-size: 12px; }
+    .shared-caption { display: flex; flex-wrap: wrap; gap: 7px 16px; margin: 10px 0 0; color: var(--muted); font-size: 11px; }
+    .shared-action { display: grid; gap: 9px; align-self: stretch; padding-left: 25px; border-left: 1px solid var(--line); }
+    .shared-action p { margin: 0; color: var(--muted); font-size: 11px; }
+    .shared-action button { justify-self: start; padding: 10px 16px; border: 1px solid var(--ink); background: var(--ink); color: white; font-size: 12px; cursor: pointer; }
+    .review-demo { margin-top: 18px; padding: 18px; border: 1px solid var(--line); background: var(--wash); }
+    .review-demo[hidden] { display: none; }
+    .review-demo p { margin: 3px 0 9px; color: var(--muted); font-size: 12px; }
+    .review-demo strong { font-size: 22px; font-weight: 500; }
+    .review-demo button { margin-right: 8px; padding: 7px 12px; border: 1px solid var(--line); background: white; cursor: pointer; }
+    .bottom-nav { display: none; }
+    .status { margin-top: 12px; color: var(--accent-strong); font-size: 10px; }
+    @media (max-width: 760px) {
+      .page { width: min(100% - 34px, 600px); }
+      .intro { padding-top: 30px; }
+      .intro-row { align-items: start; flex-direction: column; gap: 12px; }
+      .intro-note { max-width: 450px; }
+      .book-layout, .mastery-layout, .shared-layout { grid-template-columns: 1fr; gap: 18px; }
+      .book-facts { gap: 8px 18px; }
+      .book-fact { min-width: 0; }
+      .mastery-layout { gap: 24px; }
+      .activity-body { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .activity-detail { min-height: 0; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+      .recent { grid-template-columns: 1fr; gap: 16px; }
+      .shared-action { padding: 17px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+      .bottom-nav { position: fixed; z-index: 3; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 11px 8px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+      .bottom-nav span { color: var(--muted); text-align: center; font-size: 10px; }
+      .bottom-nav span.active { color: var(--ink); font-weight: 700; }
+      .bottom-nav b { display: block; margin: 0 auto 3px; font-size: 16px; font-weight: 400; line-height: 1; }
+    }
+    @media (max-width: 520px) {
+      .app-header { height: 60px; padding: 0 17px; }
+      .brand { gap: 15px; }
+      .brand-mark { font-size: 38px; }
+      .brand-title { font-size: 15px; }
+      .header-right > span { display: none; }
+      .header-action { padding: 6px 10px; font-size: 18px; line-height: 1; }
+      .section { padding: 31px 0 34px; }
+      .section-head { align-items: start; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+      .book-select-label { width: 100%; justify-content: space-between; }
+      .book-select-label select { min-width: min(220px, 66%); }
+      .book-number strong { font-size: 61px; }
+      .book-foot { align-items: start; }
+      .activity-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .activity-metric { padding: 11px 12px; }
+      .activity-metric:first-child { padding-left: 12px; }
+      .activity-metric:nth-child(3) { border-left: 0; border-top: 1px solid var(--line); }
+      .activity-metric:nth-child(4) { border-top: 1px solid var(--line); }
+      .activity-toolbar { align-items: start; flex-direction: column; }
+      .activity-tabs { width: 100%; }
+      .activity-tabs button { flex: 1; }
+      .coverage-labels { justify-content: flex-start; }
+      .cumulative-grid { grid-template-columns: 1fr; gap: 1px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <div class="prototype-strip">设计原型 · 演示数据 · 不保存学习记录</div>
+  <header class="app-header">
+    <a class="brand" href="#top" aria-label="返回页面顶部"><span class="brand-mark">a</span><span class="brand-title">学习进度</span></a>
+    <div class="header-right"><span>10月7日星期三</span><button class="header-action" type="button" data-demo-action="添加学习项">＋ 添加学习项</button></div>
+  </header>
+  <main class="page" id="top">
+    <section class="intro" aria-labelledby="page-title">
+      <p class="kicker">LEARNING PROGRESS / 2026.10</p>
+      <div class="intro-row"><h1 id="page-title">学习进度</h1><p class="intro-note">每组数字保留自己的统计范围。</p></div>
+      <nav class="section-nav" aria-label="本页区块">
+        <a href="#book"><span>01</span>词书覆盖</a><a href="#mastery"><span>02</span>能力掌握</a><a href="#activity"><span>03</span>练习节奏</a><a href="#shared"><span>04</span>共同词表</a>
+      </nav>
+      <div class="palette-switch" role="group" aria-label="原型数据配色"><span>试试数据配色</span><button type="button" data-palette-option="plum" aria-pressed="true">梅木</button><button type="button" data-palette-option="olive" aria-pressed="false">苔灰</button><button type="button" data-palette-option="terra" aria-pressed="false">陶土</button></div>
+    </section>
+    <section class="section book-section" id="book" aria-labelledby="book-title">
+      <div class="section-head">
+        <div><p class="section-kicker">01 / SELECTED WORDBOOK</p><h2 id="book-title">词书覆盖</h2></div>
+        <label class="book-select-label">当前词书 <select id="book-select"><option value="cet4">CET4 词汇表</option><option value="cet6">CET6 词汇表</option></select></label>
+      </div>
+      <div class="book-layout">
+        <div class="book-primary"><span class="label">已纳入学习 / 词书总量</span><div class="book-number"><strong id="book-included">2,410</strong><span>/ <span id="book-total">4,500</span> 词</span></div><p>这些词已经进入你的学习库。词书中尚未纳入的词会留在右侧浅色段。</p></div>
+        <div class="book-facts"><div class="book-fact"><span>阅读掌握</span><strong id="book-mastered">1,790</strong><small>阅读分达到 80</small></div><div class="book-fact"><span>已纳入未掌握</span><strong id="book-unmastered">620</strong><small>仍在继续练习</small></div></div>
+      </div>
+      <div class="stats-progress" aria-label="词书学习进度">
+        <div class="progress-meter__row-label"><span>已纳入学习</span><span id="book-included-ratio">2,410 / 4,500</span></div>
+        <div class="ed-fold" data-fold-meter data-value="2410" data-max="4500" data-fold-label="词书已纳入学习词数" role="progressbar" aria-label="词书已纳入学习词数" aria-valuemin="0" aria-valuemax="4500" aria-valuenow="2410">
+          <div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div><div class="ed-axis" aria-hidden="true"><span>0</span><span id="book-axis-total">4,500</span></div>
+        </div>
+        <div class="progress-meter__mastered">
+          <div class="progress-meter__row-label"><span>阅读掌握</span><span id="book-mastered-ratio">1,790 / 4,500</span></div>
+          <div class="ed-fold ed-fold--mastered" data-fold-meter data-value="1790" data-max="4500" data-fold-label="词书阅读掌握词数" role="progressbar" aria-label="词书阅读掌握词数" aria-valuemin="0" aria-valuemax="4500" aria-valuenow="1790">
+            <div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div><div class="ed-axis" aria-hidden="true"><span>0</span><span id="book-axis-total-mastered">4,500</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="coverage-labels"><span><i class="swatch mastered"></i>阅读掌握 <b id="legend-mastered">1,790</b></span><span><i class="swatch included"></i>已纳入未掌握 <b id="legend-unmastered">620</b></span><span><i class="swatch"></i>未纳入 <b id="legend-remaining">2,090</b></span></div>
+      <div class="book-foot"><details><summary>阅读掌握如何计算</summary><p>阅读分达到 80 后计入阅读掌握；到期后仍会继续复习。听力、拼写、口语和使用能力分别记录。</p></details><button class="text-action" type="button" data-demo-action="浏览词条">浏览词条 ↗</button></div>
+    </section>
+    <section class="section" id="mastery" aria-labelledby="mastery-title">
+      <div class="section-head"><div><p class="section-kicker">02 / ENTIRE LEARNING LIBRARY</p><h2 id="mastery-title">各项能力掌握</h2></div><p class="section-note">全库有效学习词条 <strong>3,120</strong> · 每项独立统计</p></div>
+      <div class="mastery-layout">
+        <div class="mastery-feature"><span class="label">阅读掌握</span><div class="mastery-big"><strong>2,180</strong><span>/ 3,120 词</span></div><div class="stats-progress"><div class="ed-fold" data-fold-meter data-value="2180" data-max="3120" data-fold-label="全库阅读掌握词数" role="progressbar" aria-label="全库阅读掌握词数" aria-valuemin="0" aria-valuemax="3120" aria-valuenow="2180"><div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div><div class="ed-axis" aria-hidden="true"><span>0</span><span>3,120</span></div></div></div><p>阅读是目前覆盖最多的能力。此处统计全部有效学习词条，不随上方词书切换。</p></div>
+        <div class="mastery-list stats-progress" aria-label="其他能力掌握词数">
+          <div class="mastery-row"><span>听力掌握</span><strong>4<small> / 3,120</small></strong><div class="ed-fold ed-fold--compact" data-fold-meter data-value="4" data-max="3120" data-fold-label="听力掌握词数" role="progressbar" aria-label="听力掌握词数" aria-valuemin="0" aria-valuemax="3120" aria-valuenow="4"><div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div></div></div>
+          <div class="mastery-row"><span>拼写掌握</span><strong>3<small> / 3,120</small></strong><div class="ed-fold ed-fold--compact" data-fold-meter data-value="3" data-max="3120" data-fold-label="拼写掌握词数" role="progressbar" aria-label="拼写掌握词数" aria-valuemin="0" aria-valuemax="3120" aria-valuenow="3"><div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div></div></div>
+          <div class="mastery-row"><span>口语掌握</span><strong>2<small> / 3,120</small></strong><div class="ed-fold ed-fold--compact" data-fold-meter data-value="2" data-max="3120" data-fold-label="口语掌握词数" role="progressbar" aria-label="口语掌握词数" aria-valuemin="0" aria-valuemax="3120" aria-valuenow="2"><div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div></div></div>
+          <div class="mastery-row"><span>使用能力掌握</span><strong>0<small> / 3,120</small></strong><div class="ed-fold ed-fold--compact" data-fold-meter data-value="0" data-max="3120" data-fold-label="使用能力掌握词数" role="progressbar" aria-label="使用能力掌握词数" aria-valuemin="0" aria-valuemax="3120" aria-valuenow="0"><div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div></div></div>
+        </div>
+      </div>
+      <p class="mastery-foot">各能力按自己的分数计算，不合并平均。<button type="button" id="mastery-definition-button" aria-expanded="false" aria-controls="mastery-definition">查看统计口径</button></p>
+      <div class="mastery-definition" id="mastery-definition" hidden>只统计已纳入、未跳过且未归档的学习词条。对应能力分数达到 80 才计入该能力掌握；阅读掌握状态仍由阅读分决定。</div>
+    </section>
+    <section class="section" id="activity" aria-labelledby="activity-title">
+      <div class="section-head activity-head"><div><p class="section-kicker">03 / PRACTICE RHYTHM</p><h2 id="activity-title">练习节奏</h2></div><p class="section-note">最近半年 · 每日完成的练习次数</p></div>
+      <div class="activity-metrics"><div class="activity-metric"><span>练习日</span><strong><span id="active-days">—</span> <small>/ 183 天</small></strong><em>有练习记录的日期</em></div><div class="activity-metric"><span>最近 7 天</span><strong><span id="recent-days">—</span> <small>/ 7 天</small></strong><em>保持了练习节奏</em></div><div class="activity-metric"><span>今天练习</span><strong><span id="today-count">—</span> <small>次</small></strong><em id="today-accuracy">正确率 —</em></div><div class="activity-metric"><span>连续学习</span><strong><span id="streak-days">—</span> <small>天</small></strong><em>按每日练习记录</em></div></div>
+      <div class="activity-toolbar"><p id="activity-mode-description">每天完成的练习次数</p><div class="activity-tabs" role="tablist" aria-label="练习活动统计周期"><button type="button" role="tab" aria-selected="true" data-mode="daily">每日</button><button type="button" role="tab" aria-selected="false" data-mode="weekly">每周</button><button type="button" role="tab" aria-selected="false" data-mode="cumulative">累计</button></div></div>
+      <div class="activity-body" id="activity-body"></div>
+      <div class="activity-legend"><span>每日练习次数</span><span><i></i>0</span><span><i class="level-1"></i>1–19</span><span><i class="level-2"></i>20–59</span><span><i class="level-3"></i>60–119</span><span><i class="level-4"></i>120+</span></div>
+      <div class="recent"><div><h3>最近 7 日</h3><div class="recent-modes" role="tablist" aria-label="最近七日图表模式"><button type="button" role="tab" data-recent-mode="daily" aria-selected="true">每日</button><button type="button" role="tab" data-recent-mode="average" aria-selected="false">5日均线</button></div><p id="recent-caption">选择柱形查看当天练习量</p></div><div class="recent-chart" id="recent-chart" aria-label="最近七日练习量"></div></div>
+    </section>
+    <section class="section shared-section" id="shared" aria-labelledby="shared-title">
+      <div class="section-head"><div><p class="section-kicker">04 / YOUR COMPOSITION</p><h2 id="shared-title">共同词表</h2></div><button class="text-action" type="button" data-demo-action="管理卡组">管理卡组 ↗</button></div>
+      <div class="shared-layout">
+        <div>
+          <span class="label">组合中 1,400 个词</span>
+          <div class="shared-measure"><strong>700</strong><span>已纳入学习</span></div>
+          <div class="stats-progress" aria-label="共同词表学习进度">
+            <div class="progress-meter__row-label"><span>已纳入学习</span><span>700 / 1,400</span></div>
+            <div class="ed-fold" data-fold-meter data-value="700" data-max="1400" data-fold-label="共同词表已纳入学习词数" role="progressbar" aria-label="共同词表已纳入学习词数" aria-valuemin="0" aria-valuemax="1400" aria-valuenow="700">
+              <div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div><div class="ed-axis" aria-hidden="true"><span>0</span><span>1,400</span></div>
+            </div>
+            <div class="progress-meter__mastered">
+              <div class="progress-meter__row-label"><span>阅读掌握</span><span>420 / 1,400</span></div>
+              <div class="ed-fold ed-fold--mastered" data-fold-meter data-value="420" data-max="1400" data-fold-label="共同词表阅读掌握词数" role="progressbar" aria-label="共同词表阅读掌握词数" aria-valuemin="0" aria-valuemax="1400" aria-valuenow="420">
+                <div class="ed-fold-rule" aria-hidden="true"></div><div class="ed-fold-bed" aria-hidden="true"><div class="ed-fold-ink"><span class="ed-fold-seams"></span></div><span class="ed-fold-edge"><i></i></span></div><div class="ed-axis" aria-hidden="true"><span>0</span><span>1,400</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="shared-caption"><span><i class="swatch mastered"></i>阅读掌握 420</span><span><i class="swatch included"></i>已纳入未掌握 280</span><span><i class="swatch"></i>未纳入 700</span><span>学习资料已备好 695</span></p>
+        </div>
+        <div class="shared-action"><strong>共同词审查</strong><p>检查组合里的词，决定哪些要加入你的学习库。</p><button id="review-button" type="button" aria-expanded="false" aria-controls="review-demo">开始审查 ↗</button></div>
+      </div>
+      <div class="review-demo" id="review-demo" hidden><span class="label">交互演示 · 不会保存</span><strong>recognize</strong><p>认识；认出。这里展示审查操作在正式页面中的位置。</p><button type="button" data-demo-action="我认识">我认识</button><button type="button" data-demo-action="跳过">跳过</button></div>
+    </section>
+    <div class="status" id="prototype-status" role="status" aria-live="polite">原型预览 · 演示数据</div>
+  </main>
+  <nav class="bottom-nav" aria-label="手机导航"><span><b>▤</b>今日任务</span><span><b>☷</b>学习计划</span><span><b>▣</b>视频学习</span><span class="active"><b>▥</b>学习进度</span><span><b>≡</b>更多</span></nav>
+  <script>
+    const books = {
+      cet4: { included: 2410, total: 4500, mastered: 1790 },
+      cet6: { included: 960, total: 2600, mastered: 430 }
+    };
+    const number = (value) => value.toLocaleString("zh-CN");
+    const status = document.getElementById("prototype-status");
+    const bookSelect = document.getElementById("book-select");
+    function setStatus(message) { status.textContent = message + " · 不保存数据"; }
+    const paletteNames = { plum: "梅木", olive: "苔灰", terra: "陶土" };
+    document.querySelectorAll("[data-palette-option]").forEach((button) => button.addEventListener("click", () => {
+      const palette = button.dataset.paletteOption;
+      document.documentElement.dataset.palette = palette;
+      document.querySelectorAll("[data-palette-option]").forEach((option) => option.setAttribute("aria-pressed", String(option === button)));
+      setStatus("数据配色：" + paletteNames[palette]);
+    }));
+    function renderFoldMeter(element, value = Number(element.dataset.value), max = Number(element.dataset.max), label = element.dataset.foldLabel) {
+      const ceiling = Number.isFinite(max) ? Math.max(0, max) : 0;
+      const current = Math.min(ceiling, Number.isFinite(value) ? Math.max(0, value) : 0);
+      const percent = ceiling ? (current / ceiling) * 100 : 0;
+      const rule = element.querySelector(".ed-fold-rule");
+      if (rule && !rule.childElementCount) {
+        Array.from({ length: 21 }, (_, index) => {
+          const tick = document.createElement("i");
+          tick.dataset.major = String(index % 5 === 0);
+          rule.append(tick);
+        });
+      }
+      element.dataset.empty = String(percent === 0);
+      element.dataset.value = String(current);
+      element.dataset.max = String(ceiling);
+      element.setAttribute("aria-label", label);
+      if (ceiling > 0) {
+        element.setAttribute("aria-valuemin", "0");
+        element.setAttribute("aria-valuemax", String(ceiling));
+        element.setAttribute("aria-valuenow", String(current));
+        element.setAttribute("aria-valuetext", `${number(current)} 个，共 ${number(ceiling)} 个`);
+      } else {
+        element.removeAttribute("aria-valuemin");
+        element.removeAttribute("aria-valuemax");
+        element.removeAttribute("aria-valuenow");
+        element.setAttribute("aria-valuetext", "尚无目标");
+      }
+      element.querySelector(".ed-fold-ink").style.width = `${percent}%`;
+      const edge = element.querySelector(".ed-fold-edge");
+      edge.style.left = `${percent}%`;
+      edge.style.width = `min(14px, ${percent}%)`;
+      edge.hidden = percent === 0;
+    }
+    document.querySelectorAll("[data-fold-meter]").forEach((meter) => renderFoldMeter(meter));
+    function renderBook() {
+      const book = books[bookSelect.value];
+      const unmastered = book.included - book.mastered;
+      const remaining = book.total - book.included;
+      document.getElementById("book-included").textContent = number(book.included);
+      document.getElementById("book-total").textContent = number(book.total);
+      document.getElementById("book-mastered").textContent = number(book.mastered);
+      document.getElementById("book-unmastered").textContent = number(unmastered);
+      document.getElementById("legend-mastered").textContent = number(book.mastered);
+      document.getElementById("legend-unmastered").textContent = number(unmastered);
+      document.getElementById("legend-remaining").textContent = number(remaining);
+      document.getElementById("book-included-ratio").textContent = `${number(book.included)} / ${number(book.total)}`;
+      document.getElementById("book-mastered-ratio").textContent = `${number(book.mastered)} / ${number(book.total)}`;
+      document.getElementById("book-axis-total").textContent = number(book.total);
+      document.getElementById("book-axis-total-mastered").textContent = number(book.total);
+      renderFoldMeter(document.querySelector('[data-fold-meter][data-fold-label="词书已纳入学习词数"]'), book.included, book.total, bookSelect.selectedOptions[0].textContent + "已纳入学习词数");
+      renderFoldMeter(document.querySelector('[data-fold-meter][data-fold-label="词书阅读掌握词数"]'), book.mastered, book.total, bookSelect.selectedOptions[0].textContent + "阅读掌握词数");
+      setStatus("当前词书：" + bookSelect.selectedOptions[0].textContent);
+    }
+    bookSelect.addEventListener("change", renderBook);
+    renderBook();
+
+    const recentCounts = [18, 9, 22, 27, 14, 31, 8];
+    const recentCorrect = [13, 6, 17, 20, 10, 24, 6];
+    const days = [];
+    const start = new Date(2026, 3, 8);
+    for (let i = 0; i < 183; i++) {
+      const date = new Date(start);
+      date.setDate(start.getDate() + i);
+      const count = i < 87 ? 0 : i < 146 ? (i % 13 === 0 ? 12 + i % 29 : 0) : ((i * 19) % 9 < 5 ? (i * 11) % 145 + 1 : 0);
+      days.push({ date, count, correct: Math.round(count * (.54 + (i % 5) * .07)) });
+    }
+    recentCounts.forEach((count, index) => {
+      const day = days[days.length - 7 + index];
+      days[days.length - 7 + index] = { date: day.date, count, correct: recentCorrect[index] };
+    });
+    document.getElementById("active-days").textContent = days.filter((day) => day.count > 0).length;
+    document.getElementById("recent-days").textContent = days.slice(-7).filter((day) => day.count > 0).length;
+    document.getElementById("today-count").textContent = days[days.length - 1].count;
+    document.getElementById("today-accuracy").textContent = "正确率 " + Math.round(days[days.length - 1].correct / days[days.length - 1].count * 100) + "%";
+    let streak = 0;
+    for (let index = days.length - 1; index >= 0 && days[index].count > 0; index--) streak++;
+    document.getElementById("streak-days").textContent = streak;
+    const selected = { day: 182, week: 26 };
+    let mode = "daily";
+    const dateLabel = (date) => (date.getMonth() + 1) + "月" + date.getDate() + "日";
+    const longDate = (date) => date.getFullYear() + "年" + dateLabel(date);
+    const level = (count) => count === 0 ? 0 : count < 20 ? 1 : count < 60 ? 2 : count < 120 ? 3 : 4;
+    const body = document.getElementById("activity-body");
+    function detailMarkup(label, count, correct) {
+      const accuracy = count ? Math.round(correct / count * 100) + "%" : "—";
+      return '<aside class="activity-detail"><span>所选' + (mode === "weekly" ? "周" : "日期") + '</span><strong>' + label + '</strong><div class="detail-count">' + number(count) + ' <small>次练习</small></div><p>正确率 <b>' + accuracy + '</b></p></aside>';
+    }
+    function renderDaily() {
+      const calendar = document.createElement("div");
+      calendar.className = "calendar-scroll";
+      const content = document.createElement("div");
+      content.className = "calendar-content";
+      const layout = document.createElement("div");
+      layout.className = "calendar-layout";
+      const weekdays = document.createElement("div");
+      weekdays.className = "weekdays";
+      weekdays.innerHTML = "<span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>";
+      const grid = document.createElement("div");
+      grid.className = "heatmap-grid";
+      for (let index = 0; index < start.getDay(); index++) {
+        const empty = document.createElement("span");
+        empty.className = "heatmap-empty";
+        empty.setAttribute("aria-hidden", "true");
+        grid.append(empty);
+      }
+      days.forEach((day, index) => {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "heatmap-cell";
+        cell.dataset.level = String(level(day.count));
+        cell.setAttribute("aria-label", longDate(day.date) + "：" + day.count + " 次练习");
+        cell.setAttribute("aria-pressed", String(index === selected.day));
+        cell.title = longDate(day.date) + " · " + day.count + " 次";
+        cell.addEventListener("click", () => { selected.day = index; renderActivity(); });
+        grid.append(cell);
+      });
+      layout.append(weekdays, grid);
+      const months = document.createElement("div");
+      months.className = "months";
+      months.innerHTML = "<span>4月</span><span>5月</span><span>6月</span><span>7月</span><span>8月</span><span>9月</span><span>10月</span>";
+      content.append(layout, months);
+      calendar.append(content);
+      body.replaceChildren(calendar);
+      const detail = document.createElement("div");
+      const day = days[selected.day];
+      detail.innerHTML = detailMarkup(longDate(day.date), day.count, day.correct);
+      body.append(detail.firstElementChild);
+      calendar.scrollLeft = Math.max(0, Math.ceil(selected.day / 7) * 16 - calendar.clientWidth + 48);
+    }
+    function renderWeekly() {
+      const weekly = [];
+      days.forEach((day, index) => {
+        const weekIndex = Math.floor((index + start.getDay()) / 7);
+        if (!weekly[weekIndex]) weekly[weekIndex] = { count: 0, correct: 0, first: day.date, last: day.date };
+        weekly[weekIndex].count += day.count;
+        weekly[weekIndex].correct += day.correct;
+        weekly[weekIndex].last = day.date;
+      });
+      const scroll = document.createElement("div");
+      scroll.className = "calendar-scroll";
+      const bars = document.createElement("div");
+      bars.className = "week-bars";
+      const max = Math.max(...weekly.map((week) => week.count), 1);
+      weekly.forEach((week, index) => {
+        const bar = document.createElement("button");
+        bar.type = "button";
+        bar.style.height = Math.max(3, week.count / max * 100) + "%";
+        bar.setAttribute("aria-label", dateLabel(week.first) + "至" + dateLabel(week.last) + "：" + week.count + " 次练习");
+        bar.setAttribute("aria-pressed", String(index === selected.week));
+        bar.addEventListener("click", () => { selected.week = index; renderActivity(); });
+        bars.append(bar);
+      });
+      scroll.append(bars);
+      body.replaceChildren(scroll);
+      const week = weekly[selected.week];
+      const detail = document.createElement("div");
+      detail.innerHTML = detailMarkup(dateLabel(week.first) + "—" + dateLabel(week.last), week.count, week.correct);
+      body.append(detail.firstElementChild);
+      scroll.scrollLeft = Math.max(0, selected.week * 17 - scroll.clientWidth + 34);
+    }
+    function renderCumulative() {
+      const sum = days.reduce((total, day) => total + day.count, 0);
+      const correct = days.reduce((total, day) => total + day.correct, 0);
+      const active = days.filter((day) => day.count > 0).length;
+      body.innerHTML = '<div class="cumulative-grid"><div><span>半年练习总量</span><strong>' + number(sum) + '</strong></div><div><span>有练习的日子</span><strong>' + active + '</strong></div><div><span>整体正确率</span><strong>' + (sum ? Math.round(correct / sum * 100) : 0) + '%</strong></div></div>';
+    }
+    function renderActivity() {
+      document.querySelectorAll(".activity-tabs button").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.mode === mode)));
+      document.getElementById("activity-mode-description").textContent = mode === "daily" ? "每天完成的练习次数" : mode === "weekly" ? "每周练习总量 · 选择一周查看正确率" : "最近半年练习概览";
+      document.querySelector(".activity-legend").hidden = mode === "cumulative";
+      if (mode === "daily") renderDaily();
+      else if (mode === "weekly") renderWeekly();
+      else renderCumulative();
+      setStatus("练习节奏：" + ({ daily: "每日", weekly: "每周", cumulative: "累计" })[mode]);
+    }
+    document.querySelectorAll(".activity-tabs button").forEach((tab) => tab.addEventListener("click", () => { mode = tab.dataset.mode; renderActivity(); }));
+    renderActivity();
+
+    const recentChart = document.getElementById("recent-chart");
+    const recentAverages = recentCounts.map((_, index) => {
+      const slice = recentCounts.slice(Math.max(0, index - 4), index + 1);
+      return slice.reduce((sum, count) => sum + count, 0) / slice.length;
+    });
+    let recentMode = "daily";
+    let selectedRecent = 6;
+    function selectRecent(index) {
+      selectedRecent = index;
+      Array.from(recentChart.querySelectorAll("button")).forEach((bar, barIndex) => bar.setAttribute("aria-pressed", String(barIndex === index)));
+      document.getElementById("recent-caption").textContent = "10月" + (index + 1) + "日完成 " + recentCounts[index] + " 次练习" + (recentMode === "average" ? " · 5日均线 " + recentAverages[index].toFixed(1) : "");
+      setStatus("最近 7 日：10月" + (index + 1) + "日");
+    }
+    recentCounts.forEach((count, index) => {
+      const bar = document.createElement("button");
+      bar.type = "button";
+      bar.setAttribute("aria-label", "10月" + (index + 1) + "日，" + count + " 次练习");
+      bar.setAttribute("aria-pressed", "false");
+      bar.innerHTML = '<i style="height:' + (count / 31 * 57) + 'px"></i><span>' + (index + 1) + '日</span>';
+      bar.addEventListener("click", () => selectRecent(index));
+      recentChart.append(bar);
+    });
+    const recentLine = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    recentLine.setAttribute("viewBox", "0 0 700 68");
+    recentLine.setAttribute("preserveAspectRatio", "none");
+    recentLine.setAttribute("aria-hidden", "true");
+    const recentPolyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    recentLine.append(recentPolyline);
+    recentChart.append(recentLine);
+    function setRecentMode(nextMode) {
+      recentMode = nextMode;
+      recentChart.dataset.mode = nextMode;
+      document.querySelectorAll(".recent-modes button").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.recentMode === nextMode)));
+      const values = nextMode === "average" ? recentAverages : recentCounts;
+      recentPolyline.setAttribute("points", values.map((count, index) => ((index + .5) * 100) + "," + (68 - count / 31 * 57)).join(" "));
+      selectRecent(selectedRecent);
+    }
+    document.querySelectorAll(".recent-modes button").forEach((tab) => tab.addEventListener("click", () => setRecentMode(tab.dataset.recentMode)));
+    setRecentMode("daily");
+
+    const definitionButton = document.getElementById("mastery-definition-button");
+    definitionButton.addEventListener("click", () => {
+      const expanded = definitionButton.getAttribute("aria-expanded") === "true";
+      definitionButton.setAttribute("aria-expanded", String(!expanded));
+      document.getElementById("mastery-definition").hidden = expanded;
+      setStatus(expanded ? "已收起统计口径" : "已展开统计口径");
+    });
+    const reviewButton = document.getElementById("review-button");
+    reviewButton.addEventListener("click", () => {
+      const expanded = reviewButton.getAttribute("aria-expanded") === "true";
+      reviewButton.setAttribute("aria-expanded", String(!expanded));
+      document.getElementById("review-demo").hidden = expanded;
+      setStatus(expanded ? "已收起审查演示" : "已打开审查演示");
+    });
+    document.querySelectorAll("[data-demo-action]").forEach((button) => button.addEventListener("click", () => setStatus(button.dataset.demoAction + "是演示动作")));
+  </script>
+</body>
+</html>

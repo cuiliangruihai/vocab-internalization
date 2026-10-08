@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus, RotateCcw } from "lucide-react";
-import { NeoButton } from "../../components/neo";
+import { UiButton } from "../../components/primitives";
 import { WordCardModal, createWordCardPreview } from "../../components/WordCardModal";
 import { senseToneFor } from "../../lib/senses";
 import { request } from "../../api/client";
-import type { ExamContentBlock, Item, LookupResult } from "../../types";
+import type { ExamContentBlock, Item, LookupResult, View } from "../../types";
 export type ExamLearningState = "known" | "learning" | "unfamiliar";
 export type ExamLearningToken = { text: string; start: number; isWord: boolean };
 export function normalizeExamLearningWord(value: string) {
@@ -15,7 +15,7 @@ export function needsExamMeaning(item?: Pick<Item, "meaning_zh"> | null) {
   return EXAM_MEANING_PLACEHOLDERS.has((item?.meaning_zh || "").trim());
 }
 export function examLearningState(item?: Item): ExamLearningState {
-  return item && (item.skills?.reading ?? 0) >= 60 ? "known" : item ? "learning" : "unfamiliar";
+  return item && (item.skills?.reading ?? 0) >= 8 ? "known" : item ? "learning" : "unfamiliar";
 }
 export function tokenizeExamLearningText(content: string): ExamLearningToken[] {
   const tokens: ExamLearningToken[] = [];
@@ -41,7 +41,7 @@ export function sentenceAroundExamWord(content: string, start: number) {
 export function previewExamLearningItem(word: string): Item {
   return createWordCardPreview({ text: word });
 }
-export function ExamLearningMaterial({ blocks, flash, onModalChange }: { blocks: ExamContentBlock[]; flash: (message: string) => void; onModalChange: (open: boolean) => void }) {
+export function ExamLearningMaterial({ paperId, blocks, flash, onModalChange, setView }: { paperId: string; blocks: ExamContentBlock[]; flash: (message: string) => void; onModalChange: (open: boolean) => void; setView: (view: View) => void }) {
   const [items, setItems] = useState<Record<string, Item>>({});
   const [selected, setSelected] = useState<{ word: string; sentence: string; state: ExamLearningState } | null>(null);
   const [item, setItem] = useState<Item | null>(null);
@@ -141,6 +141,8 @@ export function ExamLearningMaterial({ blocks, flash, onModalChange }: { blocks:
           phonetic: item.phonetic,
           phonetic_parts: item.phonetic_parts,
           example_sentence: selected.sentence,
+          example_source_type: "exam",
+          example_source_id: paperId,
           priority: "core",
           note: "由试卷学习模式添加",
         }),
@@ -173,14 +175,16 @@ export function ExamLearningMaterial({ blocks, flash, onModalChange }: { blocks:
             phonetic: item.phonetic,
             phonetic_parts: item.phonetic_parts,
             example_sentence: selected.sentence,
+            example_source_type: "exam",
+            example_source_id: paperId,
             priority: "core",
             note: "由试卷学习模式添加",
           }),
         });
       }
-      const updated = await request<Item>(`/items/${nextItem.id}/skills/reading/boost`, { method: "POST", body: JSON.stringify({ target_score: 60 }) });
+      const updated = await request<Item>(`/items/${nextItem.id}/skills/reading/boost`, { method: "POST" });
       updateItem(updated);
-      flash("已标记为认识，阅读识别提升到 60 分");
+      flash("已标记为认识，阅读分已更新");
     } catch (error) {
       flash(error instanceof Error ? error.message : "标记失败");
     } finally {
@@ -191,16 +195,16 @@ export function ExamLearningMaterial({ blocks, flash, onModalChange }: { blocks:
   const textBlocks = blocks.filter((block) => block.block_type === "instruction" || block.block_type === "passage" || block.block_type === "reading_passage" || block.block_type === "option_group");
   const imageBlocks = blocks.filter((block) => block.block_type === "image" && block.image_url);
   return (
-    <article className="border-4 border-neo-black bg-white p-5 shadow-neo-sm" aria-label="学习模式材料">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-neo-black/10 pb-4">
+    <article className="border border-ui-black bg-white p-5 shadow-soft-sm" aria-label="学习模式材料">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-black/10 pb-4">
         <div>
           <p className="font-black">学习模式</p>
-          <p className="mt-1 text-xs font-bold text-neo-black/55">点击英文单词查看资料，可加入学习或提升阅读识别。</p>
+          <p className="mt-1 text-xs font-bold text-ui-black/55">点击英文单词查看资料，可加入学习或提升阅读识别。</p>
         </div>
-        <span className="border-2 border-neo-black bg-neo-secondary px-2 py-1 text-xs font-black">可点击单词</span>
+        <span className="border border-ui-black bg-ui-secondary px-2 py-1 text-xs font-black">可点击单词</span>
       </div>
       <div className="reader-legend mt-4" aria-label="学习模式颜色图例">
-        <span className="known">已掌握</span>
+        <span className="known">已认识</span>
         <span className="learning">学习中</span>
         <span className="unfamiliar">可能陌生</span>
       </div>
@@ -218,17 +222,19 @@ export function ExamLearningMaterial({ blocks, flash, onModalChange }: { blocks:
       {imageBlocks.map((block) => <img key={block.id} src={block.image_url!} alt={block.title || "试卷图片"} className="mt-5 max-h-[360px] max-w-full object-contain" />)}
       {selected && item && <WordCardModal
         item={item}
+        setView={setView}
         onClose={() => setSelected(null)}
         onItemChange={updateItem}
-        context={{ sentence: selected.sentence, targetText: selected.word, state: selected.state, senseTone: senseToneFor(item.meaning_zh) }}
+        onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
+        context={{ sentence: selected.sentence, targetText: selected.word, state: selected.state, sourceType: "exam", sourceId: paperId, senseTone: senseToneFor(item.meaning_zh) }}
         footer={<div className="grid grid-cols-2 gap-3">
           {needsExamMeaning(item) ? <>
-            <NeoButton className="col-span-2" disabled={lookupLoading || saving} onClick={() => { void completeMeaning(item, selected.word); }}><RotateCcw size={17} />{lookupLoading ? "释义补全中" : "重试补全释义"}</NeoButton>
-            <NeoButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</NeoButton>
-          </> : item.id ? <NeoButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>已纳入学习，继续阅读</NeoButton> : <>
-            <NeoButton variant="outline" disabled={lookupLoading || saving} onClick={markKnown}><Check size={17} />认识并到 60</NeoButton>
-            <NeoButton disabled={lookupLoading || saving} onClick={addToLearning}><Plus size={17} />{lookupLoading ? "释义补全中" : "加入学习"}</NeoButton>
-            <NeoButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续学习</NeoButton>
+            <UiButton className="col-span-2" disabled={lookupLoading || saving} onClick={() => { void completeMeaning(item, selected.word); }}><RotateCcw size={17} />{lookupLoading ? "释义补全中" : "重试补全释义"}</UiButton>
+            <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</UiButton>
+          </> : item.id ? <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>已纳入学习，继续阅读</UiButton> : <>
+            <UiButton variant="outline" disabled={lookupLoading || saving} onClick={markKnown}><Check size={17} />我认识</UiButton>
+            <UiButton disabled={lookupLoading || saving} onClick={addToLearning}><Plus size={17} />{lookupLoading ? "释义补全中" : "加入学习"}</UiButton>
+            <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续学习</UiButton>
           </>}
         </div>}
       />}

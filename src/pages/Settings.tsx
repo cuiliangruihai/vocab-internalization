@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
-import { NeoButton, NeoCard, NeoInput, NeoLabel, NeoSelect, NeoTextarea } from "../components/neo";
+import { UiButton, UiCard, UiLabel, UiSelect, UiTextarea } from "../components/primitives";
 import { BackButton, Field } from "../components/ui";
-import { useTheme } from "../components/theme";
 import { request } from "../api/client";
 import { skillLabels } from "../constants";
+import { getInterfaceTheme, saveInterfaceTheme, type InterfaceTheme } from "../lib/interfaceTheme";
 import type { AppSettings, SkillName, UnlockRule, View } from "../types";
 
 
@@ -98,7 +98,7 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
   }
 
   return (
-    <div className="skill-flow-editor">
+    <div className="skill-flow-editor" tabIndex={0} role="region" aria-label="能力解锁图滚动区域">
       <div className="flow-editor-head">
         <div>
           <span className="flow-editor-kicker">能力解锁图</span>
@@ -119,7 +119,7 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
         style={{ cursor: dragging ? "grabbing" : "default" }}>
         <defs>
           <marker id="fa" viewBox="0 0 10 6" refX="9" refY="3" markerWidth="8" markerHeight="6" orient="auto-start-reverse">
-            <path d="M0,0 L10,3 L0,6 Z" fill="#b0b0b0" />
+            <path d="M0,0 L10,3 L0,6 Z" fill="var(--studio-muted)" />
           </marker>
         </defs>
         {/* Edges */}
@@ -132,7 +132,7 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
           return (
             <g key={rule.id}>
               <path d={`M${from.x},${fy} C${from.x},${my} ${to.x},${my} ${to.x},${ty}`}
-                fill="none" stroke="#c0c0c0" strokeWidth="2" markerEnd="url(#fa)" />
+                fill="none" stroke="var(--studio-muted)" strokeWidth="2" markerEnd="url(#fa)" />
               {/* Hit area */}
               <path d={`M${from.x},${fy} C${from.x},${my} ${to.x},${my} ${to.x},${ty}`}
                 fill="none" stroke="transparent" strokeWidth="14" style={{ cursor: "pointer" }}
@@ -141,8 +141,8 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
               {!isEditing && (
                 <g onClick={(e) => { e.stopPropagation(); setEditingEdge(rule.id); setEditingValue(String(rule.min_score)); setAddingFrom(null); }}
                   style={{ cursor: "pointer" }}>
-                  <rect x={mx - 26} y={my - 14} width="52" height="28" rx="14" fill="#fff" stroke="#b9ddd3" />
-                  <text x={mx} y={my + 4} textAnchor="middle" fontSize="12" fill="#126b5f" fontWeight="700">
+                  <rect x={mx - 26} y={my - 14} width="52" height="28" rx="14" fill="var(--studio-surface)" stroke="var(--studio-line)" />
+                  <text x={mx} y={my + 4} textAnchor="middle" fontSize="12" fill="var(--studio-green)" fontWeight="700">
                     {">"}{rule.min_score}
                   </text>
                 </g>
@@ -155,15 +155,15 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
                     onBlur={commitEdit}
                     onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditingEdge(null); }}
                     autoFocus
-                    style={{ width: "100%", height: "100%", boxSizing: "border-box", textAlign: "center", borderRadius: 14, border: "none", fontSize: 13, fontWeight: 700, outline: "none", background: "#fff", color: "#126b5f", padding: 0, appearance: "textfield", boxShadow: "none" }}
+                    style={{ width: "100%", height: "100%", boxSizing: "border-box", textAlign: "center", borderRadius: 14, border: "none", fontSize: 13, fontWeight: 700, outline: "none", background: "var(--studio-surface)", color: "var(--studio-green)", padding: 0, appearance: "textfield", boxShadow: "none" }}
                   />
                 </foreignObject>
               )}
               {/* Delete button — hidden while editing this edge */}
               {!isEditing && (
                 <g onClick={(e) => { e.stopPropagation(); onRemove(rule.id); }} style={{ cursor: "pointer" }}>
-                  <circle cx={mx + 40} cy={my} r="10" fill="#fff" stroke="#edc2bd" />
-                  <text x={mx + 40} y={my + 4} textAnchor="middle" fontSize="12" fill="#b44a42">×</text>
+                  <circle cx={mx + 40} cy={my} r="10" fill="var(--studio-surface)" stroke="var(--studio-danger)" />
+                  <text x={mx + 40} y={my + 4} textAnchor="middle" fontSize="12" fill="var(--studio-danger)">×</text>
                 </g>
               )}
             </g>
@@ -177,13 +177,13 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
           return (
             <g key={skill} onMouseDown={(e) => startDrag(skill, e)} style={{ cursor: dragging === skill ? "grabbing" : "grab" }}>
               <rect x={p.x - 62} y={p.y - NH / 2} width="124" height={NH} rx="12"
-                fill={free ? "#eef9f5" : "#fff8ed"} stroke={free ? "#42aa92" : "#d9bd72"} strokeWidth="1.5" />
-              <text x={p.x} y={p.y + 5} textAnchor="middle" fontSize="14" fill="#18212f" fontWeight="700"
+                fill={free ? "var(--studio-soft-green)" : "var(--studio-warning-soft)"} stroke={free ? "var(--studio-green)" : "var(--studio-warning)"} strokeWidth="1.5" />
+              <text x={p.x} y={p.y + 5} textAnchor="middle" fontSize="14" fill="var(--studio-ink)" fontWeight="700"
                 style={{ pointerEvents: "none" }}>{labels[skill]}</text>
               {/* + button to add rule from this node */}
               <g onClick={(e) => { e.stopPropagation(); setAddingFrom(addingFrom === skill ? null : skill); setEditingEdge(null); }}>
-                <circle cx={p.x + 52} cy={p.y + 17} r="11" fill="#fff" stroke="#b9cfd8" strokeWidth="1.5" />
-                <text x={p.x + 52} y={p.y + 21} textAnchor="middle" fontSize="16" fill="#126b5f" fontWeight="700">+</text>
+                <circle cx={p.x + 52} cy={p.y + 17} r="11" fill="var(--studio-surface)" stroke="var(--studio-line)" strokeWidth="1.5" />
+                <text x={p.x + 52} y={p.y + 21} textAnchor="middle" fontSize="16" fill="var(--studio-green)" fontWeight="700">+</text>
               </g>
             </g>
           );
@@ -197,15 +197,15 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
           const bx = p.x + 54 + 90 > canvasW ? p.x - 144 : p.x + 54, by = p.y - NH / 2;
           return (
             <g>
-              <rect x={bx} y={by} width="90" height={bh} rx="6" fill="#fff" stroke="#ddd" />
+              <rect x={bx} y={by} width="90" height={bh} rx="6" fill="var(--studio-surface)" stroke="var(--studio-line)" />
               {targets.map((t, i) => (
                 <g key={t} onClick={(e) => { e.stopPropagation(); onAdd(addingFrom as SkillName, t); setAddingFrom(null); }}>
                   <rect x={bx + 3} y={by + 3 + i * 26} width="84" height="24" rx="4" fill="transparent" />
-                  <text x={bx + 10} y={by + 18 + i * 26} fontSize="11" fill="#333">{labels[t]}</text>
+                  <text x={bx + 10} y={by + 18 + i * 26} fontSize="11" fill="var(--studio-ink)">{labels[t]}</text>
                 </g>
               ))}
               {targets.length === 0 && (
-                <text x={bx + 10} y={by + 18} fontSize="10" fill="#aaa">已全部连接</text>
+                <text x={bx + 10} y={by + 18} fontSize="10" fill="var(--studio-muted)">已全部连接</text>
               )}
             </g>
           );
@@ -214,29 +214,98 @@ export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
       <div className="flow-editor-legend">
         <span className="flow-legend-free" /> 始终开放
         <span className="flow-legend-gated" /> 需要解锁
-        <span style={{ marginLeft: "auto", fontSize: 11, color: "#aaa" }}>拖动节点 · 点箭头编辑分数</span>
+        <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--studio-muted)" }}>拖动节点 · 点箭头编辑分数</span>
       </div>
     </div>
   );
 }
 
+function SettingsPageHeading({ setView }: { setView: (view: View) => void }) {
+  return (
+    <>
+      <BackButton onClick={() => setView({ name: "dashboard" })} />
+      <div className="mb-6">
+        <UiLabel className="mb-1 block text-ui-accent">系统配置</UiLabel>
+        <h1 className="text-3xl font-black uppercase tracking-tight">设置</h1>
+      </div>
+    </>
+  );
+}
+
+function AppearanceSettings({ theme, onChange }: { theme: InterfaceTheme; onChange: (theme: InterfaceTheme) => void }) {
+  return (
+    <UiCard className="studio-appearance-card p-6">
+      <div className="mb-4">
+        <h2 className="text-xl font-black tracking-tight">外观</h2>
+        <p className="text-sm font-bold text-ui-black/70">选择界面主题。更改会立即生效，并保存在当前浏览器。</p>
+      </div>
+      <fieldset className="studio-theme-options">
+        <legend className="sr-only">选择界面主题</legend>
+        <label className={`studio-theme-option${theme === "classic" ? " is-selected" : ""}`}>
+          <input
+            type="radio"
+            name="interface-theme"
+            value="classic"
+            checked={theme === "classic"}
+            onChange={() => onChange("classic")}
+          />
+          <span className="studio-theme-preview studio-theme-preview--classic" aria-hidden="true">
+            <span className="studio-theme-preview-heading" />
+            <span className="studio-theme-preview-card"><i /><b /></span>
+            <span className="studio-theme-preview-action" />
+          </span>
+          <span className="studio-theme-option-copy">
+            <strong>字母工作台</strong>
+            <small>白底、墨黑与字母构图</small>
+          </span>
+        </label>
+        <label className={`studio-theme-option${theme === "neumorphic" ? " is-selected" : ""}`}>
+          <input
+            type="radio"
+            name="interface-theme"
+            value="neumorphic"
+            checked={theme === "neumorphic"}
+            onChange={() => onChange("neumorphic")}
+          />
+          <span className="studio-theme-preview studio-theme-preview--neumorphic" aria-hidden="true">
+            <span className="studio-theme-preview-heading" />
+            <span className="studio-theme-preview-card"><i /><b /></span>
+            <span className="studio-theme-preview-action" />
+          </span>
+          <span className="studio-theme-option-copy">
+            <strong>新拟物风</strong>
+            <small>暖米白、灰褐与砖橘</small>
+          </span>
+        </label>
+      </fieldset>
+    </UiCard>
+  );
+}
+
 export function SettingsPage({ setView, flash }: { setView: (view: View) => void; flash: (message: string) => void }) {
-  const { theme, setTheme } = useTheme();
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [settingsError, setSettingsError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [agentKeys, setAgentKeys] = useState("");
-  const [ttsKey, setTtsKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const [interfaceTheme, setInterfaceTheme] = useState<InterfaceTheme>(() => getInterfaceTheme());
+
+  function changeInterfaceTheme(theme: InterfaceTheme) {
+    setInterfaceTheme(theme);
+    saveInterfaceTheme(theme);
+  }
 
   useEffect(() => {
-    request<AppSettings>("/settings").then(setSettings);
-  }, []);
+    let active = true;
+    setSettingsError("");
+    request<AppSettings>("/settings")
+      .then((data) => { if (active) setSettings(data); })
+      .catch((error) => { if (active) setSettingsError(error instanceof Error ? error.message : "设置加载失败"); });
+    return () => { active = false; };
+  }, [reloadKey]);
 
   function updateAgent<K extends keyof AppSettings["agent"]>(key: K, value: AppSettings["agent"][K]) {
     setSettings((prev) => (prev ? { ...prev, agent: { ...prev.agent, [key]: value } } : prev));
-  }
-
-  function updateTts<K extends keyof AppSettings["tts"]>(key: K, value: AppSettings["tts"][K]) {
-    setSettings((prev) => (prev ? { ...prev, tts: { ...prev.tts, [key]: value } } : prev));
   }
 
   function toggleMixedSkill(skill: SkillName) {
@@ -337,23 +406,23 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             api_keys: agentKeys.trim() ? agentKeys.split(/[\n,]/).map((key) => key.trim()).filter(Boolean) : null,
           },
           tts: {
-            enabled: settings.tts.enabled,
+            enabled: false,
             base_url: settings.tts.base_url,
             model: settings.tts.model,
             voice: settings.tts.voice,
-            api_key: ttsKey.trim() || null
+            api_key: null
           },
           practice: {
             mixed_skills: settings.practice.mixed_skills,
             item_scope: settings.practice.item_scope,
             progressive_enabled: settings.practice.progressive_enabled,
+            cross_skill_scoring_enabled: settings.practice.cross_skill_scoring_enabled,
             unlock_rules: settings.practice.unlock_rules
           }
         })
       });
       setSettings(updated);
       setAgentKeys("");
-      setTtsKey("");
       flash("设置已保存");
     } finally {
       setSaving(false);
@@ -398,128 +467,131 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
 
   if (!settings) {
     return (
-      <section className="page narrow">
-        <BackButton onClick={() => setView({ name: "dashboard" })} />
-        <div className="empty">设置加载中...</div>
+      <section className="studio-settings-page mx-auto max-w-5xl px-4 py-8">
+        <SettingsPageHeading setView={setView} />
+        <AppearanceSettings theme={interfaceTheme} onChange={changeInterfaceTheme} />
+        {settingsError ? <div className="studio-items-message" role="alert">{settingsError}<button type="button" onClick={() => setReloadKey((key) => key + 1)}>重试</button></div> : <div className="empty" role="status">设置加载中...</div>}
       </section>
     );
   }
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-8">
-      <BackButton onClick={() => setView({ name: "dashboard" })} />
+    <section className="studio-settings-page mx-auto max-w-5xl px-4 py-8">
+      <SettingsPageHeading setView={setView} />
       <div className="mb-6">
-        <NeoLabel className="mb-1 block text-neo-accent">系统配置</NeoLabel>
-        <h1 className="text-3xl font-black uppercase tracking-tight">设置</h1>
+        <AppearanceSettings theme={interfaceTheme} onChange={changeInterfaceTheme} />
       </div>
 
       <div className="grid grid-cols-1 gap-6">
         {/* Agent */}
-        <NeoCard className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-4">
+        <UiCard className="p-6">
+          <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className="text-xl font-black uppercase tracking-tight">学习助手大模型</h2>
-              <p className="text-sm font-bold text-neo-black/70">Sensenova 用于从对话中提取学习项和释义。</p>
+              <p className="text-sm font-bold text-ui-black/70">Sensenova 用于从对话中提取学习项和释义。</p>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 border-4 border-neo-black bg-white px-3 py-2 shadow-neo-sm">
-              <input type="checkbox" checked={settings.agent.enabled} onChange={(event) => updateAgent("enabled", event.target.checked)} className="h-5 w-5 accent-neo-accent" />
+            <label className="studio-settings-toggle flex cursor-pointer items-center gap-2 border border-ui-black bg-white px-3 py-2 shadow-soft-sm">
+              <input type="checkbox" checked={settings.agent.enabled} onChange={(event) => updateAgent("enabled", event.target.checked)} className="h-5 w-5 accent-ui-accent" />
               <span className="text-sm font-black">{settings.agent.enabled ? "已启用" : "已关闭"}</span>
             </label>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field label="请求地址" value={settings.agent.api_url} onChange={(value) => updateAgent("api_url", value)} wide />
             <label className="block">
-              <span className="mb-1 block font-black text-xs uppercase tracking-widest text-neo-black/70">模型 ID</span>
-              <NeoSelect value={settings.agent.model} onChange={(event) => updateAgent("model", event.target.value)}>
+              <span className="mb-1 block font-black text-xs uppercase tracking-widest text-ui-black/70">模型 ID</span>
+              <UiSelect value={settings.agent.model} onChange={(event) => updateAgent("model", event.target.value)}>
                 {!settings.agent.model_options.includes(settings.agent.model) && (
                   <option value={settings.agent.model}>{settings.agent.model}（当前配置）</option>
                 )}
                 {settings.agent.model_options.map((model) => (
                   <option key={model} value={model}>{model}</option>
                 ))}
-              </NeoSelect>
+              </UiSelect>
             </label>
             <label className="md:col-span-2">
-              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-neo-black/70">API Keys（每行一个，并行轮询）</span>
-              <NeoTextarea
+              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">API Keys（每行一个，并行轮询）</span>
+              <UiTextarea
                 value={agentKeys}
                 placeholder={settings.agent.api_keys.length ? `已配置 ${settings.agent.api_keys.length} 个 Key，输入后替换，留空不修改` : "未配置，输入后保存；每行一个 Key"}
                 onChange={(event) => setAgentKeys(event.target.value)}
               />
               {settings.agent.api_keys.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2 text-xs font-black text-neo-black/70">
+                <div className="mt-2 flex flex-wrap gap-2 text-xs font-black text-ui-black/70">
                   {settings.agent.api_keys.map((key, index) => (
-                    <span key={`${key.preview}-${index}`} className="border-2 border-neo-black bg-white px-2 py-1">Key {index + 1} {key.preview}</span>
+                    <span key={`${key.preview}-${index}`} className="border border-ui-black bg-white px-2 py-1">Key {index + 1} {key.preview}</span>
                   ))}
                 </div>
               )}
             </label>
           </div>
-        </NeoCard>
+        </UiCard>
 
-        {/* TTS */}
-        <NeoCard className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-4">
+        {/* Vocabulary audio */}
+        <UiCard className="p-6">
+          <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-black uppercase tracking-tight">听力 TTS</h2>
-              <p className="text-sm font-bold text-neo-black/70">MiMo TTS 用于首次进入听力题时生成并保存音频。</p>
+              <h2 className="text-xl font-black uppercase tracking-tight">单词发音</h2>
+              <p className="text-sm font-bold text-ui-black/70">练习使用 pronunciation-audio 真人录音。MiMo TTS 已暂停，旧缓存仍保留。</p>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 border-4 border-neo-black bg-white px-3 py-2 shadow-neo-sm">
-              <input type="checkbox" checked={settings.tts.enabled} onChange={(event) => updateTts("enabled", event.target.checked)} className="h-5 w-5 accent-neo-accent" />
-              <span className="text-sm font-black">{settings.tts.enabled ? "已启用" : "已关闭"}</span>
-            </label>
           </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Base URL" value={settings.tts.base_url} onChange={(value) => updateTts("base_url", value)} wide />
-            <Field label="模型 ID" value={settings.tts.model} onChange={(value) => updateTts("model", value)} />
-            <Field label="音色" value={settings.tts.voice} onChange={(value) => updateTts("voice", value)} />
-            <label>
-              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-neo-black/70">API Key</span>
-              <NeoInput
-                type="password"
-                value={ttsKey}
-                placeholder={settings.tts.api_key.configured ? `已配置 ${settings.tts.api_key.preview}，留空不修改` : "未配置，输入后保存"}
-                onChange={(event) => setTtsKey(event.target.value)}
-              />
-            </label>
-          </div>
-        </NeoCard>
+        </UiCard>
 
         {/* Mixed skills */}
-        <NeoCard className="p-6">
+        <UiCard className="p-6">
           <div className="mb-4">
             <h2 className="text-xl font-black uppercase tracking-tight">混合练习范围</h2>
-            <p className="text-sm font-bold text-neo-black/70">关闭某个维度后，首页不会再显示这种题型，混合练习也不会包含它。</p>
+            <p className="text-sm font-bold text-ui-black/70">关闭某个维度后，首页不会再显示这种题型，混合练习也不会包含它。</p>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {(Object.keys(skillLabels) as SkillName[]).map((skill) => (
-              <label key={skill} className={`flex cursor-pointer items-center gap-3 border-4 border-neo-black p-3 shadow-neo-sm ${settings.practice.mixed_skills.includes(skill) ? "bg-neo-secondary" : "bg-white"}`}>
+              <label key={skill} className={`flex cursor-pointer items-center gap-3 border border-ui-black p-3 shadow-soft-sm ${settings.practice.mixed_skills.includes(skill) ? "bg-ui-secondary" : "bg-white"}`}>
                 <input
                   type="checkbox"
                   checked={settings.practice.mixed_skills.includes(skill)}
                   onChange={() => toggleMixedSkill(skill)}
                   disabled={settings.practice.mixed_skills.length === 1 && settings.practice.mixed_skills.includes(skill)}
-                  className="h-5 w-5 accent-neo-accent"
+                  className="h-5 w-5 accent-ui-accent"
                 />
                 <span className="font-black">{skillLabels[skill]}</span>
               </label>
             ))}
           </div>
-        </NeoCard>
+        </UiCard>
+
+        <UiCard className="p-6">
+          <div className="studio-settings-card-head flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-black uppercase tracking-tight">能力关联计分</h2>
+              <p className="text-sm font-bold text-ui-black/70">
+                听力会小幅影响口语分，拼写会小幅影响阅读分。关闭后保留已有分数和复习日期。
+              </p>
+            </div>
+            <label className="studio-settings-toggle flex cursor-pointer items-center gap-2 border border-ui-black bg-white px-3 py-2 shadow-soft-sm">
+              <input
+                type="checkbox"
+                aria-label="能力关联计分"
+                checked={settings.practice.cross_skill_scoring_enabled}
+                onChange={(event) => updatePractice("cross_skill_scoring_enabled", event.target.checked)}
+                className="h-5 w-5 accent-ui-accent"
+              />
+              <span className="text-sm font-black">{settings.practice.cross_skill_scoring_enabled ? "已启用" : "已关闭"}</span>
+            </label>
+          </div>
+        </UiCard>
 
         {/* Progressive / DAG */}
-        <NeoCard className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-4">
+        <UiCard className="p-6">
+          <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className="text-xl font-black uppercase tracking-tight">循序渐进模式</h2>
-              <p className="text-sm font-bold text-neo-black/70">在流程图中直接操作：拖动节点调整布局，点击箭头编辑分数，点 + 添加规则。</p>
+              <p className="text-sm font-bold text-ui-black/70">在流程图中直接操作：拖动节点调整布局，点击箭头编辑分数，点 + 添加规则。</p>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 border-4 border-neo-black bg-white px-3 py-2 shadow-neo-sm">
+            <label className="studio-settings-toggle flex cursor-pointer items-center gap-2 border border-ui-black bg-white px-3 py-2 shadow-soft-sm">
               <input
                 type="checkbox"
                 checked={settings.practice.progressive_enabled}
                 onChange={(event) => updatePractice("progressive_enabled", event.target.checked)}
-                className="h-5 w-5 accent-neo-accent"
+                className="h-5 w-5 accent-ui-accent"
               />
               <span className="text-sm font-black">{settings.practice.progressive_enabled ? "已启用" : "已关闭"}</span>
             </label>
@@ -537,89 +609,54 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             }}
             onRemove={(id) => removeUnlockRule(id)}
           />
-        </NeoCard>
+        </UiCard>
 
         {/* Scope */}
-        <NeoCard className="p-6">
+        <UiCard className="p-6">
           <div className="mb-4">
             <h2 className="text-xl font-black uppercase tracking-tight">背诵词汇范围</h2>
-            <p className="text-sm font-bold text-neo-black/70">控制首页开始练习时从哪些学习项里出题。</p>
+            <p className="text-sm font-bold text-ui-black/70">控制首页开始练习时从哪些学习项里出题。</p>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <label className={`flex cursor-pointer gap-3 border-4 border-neo-black p-4 shadow-neo-sm ${settings.practice.item_scope === "all" ? "bg-neo-secondary" : "bg-white"}`}>
+            <label className={`flex cursor-pointer gap-3 border border-ui-black p-4 shadow-soft-sm ${settings.practice.item_scope === "all" ? "bg-ui-secondary" : "bg-white"}`}>
               <input
                 type="radio"
                 name="practice-item-scope"
                 checked={settings.practice.item_scope === "all"}
                 onChange={() => updatePracticeScope("all")}
-                className="h-5 w-5 accent-neo-accent"
+                className="h-5 w-5 accent-ui-accent"
               />
               <span>
                 <strong className="block font-black">全部学习项</strong>
-                <small className="text-sm font-bold text-neo-black/70">手动添加和词书词汇都会进入今日练习。</small>
+                <small className="text-sm font-bold text-ui-black/70">手动添加和词书词汇都会进入今日练习。</small>
               </span>
             </label>
-            <label className={`flex cursor-pointer gap-3 border-4 border-neo-black p-4 shadow-neo-sm ${settings.practice.item_scope === "cet4_6_only" ? "bg-neo-secondary" : "bg-white"}`}>
+            <label className={`flex cursor-pointer gap-3 border border-ui-black p-4 shadow-soft-sm ${settings.practice.item_scope === "cet4_6_only" ? "bg-ui-secondary" : "bg-white"}`}>
               <input
                 type="radio"
                 name="practice-item-scope"
                 checked={settings.practice.item_scope === "cet4_6_only"}
                 onChange={() => updatePracticeScope("cet4_6_only")}
-                className="h-5 w-5 accent-neo-accent"
+                className="h-5 w-5 accent-ui-accent"
               />
               <span>
                 <strong className="block font-black">只背 CET4/6 词汇</strong>
-                <small className="text-sm font-bold text-neo-black/70">首页今日练习只出 CET4/6 词汇表中的学习项。</small>
+                <small className="text-sm font-bold text-ui-black/70">首页今日练习只出 CET4/6 词汇表中的学习项。</small>
               </span>
             </label>
           </div>
-        </NeoCard>
+        </UiCard>
       </div>
 
-      <NeoCard className="p-6">
-        <div className="mb-4">
-          <h2 className="text-xl font-black uppercase tracking-tight">界面主题</h2>
-          <p className="text-sm font-bold text-neo-black/70">选择你喜欢的视觉风格。</p>
-        </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <label className={`flex cursor-pointer gap-3 border-4 border-neo-black p-4 shadow-neo-sm ${theme === "neo" ? "bg-neo-secondary" : "bg-white"}`}>
-            <input
-              type="radio"
-              name="app-theme"
-              checked={theme === "neo"}
-              onChange={() => setTheme("neo")}
-              className="h-5 w-5 accent-neo-accent"
-            />
-            <span>
-              <strong className="block font-black">Neo-brutalism</strong>
-              <small className="text-sm font-bold text-neo-black/70">粗黑边框、硬阴影、高饱和强调色。</small>
-            </span>
-          </label>
-          <label className={`flex cursor-pointer gap-3 border-4 border-neo-black p-4 shadow-neo-sm ${theme === "classic" ? "bg-neo-secondary" : "bg-white"}`}>
-            <input
-              type="radio"
-              name="app-theme"
-              checked={theme === "classic"}
-              onChange={() => setTheme("classic")}
-              className="h-5 w-5 accent-neo-accent"
-            />
-            <span>
-              <strong className="block font-black">Classic</strong>
-              <small className="text-sm font-bold text-neo-black/70">柔和圆角、浅灰边框、经典 teal 主色。</small>
-            </span>
-          </label>
-        </div>
-      </NeoCard>
-
       <div className="mt-6 flex flex-wrap gap-3">
-        <NeoButton onClick={save} disabled={saving}>
+        <UiButton onClick={save} disabled={saving}>
           <Check size={18} />
           保存设置
-        </NeoButton>
-        <NeoButton variant="outline" onClick={() => setView({ name: "dashboard" })}>
+        </UiButton>
+        <UiButton variant="outline" onClick={() => setView({ name: "dashboard" })}>
           <ArrowLeft size={18} />
           返回首页
-        </NeoButton>
+        </UiButton>
       </div>
     </section>
   );

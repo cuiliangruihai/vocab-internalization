@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { request, upload } from "../api/client";
-import { requestExamList, requestExamVocabProgress, type Screen, type Setter } from "./exams/examsUtils";
+import { requestExamList, requestExamVocabProgress, type Screen } from "./exams/examsUtils";
 import { ExamLibrary } from "./exams/ExamLibraryView";
 import { ExamDetail } from "./exams/ExamDetailView";
 import { ExamReview } from "./exams/ExamReviewView";
 import { ExamResults } from "./exams/ExamResultsView";
 import { ExamAttemptView } from "./exams/ExamAttemptView";
-import type { ExamAttempt, ExamPaper, ExamPaperSummary } from "../types";
+import type { ExamAttempt, ExamPaper, ExamPaperSummary, View } from "../types";
 
-export function ExamsPage({ setView, flash }: { setView: Setter; flash: (message: string) => void }) {
+export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash: (message: string) => void; setView: (view: View) => void; paperId?: string; sourceRequestKey?: number }) {
   const [papers, setPapers] = useState<ExamPaperSummary[]>([]);
   const [paper, setPaper] = useState<ExamPaper | null>(null);
   const [screen, setScreen] = useState<Screen>("library");
@@ -48,6 +48,23 @@ export function ExamsPage({ setView, flash }: { setView: Setter; flash: (message
   useEffect(() => {
     refreshList().catch((err) => setError(err instanceof Error ? err.message : "试卷库加载失败")).finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!paperId) return;
+    let active = true;
+    request<ExamPaper>(`/exams/${paperId}`)
+      .then((nextPaper) => {
+        if (!active) return;
+        setPaper(nextPaper);
+        setSelectedId(paperId);
+        setError("");
+        setScreen("detail");
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "试卷打开失败");
+      });
+    return () => { active = false; };
+  }, [paperId, sourceRequestKey]);
 
   useEffect(() => {
     if (!selectedId || !paper) return;
@@ -105,7 +122,7 @@ export function ExamsPage({ setView, flash }: { setView: Setter; flash: (message
   }
 
   return (
-    <section className="page max-w-7xl">
+    <section className="page max-w-7xl studio-exams-page studio-enter-sequence">
       {screen === "library" && (
         <ExamLibrary
           papers={papers}
@@ -117,7 +134,6 @@ export function ExamsPage({ setView, flash }: { setView: Setter; flash: (message
           onChoose={choosePdf}
           onOpen={openPaper}
           onToggleLearning={togglePaperLearning}
-          setView={setView}
         />
       )}
       {screen === "detail" && paper && (
@@ -146,6 +162,7 @@ export function ExamsPage({ setView, flash }: { setView: Setter; flash: (message
           onExit={() => setScreen("detail")}
           onSubmitted={openResults}
           flash={flash}
+          setView={setView}
         />
       )}
       {screen === "results" && resultAttemptId && (

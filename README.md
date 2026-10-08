@@ -23,9 +23,9 @@
 - 用阅读、听力、拼写、口语、使用五种练习记录独立掌握度。
 - 用语意训练先拆分句子，再 Flash 回忆，最后用整句选择题复核理解。
 - 用阅读库、试卷和学习助手把“知道意思”推进到“能在语境里用出来”。
-- 数据默认保存在本地 SQLite 和 `work/`，AI、TTS、词典查询都是可选集成。
+- 数据默认保存在本地 SQLite 和 `work/`。AI 和词典查询是可选集成，单词练习使用 pronunciation-audio 真人录音，MiMo TTS 暂停。
 
-当前公开主线是 React Web + FastAPI。仓库中的 `app/` 是本机 Flutter 试验目录，已明确排除在本次开源版本之外；`macos_widget/` 是可选的 macOS WidgetKit 扩展，详情见其[独立说明](macos_widget/README.md)。
+当前公开主线是 React Web + FastAPI。`macos_widget/` 是可选的 macOS WidgetKit 扩展，详情见其[独立说明](macos_widget/README.md)。
 
 ## 功能图览
 
@@ -94,7 +94,7 @@
 
 ### 10. 设置与渐进解锁
 
-统一配置 AI、TTS、混合练习范围和渐进解锁规则；密钥只保存在本机 `.env`，不会写入仓库。
+统一配置 AI、混合练习范围和渐进解锁规则；词汇练习使用 pronunciation-audio 真人录音，MiMo TTS 暂停。密钥只保存在本机 `.env`，不会写入仓库。
 
 <p><img src="docs/assets/screenshots/07-settings.png" alt="学习助手、TTS 与渐进解锁设置" width="100%"></p>
 
@@ -111,13 +111,24 @@ cd vocab-internalization
 cp .env.example .env
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 npm ci
 
 npm run dev
 ```
 
 打开 <http://127.0.0.1:5173>；API 文档在 <http://127.0.0.1:5174/docs>。
+
+也可以把项目注册为本机 CLI，之后直接使用 `Eng` 启动前端和 API：
+
+```bash
+npm link --prefix "$HOME/.local"
+# 如果 ~/.local/bin 尚未加入 PATH，仅需在当前终端执行：
+export PATH="$HOME/.local/bin:$PATH"
+Eng
+```
+
+`Eng` 默认使用项目内的 `.venv` 启动 FastAPI。常用命令包括 `Eng client`、`Eng api`、`Eng build`、`Eng test` 和 `Eng docker`；运行 `Eng help` 查看完整说明。
 
 首次启动会在 `work/vocab_mvp.sqlite` 创建本地数据库，并从 `data/` 初始化 CET4、CET6、考研英语和雅思词书。若某个词书需要 AI 补全释义或发音，在“设置”页填写自己的 API key 即可。
 
@@ -136,8 +147,8 @@ docker compose up --build
 | --- | --- | --- |
 | `SENSENOVA_AGENT_ENABLED` | 启用学习助手 | `false` |
 | `SENSENOVA_API_KEY` / `SENSENOVA_API_KEYS` | 学习助手 API key（可配置轮换池） | 空 |
-| `MIMO_TTS_ENABLED` | 启用听力 TTS | `false` |
-| `MIMO_API_KEY` | MiMo TTS / ASR API key | 空 |
+| `MIMO_TTS_ENABLED` | 旧 TTS 配置，当前生成接口已停用 | `false` |
+| `MIMO_API_KEY` | MiMo ASR API key | 空 |
 | `MIXED_PRACTICE_SKILLS` | 混合练习包含的能力 | 五项能力 |
 | `CET4_WORD_LIST_PATH` 等 | 替换某一套词书文件 | 使用 `data/` |
 
@@ -149,7 +160,7 @@ docker compose up --build
 src/
 ├── main.tsx                  # React 路由壳与导航
 ├── pages/                    # 今日任务、词书、卡组、阅读、试卷等页面
-├── components/               # Neo UI 与词卡组件
+├── components/               # Shared UI primitives 与词卡组件
 └── lib/                      # 音频、格式化、缓存与输入工具
 api/
 ├── routers/                  # FastAPI HTTP 路由
@@ -165,11 +176,12 @@ macos_widget/                 # 可选 macOS WidgetKit 扩展
 ## 验证
 
 ```bash
+python -m ruff check api
 python -m pytest -q
 npm run build
 ```
 
-CI 会在每个 Pull Request 上自动执行这两项检查。
+CI 会在每个 Pull Request 上自动执行这些检查。
 
 ## 数据来源与许可
 

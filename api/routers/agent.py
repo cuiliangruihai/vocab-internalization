@@ -8,8 +8,8 @@ from api import deps
 from api.routers import auth
 from api.schemas import AgentChatRequest, ItemCreate
 from api.services import agent as agent_service
-from api.services import items as items_service
-from api.utils import row_to_dict
+from api.services import learning_sets as learning_sets_service
+from api.services.learning_item_intake import intake_learning_item
 
 router = APIRouter()
 
@@ -35,29 +35,37 @@ def agent_chat(payload: AgentChatRequest, user_id: str | None = Depends(auth.opt
 
     created_items = []
     existing_items = []
-    with deps.connect() as conn:
-        for agent_item in agent_items:
-            term = agent_item["text"]
-            existing = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE lower(text) = lower(?) AND user_id IS ? LIMIT 1", (term, user_id)).fetchone())
-            if existing:
-                existing["skills"] = items_service.get_skill_scores(conn, existing["id"])
-                existing_items.append(existing)
-                continue
-            item = items_service.create_learning_item(
-                conn,
-                ItemCreate(
-                    text=term,
-                    item_type=agent_item["item_type"],
-                    meaning_zh=agent_item["meaning_zh"],
-                    phonetic=agent_item.get("phonetic"),
-                    phonetic_parts=agent_item.get("phonetic_parts"),
-                    priority=agent_item["priority"],
-                    note=agent_item["note"],
-                ),
-                user_id,
-            )
-            item["skills"] = items_service.get_skill_scores(conn, item["id"])
-            created_items.append(item)
+    for agent_item in agent_items:
+        term = agent_item["text"]
+        result = intake_learning_item(
+            ItemCreate(
+                text=term,
+                item_type=agent_item["item_type"],
+                meaning_zh=agent_item["meaning_zh"],
+                phonetic=agent_item.get("phonetic"),
+                phonetic_parts=agent_item.get("phonetic_parts"),
+                priority=agent_item["priority"],
+                note=agent_item["note"],
+            ),
+            user_id=user_id,
+            source_type="manual",
+            explicit_priority=False,
+            explicit_import=True,
+            allow_new_sense=True,
+        )
+        if result["outcome"] != "skipped":
+            with deps.connect() as conn:
+                personal_set_id = learning_sets_service.ensure_personal_set(conn, user_id)
+                learning_sets_service.add_item_to_set(
+                    conn,
+                    set_id=personal_set_id,
+                    user_id=user_id,
+                    item=result["item"],
+                )
+        if result["outcome"] == "created":
+            created_items.append(result["item"])
+        else:
+            existing_items.append(result["item"])
 
     created_names = "、".join(item["text"] for item in created_items)
     existing_names = "、".join(item["text"] for item in existing_items)

@@ -18,6 +18,8 @@ from api.services import reading_enrichment as enrichment_service
 from api.services import audio_transcription as transcription_service
 from api.services import agent as agent_service
 from api.services import items as items_service
+from api.services import learning_sets as learning_sets_service
+from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
 from api.services import practice as practice_service
 from api.services import pdf_import as pdf_service
 from api.services import reading as reading_service
@@ -360,24 +362,53 @@ def create_event(article_id: str, payload: ReadingEventCreate, user_id: str | No
     with deps.connect() as conn:
         if not conn.execute("SELECT 1 FROM reading_articles WHERE id=? AND user_id IS ?", (article_id, user_id)).fetchone():
             raise HTTPException(status_code=404, detail="文章不存在")
-        item = conn.execute("SELECT * FROM learning_items WHERE lower(text)=lower(?) AND user_id IS ? LIMIT 1", (payload.lemma, user_id)).fetchone()
-        if payload.event_type == "unknown_word" and not item:
-            item_data = items_service.create_learning_item(conn, ItemCreate(
-                text=payload.lemma, item_type="phrase" if " " in payload.lemma else "word",
-                meaning_zh=payload.meaning_zh or "待补充释义", example_sentence=payload.sentence,
-                example_translation=payload.translation, priority="core", note="由语境阅读添加",
-            ), user_id)
-            item = conn.execute("SELECT * FROM learning_items WHERE id=?", (item_data["id"],)).fetchone()
+        persistence = SQLiteIntakePersistence()
+        if payload.event_type == "unknown_word":
+            intake = intake_learning_item(
+                ItemCreate(
+                    text=payload.lemma,
+                    item_type="phrase" if " " in payload.lemma else "word",
+                    meaning_zh=payload.meaning_zh or "待补充释义",
+                    example_sentence=payload.sentence,
+                    example_translation=payload.translation,
+                    example_source_type="article",
+                    example_source_id=article_id,
+                    priority="core",
+                    note="由语境阅读添加",
+                ),
+                user_id=user_id,
+                source_type="reading",
+                persistence=persistence,
+                explicit_priority=False,
+                explicit_import=True,
+                allow_new_sense=False,
+                append_distinct_example=True,
+            )
+            item = intake["item"]
+            if intake["outcome"] != "skipped":
+                personal_set_id = learning_sets_service.ensure_personal_set(conn, user_id)
+                learning_sets_service.add_item_to_set(
+                    conn,
+                    set_id=personal_set_id,
+                    user_id=user_id,
+                    item=item,
+                )
+        else:
+            item = persistence.find(payload.lemma, user_id)
         item_id = item["id"] if item else None
         conn.execute("INSERT INTO reading_events (id,user_id,article_id,item_id,token,lemma,sentence,event_type,metadata_json) VALUES (?,?,?,?,?,?,?,?,?)",
                      (str(uuid4()), user_id, article_id, item_id, payload.token, payload.lemma, payload.sentence, payload.event_type,
                       json.dumps({"meaning_zh": payload.meaning_zh, "translation": payload.translation}, ensure_ascii=False)))
-        if item_id and payload.event_type == "save_sense" and payload.meaning_zh:
+        if item_id and payload.event_type in {"save_sense", "unknown_word"} and payload.meaning_zh:
             conn.execute("INSERT OR IGNORE INTO item_senses (id,item_id,meaning_zh,source_article_id,source_sentence) VALUES (?,?,?,?,?)",
                          (str(uuid4()), item_id, payload.meaning_zh, article_id, payload.sentence))
         if item_id and payload.event_type == "save_example" and payload.sentence:
-            conn.execute("INSERT OR IGNORE INTO item_examples (id,item_id,sentence,translation,source_article_id) VALUES (?,?,?,?,?)",
-                         (str(uuid4()), item_id, payload.sentence, payload.translation, article_id))
+            conn.execute(
+                """INSERT OR IGNORE INTO item_examples
+                   (id,item_id,sentence,translation,source_type,source_id,source_article_id)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (str(uuid4()), item_id, payload.sentence, payload.translation, "article", article_id, article_id),
+            )
         return {"item_id": item_id, "saved": True}
 
 

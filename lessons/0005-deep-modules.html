@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>判断一个模块是否够深</title>
+  <link rel="stylesheet" href="../assets/course.css">
+  <script src="../assets/lesson-interactions.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Lesson · 05</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">从真实重构学习设计判断</p>
+      <h1>什么叫“深模块”？</h1>
+      <p class="dek">判断一个接口是否替调用方收拢了真正的复杂度。练习素材就是刚完成的 `/practice/today` 重构。</p>
+      <div class="meta"><span class="tag">约 7 分钟</span><span class="tag">模块设计</span><span class="tag">目标：能解释一个模块为什么放在这里</span></div>
+    </header>
+    <main>
+      <nav class="toc">
+        <strong>本课路线</strong>
+        <a href="#example">重构前后</a>
+        <a href="#idea">核心判断</a>
+        <a href="#practice">练习边界</a>
+        <a href="#check">自测</a>
+        <a href="../reference/deep-modules.html">深模块速查卡 ↗</a>
+      </nav>
+      <article>
+        <div class="callout"><p><strong>如果“页面、请求、路由、服务”这些词，或函数调用、<code>return</code> 还不熟，</strong>先看<a href="0004-one-request.html">课程 04：先看懂一次请求和几行代码</a>。本课会用到这些概念。</p></div>
+        <section id="example">
+          <h2>先看今天的改动</h2>
+          <p class="lede">改动前，路由要自己协调计划、练习形式、任务生成、状态启动、任务绑定和计数。</p>
+          <div class="grid">
+            <div class="card">
+              <div class="label">改动前 · 调用方知道太多步骤</div>
+              <pre><code>plan = learning_workflow.get_plan(...)
+for item in plan:
+    forms = practice.forms_for_learning_unit(...)
+    specs.extend(make_specs(item, forms))
+tasks = practice.create_tasks_batch(...)
+learning_workflow.bind_tasks_to_current_plan(...)</code></pre>
+            </div>
+            <div class="card">
+              <div class="label">改动后 · 调用方表达一个用例</div>
+              <pre><code>return daily_plan.get_today_practice(
+    conn,
+    user_id=user_id,
+    skill=skill,
+    include_tasks=include_tasks,
+)</code></pre>
+            </div>
+          </div>
+          <p>改动后，<a href="../api/routers/practice.py">practice 路由</a>负责 HTTP 输入输出；<a href="../api/services/daily_plan.py">daily_plan</a>负责把今日计划转成今日练习；<a href="../api/services/practice.py">practice 服务</a>仍负责练习形式和题目生成。</p>
+        </section>
+        <section id="idea">
+          <h2>核心判断：它隐藏了什么决策？</h2>
+          <p>Parnas 的经典模块化论文建议，模块应围绕难以确定或可能变化的设计决策来划分，而不是把处理流程的每一步机械切成一个模块。这样，决策变化时，修改可以被限制在负责它的模块里。<a href="https://doi.org/10.1145/361598.361623">阅读 Parnas 原论文</a>。</p>
+          <p>在这个例子里，计划规则要知道“今天选了哪些项、每项有哪些到期能力、任务如何与当天计划关联”。如果这些规则散在 HTTP 路由，计划策略一变，路由也跟着变化。集中到 <code>daily_plan</code> 后，路由只需调用今日计划用例。</p>
+          <div class="callout">
+            <p><strong>深度不是文件长度。</strong>一个短函数可以是浅模块，一个较大的模块也可能用简洁接口隐藏完整规则。判断重点是：调用方是否还得掌握实现顺序和内部状态。</p>
+            <p class="small">John Ousterhout 的《A Philosophy of Software Design》第二版第 6 章把“通用模块更深”作为专题；可从<a href="https://web.stanford.edu/~ouster/cgi-bin/aposd.php">作者页面</a>了解版本与章节。</p>
+          </div>
+          <p>但“隐藏”不等于让副作用不可见。首页摘要调用仍可能确保当天计划已初始化；<code>include_tasks=false</code> 跳过题目创建，不保证整个 GET 路径完全不写库。回顾 <a href="0003-trace-today-tasks.html">课程 03</a>，继续区分实现步骤和对外行为。</p>
+        </section>
+        <section id="practice">
+          <h2>练习：把变化放到负责它的模块</h2>
+          <p>先在心里判断，再展开答案。你的理由要指出“变化的决策”与“谁需要知道它”。</p>
+          <div class="exercise">
+            <h3>三个需求变化</h3>
+            <ol class="steps">
+              <li>每日复习容量和新学预留规则改变。</li>
+              <li>增加一种新的练习题型。</li>
+              <li>某类错误要映射到不同的 HTTP 状态码。</li>
+            </ol>
+            <details>
+              <summary>展开建议归属与理由</summary>
+              <p><strong>1 → daily_plan：</strong>它决定计划如何分配；路由不应重写计划规则。</p>
+              <p><strong>2 → practice：</strong>它决定如何生成具体练习形式和题目内容；daily_plan 只协调计划中的练习。</p>
+              <p><strong>3 → router：</strong>HTTP 状态码是传输层适配；领域服务返回错误原因。</p>
+            </details>
+          </div>
+          <p>好测试会站在高层接口观察契约：例如调用 <code>/api/practice/today</code> 后，任务、技能计数和计划进度是否正确。私有函数怎么拆不应成为测试通过的前提。</p>
+        </section>
+        <section id="check">
+          <h2>凭记忆回答</h2>
+          <div class="quiz" data-answer="b" data-correct-feedback="对。daily_plan 收拢计划如何变成今日任务、计数和绑定；practice 仍生成具体题目。" data-incorrect-feedback="再想一下：谁负责计划规则？谁负责某种题型的生成？路由只处理 HTTP。">
+            <p><strong>哪个分工更符合这次重构？</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">路由逐项查询并拼装任务</button>
+              <button type="button" data-choice="b" aria-pressed="false">计划模块协调任务与绑定</button>
+              <button type="button" data-choice="c" aria-pressed="false">代理模块只转发已知调用</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+          <div class="quiz" data-answer="a" data-correct-feedback="对。容量分配属于每日计划规则，交给 daily_plan；HTTP 错误映射属于路由，题目生成属于 practice。" data-incorrect-feedback="把“计划容量”当成设计决策：改变它时，应该让哪一处拥有唯一规则？">
+            <p><strong>要调整每日计划的容量分配，优先改哪里？</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">计划服务负责容量分配</button>
+              <button type="button" data-choice="b" aria-pressed="false">路由映射HTTP错误</button>
+              <button type="button" data-choice="c" aria-pressed="false">练习服务负责题目生成</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+        </section>
+        <section>
+          <h2>一分钟讲解练习</h2>
+          <p>合上页面，试着在一分钟内讲清：改动前路由负责哪些计划步骤？改动后一句服务调用隐藏了什么？哪个副作用仍要通过 API 行为说明和验证？</p>
+          <div class="callout">
+            <p><strong>完成标准：</strong>讲解中出现 <code>practice router</code>、<code>daily_plan.get_today_practice</code> 和一个外部可观察的测试结果；同时能区分“隐藏实现”与“隐藏副作用”。</p>
+          </div>
+          <div class="source-card">
+            <div><h3>一手资料：Parnas（1972）</h3><p>读论文结论，比较按处理流程切分与按设计决策隐藏的两种模块化方式。</p></div>
+            <a href="https://doi.org/10.1145/361598.361623">打开 ACM 论文 ↗</a>
+          </div>
+          <p>延伸阅读：<a href="https://web.stanford.edu/~ouster/cgi-bin/aposd.php">Ousterhout 作者页面</a>列出《A Philosophy of Software Design》关于深模块的章节。</p>
+          <p>你可以把一分钟讲解发给老师；我会根据你解释的部分继续追问或补充。也可以直接问任何看不懂的代码细节。</p>
+        </section>
+        <div class="lesson-nav"><a href="0004-one-request.html">← 课程 04：先看懂一次请求</a><a href="../reference/deep-modules.html">深模块速查卡 →</a></div>
+        <footer>使命：把你能解释、设计并验证的工作，积累成可信的全栈项目经历。<br><a href="../MISSION.md">回看学习使命</a> · <a href="../RESOURCES.md">查看学习资源</a></footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

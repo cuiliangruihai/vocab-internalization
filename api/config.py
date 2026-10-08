@@ -2,16 +2,28 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 SKILLS = ("reading", "listening", "spelling", "speaking", "usage")
 RECOGNIZE_SKILLS = ("reading", "listening")
+VIDEO_INITIAL_SKILLS = ("listening", "speaking")
 CET_WORD_BOOK_ID = "cet4-6"
 CET4_WORD_BOOK_ID = "cet4"
 CET6_WORD_BOOK_ID = "cet6"
 KAOYAN_WORD_BOOK_ID = "kaoyan-english"
 IELTS_WORD_BOOK_ID = "ielts-english"
+
+_REQUEST_ENV_FILE_CACHE: ContextVar[dict[Path, dict[str, str]] | None] = ContextVar(
+    "request_env_file_cache", default=None
+)
+_REQUEST_SETTING_CACHE: ContextVar[dict[tuple[Any, ...], Any] | None] = ContextVar(
+    "request_setting_cache", default=None
+)
+_CACHE_MISS = object()
 
 DEFAULT_DB_PATH = Path.cwd() / "work" / "vocab_mvp.sqlite"
 DEFAULT_AUDIO_DIR = Path.cwd() / "work" / "audio"
@@ -71,6 +83,47 @@ def default_env_path() -> Path:
     return Path.cwd() / ".env"
 
 
+@contextmanager
+def _request_config_cache_scope() -> Iterator[None]:
+    env_cache = _REQUEST_ENV_FILE_CACHE.get()
+    settings_cache = _REQUEST_SETTING_CACHE.get()
+    env_token = _REQUEST_ENV_FILE_CACHE.set({}) if env_cache is None else None
+    settings_token = _REQUEST_SETTING_CACHE.set({}) if settings_cache is None else None
+    try:
+        yield
+    finally:
+        if settings_token is not None:
+            _REQUEST_SETTING_CACHE.reset(settings_token)
+        if env_token is not None:
+            _REQUEST_ENV_FILE_CACHE.reset(env_token)
+
+
+def cache_env_file_reads(function: Callable[..., Any]) -> Callable[..., Any]:
+    @wraps(function)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        with _request_config_cache_scope():
+            return function(*args, **kwargs)
+
+    return wrapped
+
+
+def cache_request_setting(function: Callable[..., Any]) -> Callable[..., Any]:
+    @wraps(function)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        with _request_config_cache_scope():
+            cache = _REQUEST_SETTING_CACHE.get()
+            assert cache is not None
+            key = (function, args, tuple(sorted(kwargs.items())))
+            cached = cache.get(key, _CACHE_MISS)
+            if cached is not _CACHE_MISS:
+                return cached
+            result = function(*args, **kwargs)
+            cache[key] = result
+            return result
+
+    return wrapped
+
+
 def load_env_file(path_provider: Callable[[], Path] = default_env_path) -> None:
     path = path_provider()
     if not path.exists():
@@ -85,8 +138,13 @@ def load_env_file(path_provider: Callable[[], Path] = default_env_path) -> None:
 
 def read_env_file_values(path_provider: Callable[[], Path] = default_env_path) -> dict[str, str]:
     path = path_provider()
+    request_cache = _REQUEST_ENV_FILE_CACHE.get()
+    if request_cache is not None and path in request_cache:
+        return request_cache[path].copy()
     values: dict[str, str] = {}
     if not path.exists():
+        if request_cache is not None:
+            request_cache[path] = values
         return values
     for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
@@ -94,7 +152,9 @@ def read_env_file_values(path_provider: Callable[[], Path] = default_env_path) -
             continue
         key, value = stripped.split("=", 1)
         values[key.strip()] = value.strip().strip('"').strip("'")
-    return values
+    if request_cache is not None:
+        request_cache[path] = values
+    return values.copy()
 
 
 def write_env_values(updates: dict[str, str], path_provider: Callable[[], Path] = default_env_path) -> None:
@@ -115,6 +175,12 @@ def write_env_values(updates: dict[str, str], path_provider: Callable[[], Path] 
             next_lines.append(f"{key}={value}")
     path.write_text("\n".join(next_lines) + "\n", encoding="utf-8")
     path.chmod(0o600)
+    request_cache = _REQUEST_ENV_FILE_CACHE.get()
+    if request_cache is not None:
+        request_cache.pop(path, None)
+    setting_cache = _REQUEST_SETTING_CACHE.get()
+    if setting_cache is not None:
+        setting_cache.clear()
     for key, value in updates.items():
         os.environ[key] = value
 
@@ -149,17 +215,20 @@ def sensenova_api_keys(path_provider: Callable[[], Path] = default_env_path) -> 
     return list(dict.fromkeys(keys))
 
 
+@cache_request_setting
 def mixed_practice_skills(path_provider: Callable[[], Path] = default_env_path) -> list[str]:
     raw = setting_value("MIXED_PRACTICE_SKILLS", ",".join(SKILLS), path_provider)
     skills = [skill.strip() for skill in raw.split(",") if skill.strip() in SKILLS]
     return skills or list(SKILLS)
 
 
+@cache_request_setting
 def practice_item_scope(path_provider: Callable[[], Path] = default_env_path) -> str:
     value = setting_value("PRACTICE_ITEM_SCOPE", "all", path_provider).strip()
     return value if value in {"all", "cet4_6_only"} else "all"
 
 
+@cache_request_setting
 def progressive_practice_settings(path_provider: Callable[[], Path] = default_env_path) -> dict[str, Any]:
     spelling_reading_min = int(setting_value("PROGRESSIVE_SPELLING_READING_MIN", "60", path_provider))
     listening_speaking_min = int(setting_value("PROGRESSIVE_LISTENING_SPEAKING_MIN", "40", path_provider))

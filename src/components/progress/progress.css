@@ -1,0 +1,9 @@
+.progress-meter { min-width: 0; width: 100%; }
+.progress-meter > .ed-fold { margin-top: 0; }
+.progress-meter__row-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 11px; color: var(--studio-muted); font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+.progress-meter__mastered { margin-top: 14px; }
+.progress-meter__mastered .ed-fold-ink { background: repeating-linear-gradient(135deg, var(--ed-ink) 0, var(--ed-ink) 2px, #fff 2px, #fff 5px); }
+.progress-swatch { width: 12px; height: 8px; display: inline-block; flex-shrink: 0; border: 1px solid var(--studio-line); }
+.progress-swatch--empty { background: #eee; }
+.progress-swatch--included { background: var(--studio-ink); }
+.progress-swatch--mastered { background: repeating-linear-gradient(135deg, var(--studio-ink) 0, var(--studio-ink) 2px, #fff 2px, #fff 4px); }

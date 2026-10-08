@@ -89,7 +89,7 @@ def test_saved_pronunciation_imports_legacy_audio_without_source_url(tmp_path, m
     assert served_audio.content == audio_bytes
 
 
-def test_listening_audio_is_generated_once_and_cached(tmp_path, monkeypatch):
+def test_listening_audio_endpoint_is_gone_after_switch_to_human_pronunciation(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     from api import deps
 
@@ -110,16 +110,14 @@ def test_listening_audio_is_generated_once_and_cached(tmp_path, monkeypatch):
         },
     ).json()["id"]
 
-    first = client.post(f"/api/items/{item_id}/audio/listening").json()
-    second = client.post(f"/api/items/{item_id}/audio/listening").json()
-    regenerated = client.post(f"/api/items/{item_id}/audio/listening?force=true").json()
+    first = client.post(f"/api/items/{item_id}/audio/listening")
+    second = client.post(f"/api/items/{item_id}/audio/listening")
+    regenerated = client.post(f"/api/items/{item_id}/audio/listening?force=true")
 
-    assert calls == ["apple", "apple"]
-    assert first["cached"] is False
-    assert second["cached"] is True
-    assert first["audio_url"] == second["audio_url"]
-    assert regenerated["cached"] is False
-    assert regenerated["audio_url"] != first["audio_url"]
+    assert calls == []
+    assert first.status_code == 410
+    assert second.status_code == 410
+    assert regenerated.status_code == 410
 
 
 def test_lingua_libre_pronunciation_downloads_and_saves_audio(tmp_path, monkeypatch):
@@ -189,6 +187,33 @@ def test_lingua_libre_pronunciation_downloads_and_saves_audio(tmp_path, monkeypa
     assert (deps.PRONUNCIATION_AUDIO_DIR / stored_name).exists()
     saved = client.get("/api/pronunciation/saved?text=canvas").json()
     assert saved["phonetics"][0]["audio_url"] == result["phonetics"][0]["audio_url"]
+
+
+def test_browser_fetched_pronunciation_can_be_cached_locally(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    from api import deps
+
+    monkeypatch.setattr(deps, "PRONUNCIATION_AUDIO_DIR", tmp_path / "pronunciation-audio")
+    response = client.post(
+        "/api/pronunciation/cache",
+        data={
+            "text": "afford",
+            "provider": "lingua_libre",
+            "source_url": "https://commons.wikimedia.org/wiki/File:afford.wav",
+            "accent": "真人录音",
+            "speaker": "Grendelkhan",
+            "license_name": "CC0",
+        },
+        files={"audio": ("afford.wav", b"RIFFbrowser-fetched-wav", "audio/wav")},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["provider"] == "lingua_libre"
+    assert result["phonetics"][0]["speaker"] == "Grendelkhan"
+    assert result["phonetics"][0]["saved"] is True
+    stored_name = result["phonetics"][0]["audio_url"].rsplit("/", 1)[1]
+    assert (deps.PRONUNCIATION_AUDIO_DIR / stored_name).read_bytes() == b"RIFFbrowser-fetched-wav"
 
 
 def test_free_dictionary_pronunciation_is_fallback_when_wikimedia_is_unavailable(tmp_path, monkeypatch):
@@ -322,7 +347,10 @@ def test_audio_import_transcribes_in_background_and_reuses_reading_analysis(tmp_
     )
     context_item_id = client.post(
         "/api/items",
-        json={"text": "context", "item_type": "word", "meaning_zh": "语境"},
+        json={
+            "text": "context", "item_type": "word", "meaning_zh": "语境",
+            "primary_skill": "reading", "practice_skills": ["reading", "listening"],
+        },
     ).json()["id"]
 
     imported = client.post(

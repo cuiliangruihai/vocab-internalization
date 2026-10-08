@@ -1,0 +1,76 @@
+.motion-system {
+  --studio-scroll-behavior: smooth;
+}
+
+.motion-system :where(button, a, [role="button"]) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--studio-motion-fast);
+  transition-timing-function: var(--studio-ease-standard);
+}
+
+.motion-system :where(input, select, textarea) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--studio-motion-fast);
+  transition-timing-function: var(--studio-ease-standard);
+}
+
+.motion-interactive {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--studio-motion-fast);
+  transition-timing-function: var(--studio-ease-standard);
+}
+
+.motion-color {
+  transition-property: color, background-color, border-color, fill, stroke, text-decoration-color;
+  transition-duration: var(--studio-motion-fast);
+  transition-timing-function: var(--studio-ease-standard);
+}
+
+.motion-surface {
+  transition-property: box-shadow;
+  transition-duration: var(--studio-motion-card);
+  transition-timing-function: var(--studio-ease-standard);
+}
+
+.motion-progress {
+  transition-property: width, background-color;
+  transition-duration: var(--studio-motion-control);
+  transition-timing-function: var(--studio-ease-out);
+}
+
+.motion-semantic-track {
+  transition: transform var(--studio-motion-semantic) var(--studio-ease-out);
+}
+
+.motion-semantic-chunk {
+  transition: all var(--studio-motion-semantic) var(--studio-ease-out);
+}
+
+.motion-semantic-progress {
+  transition: width var(--studio-motion-semantic) var(--studio-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-system {
+    --studio-scroll-behavior: auto;
+  }
+
+  .motion-system *,
+  .motion-system *::before,
+  .motion-system *::after,
+  .word-card-modal-backdrop,
+  .word-card-modal,
+  .word-card-modal *,
+  .word-card-modal *::before,
+  .word-card-modal *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation: none !important;
+  }
+
+  .motion-system :is(button, [role="button"]):not(:disabled):active,
+  .motion-system .studio-mode-card:not(:disabled):hover,
+  .motion-system .article-tile:hover {
+    transform: none !important;
+  }
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>先看懂一次请求</title>
+  <link rel="stylesheet" href="../assets/course.css">
+  <script src="../assets/lesson-interactions.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Lesson · 04 · 补基础</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">先认识角色，再读代码</p>
+      <h1>一次请求，怎么走完整个项目？</h1>
+      <p class="dek">先不谈“深模块”。这节跟着首页问一句“今天练什么”，认识请求经过的角色，也学会读懂其中几种常见代码写法。</p>
+      <div class="meta"><span class="tag">约 7 分钟</span><span class="tag">全栈与编码入门</span><span class="tag">目标：能说清请求路线，并读懂一次函数调用</span></div>
+    </header>
+    <main>
+      <nav class="toc">
+        <strong>本课路线</strong>
+        <a href="#roles">四个角色</a>
+        <a href="#project">套进本项目</a>
+        <a href="#code">读几行代码</a>
+        <a href="#check">小测</a>
+        <a href="../reference/request-flow.html">请求路线卡 ↗</a>
+      </nav>
+      <article>
+        <section id="roles">
+          <h2>把它想成一次点餐</h2>
+          <p class="lede">你在页面上点“开始练习”，浏览器就像顾客，把问题送到后厨。每一站只负责一类工作。</p>
+          <div class="formula"><span>页面提问</span><b>→</b><span>路由接待</span><b>→</b><span>服务定规则</span><b>→</b><span>数据库记账</span><b>→</b><span>结果回页面</span></div>
+          <div class="grid">
+            <div class="card"><div class="label">1 · 页面（前端）</div><p>你在浏览器里看到并点击的部分。它把你的动作变成一条请求，然后负责显示回来的结果。</p></div>
+            <div class="card"><div class="label">2 · 路由（后端入口）</div><p>像前台接待：根据请求的网址找到对应处理办法，读取必要参数，再把工作交给后面的代码。</p></div>
+            <div class="card"><div class="label">3 · 服务（业务规则）</div><p>像后厨：知道“今日练习”该怎样准备。页面不需要自己安排这些规则。</p></div>
+            <div class="card"><div class="label">4 · 数据库（保存记录）</div><p>像一本能长期保存的账本。服务需要时可以读出或保存数据；页面关闭后，记录也还在。</p></div>
+          </div>
+          <p>“接口/API”可以先理解成前后端约好的点单方式：要去哪个地址、带什么信息、会拿回什么结果。今天不用背术语，只要看懂这趟来回。</p>
+        </section>
+        <section id="project">
+          <h2>在这个英语学习项目里走一遍</h2>
+          <p>首页加载时，<a href="../src/pages/Dashboard.tsx">Dashboard 页面</a>会请求今日摘要。点“开始练习”时，它再请求完整练习任务。</p>
+          <div class="grid">
+            <div class="card"><div class="label">首页先问：今天有多少内容？</div><p><code>GET /api/practice/today?include_tasks=false</code><br>读取摘要，不要求生成练习题目。</p></div>
+            <div class="card"><div class="label">点击后再问：把题目给我</div><p><code>GET /api/practice/today</code><br>这次要包含可开始的练习任务。</p></div>
+          </div>
+          <ol class="steps">
+            <li><strong>页面发出请求：</strong><code>Dashboard.tsx</code> 调用项目的 <code>request()</code>，把问题送到后端。</li>
+            <li><strong>路由接到请求：</strong><a href="../api/routers/practice.py">practice.py</a> 里有一个处理这个网址的函数。它把请求交给今日计划服务。</li>
+            <li><strong>服务执行规则：</strong><a href="../api/services/daily_plan.py">daily_plan.py</a> 的 <code>get_today_practice</code> 负责准备今日练习的结果；需要题目时，才继续生成任务。</li>
+            <li><strong>数据被读取或保存：</strong>服务通过 SQLite 读取学习记录、准备今日计划。你可以把 SQLite 当成项目用来保存数据的本地账本。</li>
+            <li><strong>结果回到页面：</strong>后端把结果整理成 JSON（一种机器也容易读取的数据格式），页面拿到后显示数量，或者打开练习。</li>
+          </ol>
+          <div class="callout">
+            <p><strong>先记住这一句：</strong>页面负责发问和展示；路由负责接住请求；服务负责业务规则；数据库负责保存数据。</p>
+            <p class="small">本项目有个小细节：第一次打开首页时，后端可能顺便建立当天计划，即使这次请求没生成练习题。这是当前代码的具体行为；“GET”这个名字本身不能告诉我们全部行为。<a href="0003-trace-today-tasks.html">等熟悉四个角色后，再看完整追踪课</a>。</p>
+          </div>
+          <p>FastAPI 官方文档也用路由器把较大的应用分到多个文件中。这里先把它理解为“把不同网址交给对应入口处理”，以后再细读写法：<a href="https://fastapi.tiangolo.com/zh/tutorial/bigger-applications/">FastAPI：更大的应用——多个文件</a>。</p>
+        </section>
+        <section id="code">
+          <h2>顺便学会读几行代码</h2>
+          <p class="lede">先用一个小函数学会看代码格式，再把这些写法认到项目里。不要求现在就能自己写出来。</p>
+          <div class="card">
+            <div class="label">小例子：把两个数字相加</div>
+            <pre><code>def add(a, b):
+    result = a + b
+    return result
+
+answer = add(2, 3)</code></pre>
+            <p><code>def</code> 写出一个函数。<code>a</code> 和 <code>b</code> 是它要用的信息。<code>result =</code> 给计算结果取名。<code>return</code> 把结果交出去。最后一行调用函数，把结果存进 <code>answer</code>。</p>
+          </div>
+          <p>项目里也会调用函数。下面是路由函数中的一段代码，细节参数先不用全记：</p>
+          <pre><code>return daily_plan_service.get_today_practice(
+    conn,
+    user_id=user_id,
+    skill=skill,
+    offset=offset,
+    limit=limit,
+    include_tasks=include_tasks,
+)</code></pre>
+          <ol class="steps">
+            <li><strong>函数调用：</strong><code>daily_plan_service.get_today_practice(...)</code> 表示调用今日计划服务里的函数。函数定义在<a href="../api/services/daily_plan.py">daily_plan.py</a>。</li>
+            <li><strong>括号里的内容：</strong>是这次交给函数的信息，例如用户是谁、要哪种练习。<code>user_id=user_id</code> 可以读作“把当前的 user_id 值作为名为 user_id 的信息传进去”。</li>
+            <li><strong><code>return</code>：</strong>把服务给回来的结果交给上一层。这里路由把结果交给 FastAPI，后端再把它送回页面。</li>
+          </ol>
+          <div class="callout">
+            <p><strong>本课暂时跳过：</strong><code>conn</code> 是数据库连接，<code>Skill</code> 和 <code>dict[str, Any]</code> 是类型说明。它们不妨碍你先看懂“调用服务，然后把结果交回去”。</p>
+            <p class="small">函数在哪儿定义？从 <code>get_today_practice</code> 这个名字出发，在<a href="../api/services/daily_plan.py">daily_plan.py</a> 里找到同名的 <code>def get_today_practice(...)</code>。<code>def</code> 表示这里写出了函数本身。</p>
+          </div>
+        </section>
+        <section id="check">
+          <h2>小测：谁先接住浏览器的请求？</h2>
+          <div class="quiz" data-answer="b" data-correct-feedback="对。页面先发出请求，后端路由是接收 HTTP 请求的入口，然后才会调用服务处理业务规则。" data-incorrect-feedback="想想点餐：顾客先把问题交给前台，前台再转给后厨。这里的前台是哪一层？">
+            <p><strong>选择请求到达后端后的第一个角色。</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">前端发出请求</button>
+              <button type="button" data-choice="b" aria-pressed="false">路由接收请求</button>
+              <button type="button" data-choice="c" aria-pressed="false">服务制定规则</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+          <div class="quiz" data-answer="a" data-correct-feedback="对。等号把右边函数返回的结果，存到左边名为 plan 的变量里。" data-incorrect-feedback="从等号两边看：右边先运行函数，左边的名字用来接住它给回来的结果。">
+            <p><strong><code>plan = get_plan(...)</code> 里的 <code>plan =</code> 在做什么？</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">把结果存入变量</button>
+              <button type="button" data-choice="b" aria-pressed="false">把函数交给路由</button>
+              <button type="button" data-choice="c" aria-pressed="false">向数据库发请求</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+          <div class="exercise">
+            <h3>一分钟讲给老师听</h3>
+            <p>不用背英文词。试着讲清“页面点开始练习之后，问题先到哪里？谁决定今天练什么？数据放在哪里？代码里的 <code>return</code> 又把什么交给谁？”</p>
+            <p class="small"><strong>完成标准：</strong>能按顺序说出页面、路由、服务和数据库的工作，并能用自己的话解释 <code>return</code>。卡住的地方就是下一小步，不代表你学不会。</p>
+          </div>
+        </section>
+        <div class="lesson-nav"><a href="0003-trace-today-tasks.html">← 用这张地图重看课程 03</a><a href="0005-deep-modules.html">准备好后：什么叫“深模块”？ →</a></div>
+        <footer>你可以把一分钟讲解发给老师，或直接指出哪一个词、哪一行代码还不懂。<br><a href="../reference/request-flow.html">打开请求路线速查卡</a> · <a href="../MISSION.md">学习使命</a></footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

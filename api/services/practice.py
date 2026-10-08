@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import random
 import sqlite3
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from uuid import uuid4
 
+from api import config, deps
 from api.schemas import Skill
-from api.services.memory import task_type_for_skill
-from api.utils import normalize_term, row_to_dict
+from api.services import items as items_service
+from api.services.progression import is_skill_unlocked
+from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
 
 
 FALLBACK_DISTRACTORS = [
@@ -17,14 +19,283 @@ FALLBACK_DISTRACTORS = [
     "环境", "结果", "资源", "改善", "保护", "创造", "分析", "解决",
 ]
 
-PLACEHOLDER_MEANINGS = {"待补充释义", "正在补全释义…", "释义暂时不可用"}
 
+PracticeStartReason = Literal[
+    "item_not_found",
+    "skill_not_selected",
+    "skill_state_missing",
+    "skill_locked",
+    "primary_skill_not_practiced",
+    "unit_completed_today",
+    "daily_kind_limit_reached",
+    "skill_not_due",
+    "skill_practiced_today",
+]
+
+
+class PracticeStartError(ValueError):
+    def __init__(self, reason: PracticeStartReason):
+        self.reason = reason
+        super().__init__(reason)
+
+
+def start_item_practice(
+    conn: sqlite3.Connection,
+    item_id: str,
+    user_id: str | None,
+    skill: Skill | None = None,
+) -> list[dict[str, Any]]:
+    from api.services import daily_plan as daily_plan_service
+    from api.services import wordbook as wordbook_service
+    from api.services.study_calendar import study_day
+
+    item = row_to_dict(
+        conn.execute(
+            "SELECT * FROM learning_items WHERE id = ? AND user_id IS ?",
+            (item_id, user_id),
+        ).fetchone()
+    )
+    if not item:
+        raise PracticeStartError("item_not_found")
+    if not has_practice_meaning(item):
+        return []
+    selected_skills = items_service.selected_practice_skills(item)
+    if skill is not None and skill not in selected_skills:
+        raise PracticeStartError("skill_not_selected")
+
+    state = None
+    if skill is not None:
+        state = conn.execute(
+            "SELECT score, review_count, linked_review_count FROM item_skill_states WHERE item_id = ? AND skill = ?",
+            (item_id, skill),
+        ).fetchone()
+        if not state:
+            raise PracticeStartError("skill_state_missing")
+        if skill not in deps.mixed_practice_skills() or not is_skill_unlocked(
+            skill,
+            items_service.get_skill_scores(conn, item_id),
+            deps.progressive_practice_settings(),
+        ):
+            raise PracticeStartError("skill_locked")
+        if skill != item.get("primary_skill"):
+            primary_state = conn.execute(
+                "SELECT review_count FROM item_skill_states WHERE item_id = ? AND skill = ?",
+                (item_id, item["primary_skill"]),
+            ).fetchone()
+            if not primary_state or int(primary_state["review_count"] or 0) == 0:
+                raise PracticeStartError("primary_skill_not_practiced")
+
+    study_date = study_day().isoformat() if skill is not None else None
+    has_result_today = None
+    has_pending_prompt_today = None
+    if skill is not None:
+        has_result_today = conn.execute(
+            """SELECT 1 FROM practice_results
+               WHERE item_id = ? AND date(created_at, '+4 hours') = ?
+               LIMIT 1""",
+            (item_id, study_date),
+        ).fetchone()
+        has_pending_prompt_today = conn.execute(
+            """SELECT 1 FROM practice_tasks
+               JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
+               WHERE practice_tasks.item_id = ? AND practice_tasks.user_id IS ?
+                 AND practice_tasks.status = 'pending'
+                 AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')
+               LIMIT 1""",
+            (item_id, user_id),
+        ).fetchone()
+        if has_result_today and not has_pending_prompt_today:
+            raise PracticeStartError("unit_completed_today")
+
+    unpracticed_skill_start = (
+        skill is not None
+        and int(state["review_count"] or 0) == 0
+        and int(state["linked_review_count"] or 0) == 0
+        and item.get("priority") != "skip"
+        and item.get("status") != "archived"
+    )
+    scheduled = daily_plan_service.ensure_item_scheduled(conn, item_id, user_id)
+    if not scheduled and unpracticed_skill_start:
+        scheduled = daily_plan_service.schedule_unpracticed_skill(conn, item_id, skill, user_id)
+    if not scheduled:
+        raise PracticeStartError("daily_kind_limit_reached")
+
+    unit_kind = "new" if item.get("started_at") is None else "review"
+    forms = forms_for_learning_unit(conn, item, unit_kind)
+    if skill is not None:
+        if skill not in forms and (
+            int(state["review_count"] or 0) > 0
+            or int(state["linked_review_count"] or 0) > 0
+        ):
+            raise PracticeStartError("skill_not_due")
+        practiced_today = conn.execute(
+            """SELECT 1 FROM practice_results
+               WHERE item_id = ? AND skill = ? AND date(created_at, '+4 hours') = ?
+               LIMIT 1""",
+            (item_id, skill, study_date),
+        ).fetchone()
+        if practiced_today and skill not in forms:
+            raise PracticeStartError("skill_practiced_today")
+        forms = list(dict.fromkeys([*forms, skill]))
+
+    specs = [(item, form, None) for form in forms]
+    matches = wordbook_service.word_book_matches(conn, [item["text"] for item, _skill, _context in specs]) if specs else {}
+    tasks = create_tasks_batch(conn, specs, matches)
+    if tasks and unit_kind == "new":
+        daily_plan_service.start_learning_item(conn, item_id)
+    daily_plan_service.bind_tasks_to_current_plan(conn, tasks, user_id)
+    return tasks
+
+
+def task_type_for_skill(skill: Skill) -> str:
+    return {
+        "reading": "reading_choice",
+        "listening": "listening_choice",
+        "spelling": "spelling_input",
+        "speaking": "speaking_self_check",
+        "usage": "usage_self_check",
+    }[skill]
+
+
+def unpracticed_video_initial_forms(conn: sqlite3.Connection, item: dict[str, Any]) -> list[str]:
+    """Return video listening/speaking forms that have not had a first practice yet."""
+    if not item.get("id") or item.get("priority") == "skip" or item.get("status") == "archived":
+        return []
+    user_scope = f"user:{item.get('user_id')}" if item.get("user_id") else "anonymous"
+    if not conn.execute(
+        "SELECT 1 FROM video_contexts WHERE item_id = ? AND owner_scope = ? LIMIT 1",
+        (item["id"], user_scope),
+    ).fetchone():
+        return []
+    selected = items_service.selected_practice_skills(item)
+    states = {
+        row["skill"]: int(row["review_count"] or 0)
+        for row in conn.execute(
+            "SELECT skill, review_count FROM item_skill_states WHERE item_id = ?",
+            (item["id"],),
+        )
+    }
+    return [
+        skill for skill in config.VIDEO_INITIAL_SKILLS
+        if skill in selected and states.get(skill, 0) == 0
+    ]
+
+
+def forms_for_learning_unit(conn: sqlite3.Connection, item: dict[str, Any], kind: str) -> list[str]:
+    """Choose the primary form for new learning and all due forms for review."""
+    selected = items_service.selected_practice_skills(item)
+    primary = item["primary_skill"]
+    scores = item.get("skills") or items_service.get_skill_scores(conn, item["id"])
+    enabled = set(deps.mixed_practice_skills())
+    progressive = deps.progressive_practice_settings()
+    is_video_item = bool(item.get("_plan_is_video_item", False))
+    video_priority_forms: list[str] = []
+    if "_plan_is_video_item" not in item and item.get("id"):
+        user_scope = f"user:{item.get('user_id')}" if item.get("user_id") else "anonymous"
+        is_video_item = bool(conn.execute(
+            "SELECT 1 FROM video_contexts WHERE item_id = ? AND owner_scope = ? LIMIT 1",
+            (item["id"], user_scope),
+        ).fetchone())
+    if is_video_item:
+        if "_plan_video_priority_forms" in item:
+            video_priority_forms = list(item["_plan_video_priority_forms"])
+        else:
+            video_priority_forms = unpracticed_video_initial_forms(conn, item)
+    if is_video_item and (kind == "new" or not item.get("started_at")):
+        candidate_forms = video_priority_forms
+    elif kind == "new" or not item.get("started_at"):
+        from api.services.learning_progress import READING_MASTERED_THRESHOLD
+
+        if primary == "reading" and int(scores.get("reading", 0) or 0) >= READING_MASTERED_THRESHOLD:
+            candidate_forms = [
+                skill for skill in selected
+                if skill != "reading"
+                and skill in enabled
+                and is_skill_unlocked(skill, scores, progressive)
+            ][:1]
+        else:
+            candidate_forms = [primary]
+    else:
+        from api.services.learning_progress import current_time
+        from api.utils import parse_iso
+
+        due_at = item.get("due_skills")
+        if due_at is None:
+            now = current_time()
+            states = {
+                row["skill"]: row_to_dict(row)
+                for row in conn.execute(
+                    "SELECT skill, next_review_at, review_count, linked_review_count FROM item_skill_states WHERE item_id = ?",
+                    (item["id"],),
+                )
+            }
+            due_at = [
+                skill for skill in selected
+                if (int(states.get(skill, {}).get("review_count") or 0) > 0
+                    or int(states.get(skill, {}).get("linked_review_count") or 0) > 0)
+                and parse_iso(states.get(skill, {}).get("next_review_at")) is not None
+                and parse_iso(states[skill]["next_review_at"]) <= now
+            ]
+        candidate_forms = list(due_at)
+
+    if is_video_item:
+        candidate_forms = list(dict.fromkeys([*video_priority_forms, *candidate_forms]))
+    candidate_forms = [
+        skill for skill in candidate_forms
+        if skill in video_priority_forms
+        or (skill in enabled and is_skill_unlocked(skill, scores, progressive))
+    ]
+
+    if item.get("id"):
+        user_id = item.get("user_id")
+        user_scope = f"user:{user_id}" if user_id else "anonymous"
+        if "_plan_pending_forms" in item:
+            pending_forms = set(item["_plan_pending_forms"])
+        else:
+            pending_forms = {
+                row["skill"]
+                for row in conn.execute(
+                    """SELECT DISTINCT practice_tasks.skill
+                       FROM practice_tasks
+                       JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
+                       WHERE practice_tasks.item_id = ? AND practice_tasks.user_id IS ?
+                         AND practice_tasks.status = 'pending'
+                         AND learning_daily_plan_tasks.user_scope = ?
+                         AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')""",
+                    (item["id"], user_id, user_scope),
+                )
+            }
+        if "_plan_practiced_forms" in item:
+            already_practiced = set(item["_plan_practiced_forms"])
+        else:
+            already_practiced = {
+                row["skill"]
+                for row in conn.execute(
+                    """SELECT DISTINCT skill FROM practice_results
+                       WHERE item_id = ? AND date(created_at, '+4 hours') = date('now', '+4 hours')""",
+                    (item["id"],),
+                )
+            }
+        if pending_forms:
+            candidate_forms = [
+                skill for skill in selected
+                if skill in pending_forms
+                or (skill in candidate_forms and skill not in already_practiced)
+            ]
+        else:
+            candidate_forms = [skill for skill in candidate_forms if skill not in already_practiced]
+    if is_video_item:
+        priority_set = set(video_priority_forms)
+        candidate_forms = [
+            *[skill for skill in config.VIDEO_INITIAL_SKILLS if skill in candidate_forms and skill in priority_set],
+            *[skill for skill in candidate_forms if skill not in priority_set],
+        ]
+    return list(dict.fromkeys(candidate_forms))
 
 def has_practice_meaning(item: dict[str, Any] | None) -> bool:
     if not item:
         return False
-    meaning = (item.get("meaning_zh") or "").strip()
-    return bool(meaning) and meaning not in PLACEHOLDER_MEANINGS
+    return not items_service.meaning_is_missing(item.get("meaning_zh"))
 
 
 def meaning_options(conn: sqlite3.Connection, item: dict[str, Any]) -> list[str]:
@@ -135,6 +406,54 @@ def pending_tasks_by_key(conn: sqlite3.Connection, item_ids: list[str]) -> dict[
     return pending
 
 
+def _item_card_snapshots(
+    conn: sqlite3.Connection,
+    items: dict[str, dict[str, Any]],
+    word_books: dict[str, dict[str, Any] | None],
+) -> dict[str, dict[str, Any]]:
+    if not items:
+        return {}
+
+    item_ids = list(items)
+    placeholders = ", ".join("?" for _ in item_ids)
+    skills_by_item: dict[str, dict[str, int]] = {item_id: {} for item_id in item_ids}
+    for row in conn.execute(
+        f"SELECT item_id, skill, score FROM item_skill_states WHERE item_id IN ({placeholders})",
+        item_ids,
+    ):
+        skills_by_item[row["item_id"]][row["skill"]] = int(row["score"] or 0)
+
+    senses_by_item: dict[str, list[dict[str, Any]]] = {item_id: [] for item_id in item_ids}
+    for row in conn.execute(
+        f"""SELECT id, item_id, meaning_zh, part_of_speech, source_article_id,
+                   source_sentence, is_primary, created_at
+            FROM item_senses WHERE item_id IN ({placeholders})
+            ORDER BY is_primary DESC, created_at ASC, id ASC""",
+        item_ids,
+    ):
+        senses_by_item[row["item_id"]].append(dict(row))
+
+    examples_by_item: dict[str, list[dict[str, Any]]] = {item_id: [] for item_id in item_ids}
+    for row in conn.execute(
+        f"""SELECT id, item_id, sentence, translation, source_type, source_id,
+                   source_article_id, source_url, created_at
+            FROM item_examples WHERE item_id IN ({placeholders})
+            ORDER BY created_at ASC, id ASC""",
+        item_ids,
+    ):
+        examples_by_item[row["item_id"]].append(dict(row))
+
+    snapshots = {}
+    for item_id, item in items.items():
+        snapshot = parse_item_phonetic_parts(dict(item))
+        snapshot["skills"] = skills_by_item[item_id]
+        snapshot["word_book"] = word_books.get(item_id)
+        snapshot["senses"] = senses_by_item[item_id]
+        snapshot["examples"] = examples_by_item[item_id]
+        snapshots[item_id] = snapshot
+    return snapshots
+
+
 def _build_task(
     item: dict[str, Any],
     skill: Skill,
@@ -142,7 +461,7 @@ def _build_task(
     word_book: dict[str, Any] | None,
     task_id: str,
     source_context: dict[str, Any] | None = None,
-    listening_audio: dict[str, Any] | None = None,
+    word_card_item: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     task_type = task_type_for_skill(skill)
     task = {
@@ -153,15 +472,15 @@ def _build_task(
         "task_type": task_type,
         "prompt": f"请用 {item['text']} 写一个句子。" if skill == "usage" else item["text"] if skill in ("reading", "listening") else item["meaning_zh"],
         "correct_answer": item["meaning_zh"] if skill in ("reading", "listening") else item["text"],
+        "item_meaning_zh": item["meaning_zh"],
         "example_sentence": item.get("example_sentence"),
         "example_translation": item.get("example_translation"),
+        "word_card_item": word_card_item,
         "options": options,
         "word_book": word_book,
     }
     if source_context:
         task.update(source_context)
-    if listening_audio and skill in ("reading", "listening"):
-        task["listening_audio"] = listening_audio
     return task
 
 
@@ -209,7 +528,6 @@ def create_tasks_batch(
     conn: sqlite3.Connection,
     specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]],
     word_book_matches: dict[str, dict[str, Any]] | None = None,
-    listening_audio_by_item: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Create or refresh a practice batch without per-task database lookups."""
     if not specs:
@@ -219,7 +537,17 @@ def create_tasks_batch(
     candidates = meaning_option_candidates(conn, specs[0][0].get("user_id")) if has_choice_tasks else []
     pending = pending_tasks_by_key(conn, item_ids)
     matches = word_book_matches or {}
-    listening_audio = listening_audio_by_item or {}
+    items_by_id: dict[str, dict[str, Any]] = {}
+    for item, _skill, _context in specs:
+        items_by_id.setdefault(item["id"], item)
+    card_items = _item_card_snapshots(
+        conn,
+        items_by_id,
+        {
+            item_id: matches.get(normalize_term(item["text"]))
+            for item_id, item in items_by_id.items()
+        },
+    )
     tasks: list[dict[str, Any]] = []
     updates: list[tuple[str, str, str, str, str | None]] = []
     inserts: list[tuple[Any, ...]] = []
@@ -234,7 +562,7 @@ def create_tasks_batch(
             matches.get(normalize_term(item["text"])),
             existing["id"] if existing else str(uuid4()),
             source_context,
-            listening_audio.get(item["id"]),
+            card_items[item["id"]],
         )
         tasks.append(task)
         option_json = json.dumps(options, ensure_ascii=False) if options else None
@@ -278,13 +606,16 @@ def create_task(
             (item["id"], skill),
         ).fetchone()
     )
+    word_book = word_book_matcher(conn, item["text"])
+    word_card_item = _item_card_snapshots(conn, {item["id"]: item}, {item["id"]: word_book})[item["id"]]
     task = _build_task(
         item,
         skill,
         options,
-        word_book_matcher(conn, item["text"]),
+        word_book,
         existing["id"] if existing else str(uuid4()),
         source_context,
+        word_card_item=word_card_item,
     )
     option_json = json.dumps(options, ensure_ascii=False) if options else None
     if existing:

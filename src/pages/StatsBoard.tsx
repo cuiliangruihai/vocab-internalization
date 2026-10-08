@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Layers3, Undo2 } from "lucide-react";
-import { NeoButton, NeoSelect } from "../components/neo";
+import { UiButton, UiSelect } from "../components/primitives";
+import { skillLabels } from "../constants";
 import { request } from "../api/client";
 import { BackButton, DailyPracticeChart, Heatmap, StatsPanel } from "../components/ui";
+import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { getCachedStatsBoardData, loadStatsBoardData } from "../lib/statsBoardCache";
-import type { DeckPreview, StatsActivity, View, WordBook } from "../types";
+import type { DeckPreview, SkillName, StatsActivity, View, WordBook } from "../types";
 
 const WORD_BOOK_STORAGE_KEY = "selected-word-book";
 const DEFAULT_WORD_BOOK_ID = "cet4-6";
 const DECK_LAYOUT_STORAGE_KEY = "deck-workbench-layout-v1";
+const SKILL_ORDER: SkillName[] = ["reading", "listening", "spelling", "speaking", "usage"];
+const SKILL_MASTERY_LABELS: Record<SkillName, string> = {
+  reading: "阅读掌握",
+  listening: "听力掌握",
+  spelling: "拼写掌握",
+  speaking: "口语掌握",
+  usage: "使用能力掌握",
+};
 
 type PersistedDeckTree =
   | { id: string; kind: "deck"; deck_id: string }
@@ -20,7 +30,6 @@ type CompositionReviewWord = {
   meaning_zh: string | null;
   reading_score: number;
 };
-type CompositionReviewScore = 30 | 60 | 90;
 type CompositionReviewUndoAction = {
   text: string;
   item_id: string;
@@ -62,63 +71,85 @@ function storedWordBookId() {
 function WordBookProgressBar({ wordBook }: { wordBook: WordBook }) {
   const totalWords = Math.max(0, wordBook.total_words);
   const includedWords = Math.min(totalWords, Math.max(0, wordBook.matched_items));
-  const fullyMasteredItems = Math.min(
-    includedWords,
-    Math.max(0, wordBook.fully_mastered_items ?? wordBook.mastered_items),
-  );
-  const readingMasteredItems = Math.min(
-    includedWords - fullyMasteredItems,
-    Math.max(0, wordBook.reading_mastered_items ?? 0),
-  );
-  const includedNotMasteredItems = includedWords - fullyMasteredItems - readingMasteredItems;
+  const masteredItems = Math.min(includedWords, Math.max(0, wordBook.mastered_items));
+  const includedNotMasteredItems = includedWords - masteredItems;
   const notIncludedItems = totalWords - includedWords;
-  const percent = (count: number) => totalWords ? (count / totalWords) * 100 : 0;
 
   return (
     <div>
-      <div
-        className="h-5 w-full overflow-hidden border-2 border-neo-black bg-white"
-        role="progressbar"
-        aria-label={`${wordBook.name}词汇进度`}
-        aria-valuemin={0}
-        aria-valuemax={totalWords}
-        aria-valuenow={includedWords}
-        aria-valuetext={`未纳入 ${notIncludedItems} 个，已纳入未达掌握标准 ${includedNotMasteredItems} 个，阅读已掌握 ${readingMasteredItems} 个，完全掌握 ${fullyMasteredItems} 个，共 ${totalWords} 个`}
-      >
-        <div className="flex h-full w-full">
-          <span className="h-full bg-neo-black/15" style={{ width: `${percent(notIncludedItems)}%` }} title={`未纳入 ${notIncludedItems}`} />
-          <span className="h-full bg-neo-secondary" style={{ width: `${percent(includedNotMasteredItems)}%` }} title={`已纳入未达掌握标准 ${includedNotMasteredItems}`} />
-          <span className="h-full bg-neo-accent" style={{ width: `${percent(readingMasteredItems)}%` }} title={`阅读已掌握 ${readingMasteredItems}`} />
-          <span className="h-full bg-neo-black" style={{ width: `${percent(fullyMasteredItems)}%` }} title={`完全掌握 ${fullyMasteredItems}`} />
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-bold text-neo-black/70 sm:grid-cols-4">
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-black/15" />未纳入</span>
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-secondary" />已纳入未达标</span>
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-accent" />阅读已掌握</span>
-        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-3 shrink-0 border border-neo-black bg-neo-black" />完全掌握</span>
+      <ProgressMeter label={`${wordBook.name}词汇进度`} value={includedWords} max={totalWords} secondaryValue={masteredItems} variant="layered"
+        valueText={`未纳入 ${notIncludedItems} 个，已纳入未阅读掌握 ${includedNotMasteredItems} 个，阅读掌握 ${masteredItems} 个，共 ${totalWords} 个`} />
+      <div className="mt-3 grid grid-cols-3 gap-2 text-xs font-bold text-ui-black/70">
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="progress-swatch progress-swatch--empty" />未纳入</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="progress-swatch progress-swatch--included" />未阅读掌握</span>
+        <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="progress-swatch progress-swatch--mastered" />阅读掌握</span>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="border-t border-neo-black/10 py-2">
-          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">已纳入</span>
+        <div className="border-t border-ui-black/10 py-2">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-ui-black/60 sm:text-xs">已纳入</span>
           <strong className="text-base font-black sm:text-lg">{includedWords}/{totalWords}</strong>
         </div>
-        <div className="border-t border-neo-black/10 py-2 sm:border-l sm:pl-4">
-          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">阅读已掌握</span>
-          <strong className="text-base font-black sm:text-lg">{readingMasteredItems}/{totalWords}</strong>
+        <div className="border-t border-ui-black/10 py-2 sm:border-l sm:pl-4">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-ui-black/60 sm:text-xs">未阅读掌握</span>
+          <strong className="text-base font-black sm:text-lg">{includedNotMasteredItems}/{totalWords}</strong>
         </div>
-        <div className="border-t border-neo-black/10 py-2 sm:border-l sm:pl-4">
-          <span className="block whitespace-nowrap text-[11px] font-bold text-neo-black/60 sm:text-xs">完全掌握</span>
-          <strong className="text-base font-black sm:text-lg">{fullyMasteredItems}/{totalWords}</strong>
+        <div className="border-t border-ui-black/10 py-2 sm:border-l sm:pl-4">
+          <span className="block whitespace-nowrap text-[11px] font-bold text-ui-black/60 sm:text-xs">阅读掌握</span>
+          <strong className="text-base font-black sm:text-lg">{masteredItems}/{totalWords}</strong>
         </div>
       </div>
-      <details className="mt-4 border-t-2 border-neo-black/10 pt-3">
-        <summary className="cursor-pointer text-sm font-black">掌握标准</summary>
-        <ul className="mt-2 grid gap-2 text-sm font-bold text-neo-black/70 sm:grid-cols-2">
-          <li><strong>普通词汇：</strong>核心掌握包含阅读、听力、拼写、口语和使用。</li>
-          <li><strong>识记型词汇：</strong>认识即可，只需达到阅读和听力标准。</li>
-        </ul>
+      <details className="mt-4 border-t border-ui-black/10 pt-3">
+        <summary className="cursor-pointer text-sm font-black">阅读掌握标准</summary>
+        <p className="mt-2 text-sm font-bold text-ui-black/70">阅读分达到 80 分后进入阅读掌握；到期后仍会继续复习。其他能力分别记录自己的分数。</p>
       </details>
+    </div>
+  );
+}
+
+function SkillMasteryChart({ mastery }: { mastery: StatsActivity["skill_mastery"] }) {
+  if (!mastery) {
+    return <p className="text-sm font-bold text-ui-black/60">能力掌握数据暂不可用</p>;
+  }
+
+  const total = Math.max(0, mastery.total_items);
+  const threshold = mastery.threshold ?? 80;
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="text-xs font-bold text-ui-black/55">单项分数达到 {threshold} 分的学习词条</p>
+        <span className="text-xs font-bold text-ui-black/55">全部有效词条 {total.toLocaleString()}</span>
+      </div>
+      <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {SKILL_ORDER.map((skill) => {
+          const count = Math.min(total, Math.max(0, mastery.counts[skill] ?? 0));
+          const percent = total ? (count / total) * 100 : 0;
+          return (
+            <div key={skill} className="min-w-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-bold text-ui-black/70">{SKILL_MASTERY_LABELS[skill]}</span>
+                <strong className="shrink-0 text-xs font-black tabular-nums">
+                  {count.toLocaleString()}<span className="font-bold text-ui-black/50">/{total.toLocaleString()}</span>
+                </strong>
+              </div>
+              <div
+                className="mt-1.5 h-2 overflow-hidden rounded-full bg-ui-black/10"
+                role="progressbar"
+                aria-label={`${skillLabels[skill]}掌握词数`}
+                aria-valuemin={0}
+                aria-valuemax={Math.max(1, total)}
+                aria-valuenow={count}
+                aria-valuetext={`${count} 个，共 ${total} 个有效学习词条`}
+              >
+                <div className="h-full rounded-full bg-ui-accent" style={{ width: `${percent}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-xs font-bold leading-5 text-ui-black/55">
+        统计全部已纳入、未跳过且未归档的学习词条。各能力按自己的分数单独统计，不合并平均；词条的“阅读掌握”状态仍由阅读分决定。
+      </p>
     </div>
   );
 }
@@ -127,35 +158,22 @@ function CompositionProgressBar({ preview }: { preview: DeckPreview }) {
   const totalWords = Math.max(0, preview.entry_count);
   const includedWords = Math.min(totalWords, Math.max(0, preview.learning_item_count));
   const masteredWords = Math.min(includedWords, Math.max(0, preview.mastered_item_count));
-  const includedPercent = totalWords ? (includedWords / totalWords) * 100 : 0;
-  const masteredWithinIncluded = includedWords ? (masteredWords / includedWords) * 100 : 0;
 
   return (
     <div className="mb-4">
-      <div
-        className="h-4 w-full overflow-hidden border-2 border-neo-black/70 bg-white"
-        role="progressbar"
-        aria-label="共同词表学习进度"
-        aria-valuemin={0}
-        aria-valuemax={totalWords}
-        aria-valuenow={includedWords}
-        aria-valuetext={`已纳入学习 ${includedWords} 个，完全掌握 ${masteredWords} 个，共 ${totalWords} 个`}
-      >
-        <div className="h-full bg-neo-secondary" style={{ width: `${includedPercent}%` }}>
-          <div className="h-full bg-neo-black" style={{ width: `${masteredWithinIncluded}%` }} />
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-neo-black/65">
+      <ProgressMeter label="共同词表学习进度" value={includedWords} max={totalWords} secondaryValue={masteredWords} variant="layered"
+        valueText={`已纳入学习 ${includedWords} 个，阅读掌握 ${masteredWords} 个，共 ${totalWords} 个`} />
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ui-black/65">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border border-neo-black bg-neo-secondary" />
+          <span aria-hidden="true" className="progress-swatch progress-swatch--included" />
           已纳入 {includedWords}/{totalWords}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border border-neo-black bg-neo-black" />
-          完全掌握 {masteredWords}/{totalWords}
+          <span aria-hidden="true" className="progress-swatch progress-swatch--mastered" />
+          阅读掌握 {masteredWords}/{totalWords}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 border-2 border-neo-black bg-neo-accent" />
+          <span aria-hidden="true" className="h-3 w-3 border border-ui-black bg-ui-accent" />
           学习资料 {Math.min(totalWords, Math.max(0, preview.ready_count))}/{totalWords}
         </span>
       </div>
@@ -260,9 +278,9 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
           {loadError ? (
             <div className="flex flex-col items-center gap-3">
               <p>{loadError}</p>
-              <NeoButton variant="outline" onClick={() => { setLoadError(""); setRetryToken((value) => value + 1); }}>
+              <UiButton variant="outline" onClick={() => { setLoadError(""); setRetryToken((value) => value + 1); }}>
                 重试
-              </NeoButton>
+              </UiButton>
             </div>
           ) : "数据加载中..."}
         </div>
@@ -271,7 +289,10 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
   }
 
   const todayPractice = stats.heatmap[stats.heatmap.length - 1] ?? { count: 0, correct: 0, date: "" };
-  const todayAccuracy = todayPractice.count ? Math.round((todayPractice.correct / todayPractice.count) * 100) : 0;
+  const todayAccuracy = todayPractice.count ? Math.round((todayPractice.correct / todayPractice.count) * 100) : null;
+  const recentPracticeDays = stats.heatmap.slice(-7);
+  const recentActiveDays = recentPracticeDays.filter((day) => day.count > 0).length;
+  const activePracticeDays = stats.heatmap.filter((day) => day.count > 0).length;
   const displayedBooks = wordBooks.length > 0
     ? wordBooks
     : [{ ...stats.word_book, sample_words: [], next_words: [] }];
@@ -293,7 +314,6 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
         body: JSON.stringify({
           tree: composition.tree,
           limit: 10,
-          target_score: 90,
           exclude_texts: excludeTexts,
         }),
       });
@@ -317,14 +337,14 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
     await loadCompositionReview([]);
   }
 
-  async function answerCompositionReview(word: CompositionReviewWord, score: CompositionReviewScore | null) {
+  async function answerCompositionReview(word: CompositionReviewWord, recognized: boolean) {
     if (!composition || compositionReviewing) return;
     setCompositionReviewing(word.text);
     setCompositionReviewError("");
     const nextExcluded = [...compositionReviewExcluded, word.text];
     const wordIndex = compositionReviewWords.findIndex((current) => current.text === word.text);
     try {
-      if (score !== null) {
+      if (recognized) {
         const data = await request<{
           recognized_count: number;
           created_count: number;
@@ -333,16 +353,12 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
           undo_actions: CompositionReviewUndoAction[];
         }>("/decks/tree/recognize", {
           method: "POST",
-          body: JSON.stringify({
-            tree: composition.tree,
-            entry_texts: [word.text],
-            target_score: score,
-          }),
+          body: JSON.stringify({ tree: composition.tree, entry_texts: [word.text] }),
         });
         if (!data.recognized_count) {
           throw new Error(data.incomplete_texts.length ? "该词资料尚未准备好，暂时无法标记" : "该词暂时无法标记");
         }
-        setCompositionReviewMessage(`已标记 ${word.text}，阅读已到 ${score} 分`);
+        setCompositionReviewMessage(`已标记 ${word.text} 认识，阅读自评已计入熟练度`);
         const undoAction = data.undo_actions[0];
         if (undoAction) setCompositionReviewUndo({ word, index: wordIndex, action: undoAction });
         if (data.created_count) {
@@ -409,58 +425,62 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
   }
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-8">
-      <div className="grid grid-cols-1 gap-6">
+    <section className="studio-stats-page mx-auto max-w-7xl px-4 py-8">
+      <div className="studio-enter-sequence grid grid-cols-1 gap-6">
         <StatsPanel title="词书进度">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="w-full max-w-sm">
-              <span className="mb-1 block text-xs font-bold text-neo-black/60">选择词书</span>
-              <NeoSelect aria-label="选择词书" value={selectedBookId} onChange={(event) => changeWordBook(event.target.value)}>
+              <span className="mb-1 block text-xs font-bold text-ui-black/60">选择词书</span>
+              <UiSelect aria-label="选择词书" value={selectedBookId} onChange={(event) => changeWordBook(event.target.value)}>
                 {displayedBooks.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
-              </NeoSelect>
+              </UiSelect>
             </label>
-            <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "wordbook", bookId: selectedBookId })}>
+            <UiButton variant="outline" size="sm" onClick={() => setView({ name: "wordbook", bookId: selectedBookId })}>
               浏览词条 <ArrowRight size={16} />
-            </NeoButton>
+            </UiButton>
           </div>
           <div className="mt-5">
             <WordBookProgressBar wordBook={stats.word_book} />
           </div>
         </StatsPanel>
 
+        <StatsPanel title="各项能力掌握">
+          <SkillMasteryChart mastery={stats.skill_mastery} />
+        </StatsPanel>
+
         <StatsPanel title="共同词表" className="lg:self-start">
           {compositionLoading ? (
-            <p className="text-sm font-bold text-neo-black/60" aria-live="polite">正在加载...</p>
+            <p className="text-sm font-bold text-ui-black/60" aria-live="polite">正在加载...</p>
           ) : compositionError ? (
             <p className="text-sm font-bold text-rose-700" role="alert">{compositionError}</p>
           ) : composition ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-neo-black/60">{composition.preview.entry_count.toLocaleString()} 个词</p>
+                  <p className="text-sm font-bold text-ui-black/60">{composition.preview.entry_count.toLocaleString()} 个词</p>
                 </div>
-                <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
+                <UiButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
                   <Layers3 size={16} />管理卡组<ArrowRight size={16} />
-                </NeoButton>
+                </UiButton>
               </div>
               <div className="mt-4">
                 <CompositionProgressBar preview={composition.preview} />
               </div>
-              <div className="border-t border-neo-black/10 pt-4">
+              <div className="border-t border-ui-black/10 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="font-black">共同词审查</span>
-                  <NeoButton
+                  <UiButton
                     size="sm"
                     variant={compositionReviewStarted ? "outline" : "secondary"}
                     onClick={() => { void startCompositionReview(); }}
                     disabled={compositionReviewLoading || compositionReviewing !== null}
                   >
                     {compositionReviewLoading ? "加载中..." : compositionReviewStarted ? "重新开始" : "开始审查"}
-                  </NeoButton>
+                  </UiButton>
                 </div>
                 {compositionReviewStarted && (
                   <>
-                    <p className="mt-3 text-sm font-bold text-neo-black/60" aria-live="polite">
+                    <p className="mt-3 text-sm font-bold text-ui-black/60" aria-live="polite">
                       {compositionReviewLoading
                         ? "正在准备下一批..."
                         : compositionReviewWords.length
@@ -470,16 +490,14 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
                     {compositionReviewWords.length > 0 && (
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {compositionReviewWords.map((word) => (
-                          <div key={word.text} className="flex flex-wrap items-center justify-between gap-3 border border-neo-black/15 bg-neo-cream/60 p-3">
+                          <div key={word.text} className="flex flex-wrap items-center justify-between gap-3 border border-ui-black/15 bg-ui-cream/60 p-3">
                             <div className="min-w-0">
                               <strong className="font-black">{word.text}</strong>
-                              <p className="text-sm text-neo-black/60">{word.meaning_zh || "释义暂不可用"}</p>
+                              <p className="text-sm text-ui-black/60">{word.meaning_zh || "释义暂不可用"}</p>
                             </div>
                             <div className="flex shrink-0 flex-wrap gap-1.5">
-                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 30); }} disabled={compositionReviewing !== null}>30</NeoButton>
-                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 60); }} disabled={compositionReviewing !== null}>60</NeoButton>
-                              <NeoButton size="sm" onClick={() => { void answerCompositionReview(word, 90); }} disabled={compositionReviewing !== null}>90</NeoButton>
-                              <NeoButton size="sm" variant="outline" onClick={() => { void answerCompositionReview(word, null); }} disabled={compositionReviewing !== null}>跳过</NeoButton>
+                              <UiButton size="sm" onClick={() => { void answerCompositionReview(word, true); }} disabled={compositionReviewing !== null}>我认识</UiButton>
+                              <UiButton size="sm" variant="outline" onClick={() => { void answerCompositionReview(word, false); }} disabled={compositionReviewing !== null}>跳过</UiButton>
                             </div>
                           </div>
                         ))}
@@ -489,11 +507,11 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
                 )}
                 {compositionReviewMessage && (
                   <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <p className="text-sm font-bold text-neo-accent" role="status" aria-live="polite">{compositionReviewMessage}</p>
+                    <p className="text-sm font-bold text-ui-accent" role="status" aria-live="polite">{compositionReviewMessage}</p>
                     {compositionReviewUndo && (
-                      <NeoButton variant="outline" size="sm" onClick={() => { void undoCompositionReview(); }} disabled={compositionReviewing !== null}>
+                      <UiButton variant="outline" size="sm" onClick={() => { void undoCompositionReview(); }} disabled={compositionReviewing !== null}>
                         <Undo2 size={15} />撤销
-                      </NeoButton>
+                      </UiButton>
                     )}
                   </div>
                 )}
@@ -502,18 +520,40 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
             </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-bold text-neo-black/60">保存卡组组合后，这里会显示它们的共同词和学习进度。</p>
-              <NeoButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
+              <p className="text-sm font-bold text-ui-black/60">保存卡组组合后，这里会显示它们的共同词和学习进度。</p>
+              <UiButton variant="outline" size="sm" onClick={() => setView({ name: "decks" })}>
                 <Layers3 size={16} />管理卡组<ArrowRight size={16} />
-              </NeoButton>
+              </UiButton>
             </div>
           )}
         </StatsPanel>
 
-        <StatsPanel title="练习热力图" eyebrow="最近半年 · 每日练习次数" className="lg:col-span-2">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm font-black">
-            <span>今天练习 <strong className="text-neo-accent">{todayPractice.count} 次</strong> · 正确率 <strong className="text-neo-accent">{todayAccuracy}%</strong></span>
-            <span className="text-neo-black/60">连续学习 {stats.streak} 天</span>
+        <StatsPanel title="练习热力图" eyebrow="最近半年 · 每日练习次数" className="practice-activity-panel lg:col-span-2">
+          <div className="practice-activity-overview" role="group" aria-label="练习概览">
+            <div className="practice-activity-metric">
+              <span>练习日</span>
+              <strong>{activePracticeDays}<small> / {stats.heatmap.length} 天</small></strong>
+              <small>最近半年有练习的天数</small>
+            </div>
+            <div className="practice-activity-metric practice-activity-recent">
+              <span>最近 7 天</span>
+              <strong>{recentActiveDays}<small> / 7 天</small></strong>
+              <div className="practice-activity-week-dots" role="img" aria-label={`最近 7 天有 ${recentActiveDays} 天练习`}>
+                {recentPracticeDays.map((day) => (
+                  <i key={day.date} data-active={day.count > 0} title={`${day.date}：${day.count} 次`} />
+                ))}
+              </div>
+            </div>
+            <div className="practice-activity-metric">
+              <span>今天练习</span>
+              <strong>{todayPractice.count}<small> 次</small></strong>
+              <small>正确率 {todayAccuracy === null ? "—" : `${todayAccuracy}%`}</small>
+            </div>
+            <div className="practice-activity-metric">
+              <span>连续学习</span>
+              <strong>{stats.streak}<small> 天</small></strong>
+              <small>按每日练习记录计算</small>
+            </div>
           </div>
           <Heatmap data={stats.heatmap} />
         </StatsPanel>

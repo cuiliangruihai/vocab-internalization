@@ -14,14 +14,14 @@ export function ExamPdfModal({ paper, onClose }: { paper: ExamPaper; onClose: ()
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neo-black/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`${paper.title} PDF`} onClick={onClose}>
-      <div className="flex h-[94vh] w-full max-w-6xl flex-col border-4 border-neo-black bg-neo-cream shadow-neo-lg" onClick={(event) => event.stopPropagation()}>
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-4 border-neo-black bg-white px-4 py-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ui-black/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`${paper.title} PDF`} onClick={onClose}>
+      <div className="flex h-[94vh] w-full max-w-6xl flex-col border border-ui-black bg-ui-cream shadow-soft-lg" onClick={(event) => event.stopPropagation()}>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-ui-black bg-white px-4 py-3">
           <div>
             <p className="font-black">完整 PDF</p>
-            <p className="text-sm font-bold text-neo-black/55">{paper.title}</p>
+            <p className="text-sm font-bold text-ui-black/55">{paper.title}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="关闭 PDF" className="border-4 border-neo-black bg-white p-2 font-black shadow-neo-sm">
+          <button type="button" onClick={onClose} aria-label="关闭 PDF" className="border border-ui-black bg-white p-2 font-black shadow-soft-sm">
             <X size={20} />
           </button>
         </div>

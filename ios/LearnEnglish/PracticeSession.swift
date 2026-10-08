@@ -11,9 +11,55 @@ struct PracticePrompt: Equatable, Identifiable {
     let word: String
     let options: [PracticeOption]
     let correctOptionID: String
+    let correctMeaning: String
 
-    var correctMeaning: String? {
-        options.first { $0.id == correctOptionID }?.text
+    init(id: String, word: String, options: [PracticeOption], correctOptionID: String) throws {
+        guard !word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PracticePromptError.emptyWord
+        }
+        guard options.count >= 2 else {
+            throw PracticePromptError.insufficientOptions
+        }
+        guard options.allSatisfy({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw PracticePromptError.emptyOptionText
+        }
+
+        var optionIDs = Set<String>()
+        guard options.allSatisfy({ optionIDs.insert($0.id).inserted }) else {
+            throw PracticePromptError.duplicateOptionID
+        }
+        guard let correctOption = options.first(where: { $0.id == correctOptionID }) else {
+            throw PracticePromptError.missingCorrectOption
+        }
+
+        self.id = id
+        self.word = word
+        self.options = options
+        self.correctOptionID = correctOptionID
+        correctMeaning = correctOption.text
+    }
+}
+
+enum PracticePromptError: Error, Equatable, LocalizedError {
+    case emptyWord
+    case insufficientOptions
+    case emptyOptionText
+    case duplicateOptionID
+    case missingCorrectOption
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyWord:
+            return "题目英文内容不能为空。"
+        case .insufficientOptions:
+            return "词义选择题至少需要两个释义选项。"
+        case .emptyOptionText:
+            return "释义选项内容不能为空。"
+        case .duplicateOptionID:
+            return "释义选项 ID 必须唯一。"
+        case .missingCorrectOption:
+            return "正确答案必须对应一个释义选项。"
+        }
     }
 }
 
@@ -72,7 +118,7 @@ final class PracticeSession {
 
 extension PracticePrompt {
     static let sampleSet: [PracticePrompt] = [
-        PracticePrompt(
+        makeSample(
             id: "acquire",
             word: "acquire",
             options: [
@@ -83,7 +129,7 @@ extension PracticePrompt {
             ],
             correctOptionID: "gain"
         ),
-        PracticePrompt(
+        makeSample(
             id: "benefit",
             word: "benefit",
             options: [
@@ -94,7 +140,7 @@ extension PracticePrompt {
             ],
             correctOptionID: "benefit"
         ),
-        PracticePrompt(
+        makeSample(
             id: "curious",
             word: "curious",
             options: [
@@ -106,4 +152,17 @@ extension PracticePrompt {
             correctOptionID: "curious"
         )
     ]
+
+    private static func makeSample(
+        id: String,
+        word: String,
+        options: [PracticeOption],
+        correctOptionID: String
+    ) -> PracticePrompt {
+        do {
+            return try PracticePrompt(id: id, word: word, options: options, correctOptionID: correctOptionID)
+        } catch {
+            preconditionFailure("Invalid sample prompt '\(id)': \(error.localizedDescription)")
+        }
+    }
 }

@@ -1,0 +1,168 @@
+import { test, expect, navigate, evidence } from "./fixtures";
+import type { APIRequestContext, Page } from "@playwright/test";
+
+async function enablePracticeModes(page: Page, request: APIRequestContext) {
+  const settings = await (await request.get("/api/settings")).json();
+  settings.practice.mixed_skills = Array.from(new Set([...settings.practice.mixed_skills, "spelling", "listening"]));
+  await page.route("**/api/settings", route => route.fulfill({ json: settings }));
+  await page.route("**/api/practice/today**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("include_tasks") === "false") {
+      return route.fulfill({ json: {
+        review_count: 1,
+        learning_count: 1,
+        internalized_count: 0,
+        weak_skill: "reading",
+        skill_counts: { reading: 0, listening: 1, spelling: 1, speaking: 0, usage: 0 },
+        tasks: [],
+      } });
+    }
+    const skill = url.searchParams.get("skill");
+    const task = skill === "spelling" ? {
+      id: "qa-spelling-task", item_id: "qa-ability", item_text: "ability", skill: "spelling", task_type: "spelling_input",
+      prompt: "能力", correct_answer: "ability", example_sentence: "She has the ability to solve complex problems.",
+      example_translation: "她有能力解决复杂问题。",
+    } : skill === "listening" ? {
+      id: "qa-listening-task", item_id: "qa-listen", item_text: "ability", skill: "listening", task_type: "listening_choice",
+      prompt: "能力", correct_answer: "能力", options: ["能力", "意图"],
+    } : null;
+    return task ? route.fulfill({ json: { tasks: [task] } }) : route.continue();
+  });
+}
+
+test("拼写题保留中文提示但不显示提示标签", async ({ page, request }) => {
+  await enablePracticeModes(page, request);
+  await page.goto("/");
+  await expect(page.getByText("道练习提示，等你继续。", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /拼写练习/ }).click();
+  await expect(page.getByRole("heading", { name: "她有能力解决复杂问题。", exact: true })).toBeVisible();
+  await expect(page.locator(".spelling-prompt > span")).toHaveCount(0);
+  await expect(page.getByText("例句翻译", { exact: true })).toHaveCount(0);
+});
+
+test("听力题只保留小号播放键", async ({ page, request }) => {
+  await enablePracticeModes(page, request);
+  await page.goto("/");
+  await page.getByRole("button", { name: /听力练习/ }).click();
+  const player = page.locator(".practice-audio-row button");
+  await expect(player).toHaveText("播放");
+  await expect(player).toHaveClass(/px-3/);
+  await expect(player).toHaveClass(/py-1/);
+  await expect(page.locator(".practice-task-content > h1")).toHaveCount(0);
+  await expect(page.locator(".practice-task-content > .h-20.w-20")).toHaveCount(0);
+  await expect(page.getByText(/已加载真人发音|正在查找真人发音/)).toHaveCount(0);
+});
+
+test("练习揭晓词卡时自动播放单词真人发音", async ({ page, request }) => {
+  const registration = await request.post("/api/auth/register", { data: { email: `word-audio-${Date.now()}@example.test`, password: "qa-only-password" } });
+  expect(registration.ok()).toBeTruthy();
+  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(auth);
+  const created = await request.post("/api/items", { headers: auth, data: { text: "autoplayword", item_type: "word", meaning_zh: "自动播放词义", priority: "recognize", practice_skills: ["reading"] } });
+  expect(created.status()).toBe(201);
+  await page.addInitScript(() => {
+    const state = window as typeof window & { __wordCardAudioPlays: string[] };
+    state.__wordCardAudioPlays = [];
+    HTMLMediaElement.prototype.play = function () {
+      state.__wordCardAudioPlays.push(this.src);
+      return Promise.resolve();
+    };
+  });
+  await page.route("**/api/pronunciation**", route => route.fulfill({
+    json: { word: "autoplayword", phonetics: [{ audio_url: "/word-card-pronunciation.mp3", accent: "en-us" }] },
+  }));
+  await page.goto("/"); await navigate(page, "学习项");
+  await page.getByRole("button", { name: "查看 autoplayword 单词卡", exact: true }).click();
+  await page.getByRole("button", { name: "查看详情", exact: true }).click();
+  await page.getByRole("button", { name: "练习这个词", exact: true }).click();
+  const promptWord = page.getByRole("button", { name: "autoplayword，点击播放发音", exact: true });
+  await expect(promptWord).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __wordCardAudioPlays: string[] }).__wordCardAudioPlays)).toHaveLength(1);
+  await page.evaluate(() => { (window as typeof window & { __wordCardAudioPlays: string[] }).__wordCardAudioPlays = []; });
+  await page.getByRole("button", { name: /自动播放词义/ }).click();
+  const dialog = page.getByRole("dialog", { name: "autoplayword单词卡", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "播放音频", exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __wordCardAudioPlays: string[] }).__wordCardAudioPlays)).toHaveLength(1);
+  expect(await page.evaluate(() => (window as typeof window & { __wordCardAudioPlays: string[] }).__wordCardAudioPlays[0])).toContain("word-card-pronunciation.mp3");
+});
+
+test("失败提交不推进，重试中重复按键只提交一次，正确后展示服务端分数", async ({ page, request }, info) => {
+  const registration = await request.post("/api/auth/register", { data: { email: `practice-${Date.now()}@example.test`, password: "qa-only-password" } });
+  expect(registration.ok()).toBeTruthy();
+  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(auth);
+  const created = await request.post("/api/items", { headers: auth, data: { text: "alignment", item_type: "word", meaning_zh: "对齐", priority: "recognize", practice_skills: ["reading"] } });
+  expect(created.status()).toBe(201);
+  const item = await created.json();
+  await page.goto("/"); await navigate(page, "学习项");
+  await page.getByRole("button", { name: "查看 alignment 单词卡", exact: true }).click();
+  await page.getByRole("button", { name: "查看详情", exact: true }).click();
+  await page.getByRole("button", { name: "练习这个词", exact: true }).click();
+  const progress = page.getByRole("progressbar", { name: "本轮练习完成度", exact: true });
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.getByText("逐步展开", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/阅读识别 · 本轮完成/)).toHaveCount(0);
+  let submits = 0;
+  let fail = true;
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/practice/*/submit", async route => {
+    submits++;
+    if (fail) { fail = false; await route.abort("internetdisconnected"); }
+    else { await held; await route.continue(); }
+  });
+  const option = page.getByRole("button", { name: /对齐/ });
+  await option.focus(); await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "重试提交", exact: true })).toBeVisible();
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await page.getByRole("button", { name: "重试提交", exact: true }).click();
+  await expect(page.locator("[aria-busy='true']")).toBeVisible();
+  await expect(option).toBeDisabled();
+  await page.keyboard.press("1"); await page.keyboard.press("1");
+  expect(submits).toBe(2);
+  release();
+  const dialog = page.getByRole("dialog", { name: "alignment单词卡", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("background-color", "rgb(223, 240, 236)");
+  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("color", "rgb(36, 111, 97)");
+  await expect(page.locator(".practice-answer-option.unknown-choice")).toHaveClass(/is-muted/);
+  await expect(page.locator(".practice-answer-option.unknown-choice kbd")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "12");
+  const saved = await request.get(`/api/items/${item.id}`, { headers: auth });
+  expect((await saved.json()).skills.reading).toBe(12);
+  expect(submits).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "这一轮，完成了。", exact: true })).toBeVisible();
+  await expect(progress).toHaveAttribute("aria-valuenow", "1");
+  await evidence(page, info, "practice-complete");
+});
+
+test("错误答案展示词卡但不计入完成，正确重试才推进", async ({ page, request }, info) => {
+  const registration = await request.post("/api/auth/register", { data: { email: `retry-${Date.now()}@example.test`, password: "qa-only-password" } });
+  expect(registration.ok()).toBeTruthy();
+  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(auth);
+  const created = await request.post("/api/items", { headers: auth, data: { text: "balance", item_type: "word", meaning_zh: "平衡", priority: "recognize", practice_skills: ["reading"] } });
+  expect(created.status()).toBe(201);
+  await page.goto("/"); await navigate(page, "学习项");
+  await page.getByRole("button", { name: "查看 balance 单词卡", exact: true }).click();
+  await page.getByRole("button", { name: "查看详情", exact: true }).click();
+  await page.getByRole("button", { name: "练习这个词", exact: true }).click();
+  const progress = page.getByRole("progressbar", { name: "本轮练习完成度", exact: true });
+  await page.getByRole("button", { name: /不知道/ }).click();
+  await expect(page.locator(".practice-result-panel")).toContainText("答案：平衡");
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  const dialog = page.getByRole("dialog", { name: "balance单词卡", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "0");
+  await evidence(page, info, "practice-wrong-result-card");
+  await dialog.getByRole("button", { name: "我记住了，继续", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await page.getByRole("button", { name: "平衡", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "12");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "这一轮，完成了。", exact: true })).toBeVisible();
+});

@@ -1,0 +1,310 @@
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+from uuid import uuid4
+
+from api.schemas import SubmitPractice
+from api.services import daily_plan as daily_plan_service
+from api.services import learning_progress as learning_progress_service
+from api.utils import normalize_answer, row_to_dict
+
+
+class PracticeTaskNotFoundError(LookupError):
+    """The task is missing or does not belong to the current learner."""
+
+
+class PracticeTaskAlreadyCompletedError(ValueError):
+    """A completed prompt cannot be submitted again for additional score."""
+
+
+class PracticeSkillStateNotFoundError(LookupError):
+    """The task does not have a corresponding learner skill state."""
+
+
+def _pending_task_count(
+    conn: sqlite3.Connection,
+    task: dict[str, Any],
+    user_id: str | None,
+    skill: str | None = None,
+) -> int:
+    binding = conn.execute(
+        "SELECT user_scope, plan_date FROM learning_daily_plan_tasks WHERE task_id = ?",
+        (task["id"],),
+    ).fetchone()
+    skill_clause = " AND skill = ?" if skill is not None else ""
+    skill_params = (skill,) if skill is not None else ()
+    if not binding:
+        return int(conn.execute(
+            f"""SELECT COUNT(*) AS count FROM practice_tasks
+               WHERE item_id = ? AND user_id IS ? AND status = 'pending'{skill_clause}""",
+            (task["item_id"], user_id, *skill_params),
+        ).fetchone()["count"])
+    return int(conn.execute(
+        """SELECT COUNT(*) AS count
+           FROM learning_daily_plan_tasks
+           JOIN practice_tasks ON practice_tasks.id = learning_daily_plan_tasks.task_id
+           WHERE learning_daily_plan_tasks.user_scope = ?
+             AND learning_daily_plan_tasks.plan_date = ?
+             AND practice_tasks.item_id = ?
+             AND practice_tasks.user_id IS ?
+             AND practice_tasks.status = 'pending'""" + skill_clause.replace("skill", "practice_tasks.skill"),
+        (binding["user_scope"], binding["plan_date"], task["item_id"], user_id, *skill_params),
+    ).fetchone()["count"])
+
+
+def _unit_is_complete(conn: sqlite3.Connection, task: dict[str, Any], user_id: str | None) -> bool:
+    return _pending_task_count(conn, task, user_id) == 0
+
+
+def _skill_is_complete(conn: sqlite3.Connection, task: dict[str, Any], user_id: str | None) -> bool:
+    return _pending_task_count(conn, task, user_id, task["skill"]) == 0
+
+
+def submit_practice(
+    conn: sqlite3.Connection,
+    task_id: str,
+    payload: SubmitPractice,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    task = row_to_dict(conn.execute("SELECT * FROM practice_tasks WHERE id = ? AND user_id IS ?", (task_id, user_id)).fetchone())
+    if not task:
+        raise PracticeTaskNotFoundError
+    if task.get("status") != "pending":
+        raise PracticeTaskAlreadyCompletedError
+    state = row_to_dict(
+        conn.execute("SELECT * FROM item_skill_states WHERE item_id = ? AND skill = ?", (task["item_id"], task["skill"])).fetchone()
+    )
+    if not state:
+        raise PracticeSkillStateNotFoundError
+    item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ? AND user_id IS ?", (task["item_id"], user_id)).fetchone())
+    if not item:
+        raise PracticeTaskNotFoundError
+
+    operation_time = learning_progress_service.current_time()
+    operation_time_text = operation_time.isoformat()
+    plan_binding = conn.execute(
+        """SELECT learning_daily_plan_tasks.user_scope, learning_daily_plan_tasks.plan_date,
+                  learning_daily_plan_items.plan_kind
+           FROM learning_daily_plan_tasks
+           LEFT JOIN learning_daily_plan_items
+             ON learning_daily_plan_items.user_scope = learning_daily_plan_tasks.user_scope
+            AND learning_daily_plan_items.plan_date = learning_daily_plan_tasks.plan_date
+            AND learning_daily_plan_items.item_id = ?
+           WHERE learning_daily_plan_tasks.task_id = ?""",
+        (task["item_id"], task_id),
+    ).fetchone()
+    unit_kind = plan_binding["plan_kind"] if plan_binding else ("new" if item.get("memory_review_count", 0) == 0 else "review")
+    first_skill_practice = int(state.get("review_count") or 0) == 0
+    self_rating = payload.self_rating
+    user_answer = payload.user_answer
+    scoring_rating = "failure" if user_answer == "__unknown__" and self_rating is None else self_rating
+    is_self_check = task["task_type"] in ("speaking_self_check", "usage_self_check") or self_rating is not None
+    if is_self_check:
+        is_correct = self_rating == "success"
+        feedback = "回答成功" if is_correct else "差一点" if self_rating == "almost" else "本次还没掌握"
+    elif task["task_type"] == "spelling_input":
+        is_correct = normalize_answer(user_answer) == normalize_answer(task["correct_answer"])
+        feedback = "拼写正确" if is_correct else "拼写需要复习"
+    else:
+        is_correct = user_answer == task["correct_answer"]
+        feedback = "回答正确" if is_correct else "识别不对"
+
+    scoring_due_at = None if unit_kind == "new" or first_skill_practice else state.get("next_review_at")
+    score_change = learning_progress_service.practice_evidence_change(
+        task["task_type"], is_correct, scoring_rating,
+        scoring_due_at, operation_time
+    )
+    if score_change < 0:
+        study_date = learning_progress_service.study_day(operation_time).isoformat()
+        already_deducted = conn.execute(
+            """SELECT 1 FROM practice_results
+               WHERE item_id = ? AND skill = ?
+                 AND date(created_at, '+4 hours') = ?
+                 AND is_correct = 0 AND COALESCE(self_rating, '') != 'almost'
+               LIMIT 1""",
+            (task["item_id"], task["skill"], study_date),
+        ).fetchone()
+        if already_deducted:
+            score_change = 0
+    linked_skill = (
+        learning_progress_service.linked_skill_for(task["skill"])
+        if daily_plan_service.cross_skill_scoring_enabled(conn, user_id)
+        else None
+    )
+    linked_score_change = 0
+    new_linked_skill_score: int | None = None
+    linked_next_review_at: str | None = None
+    linked_state = None
+    apply_linked_evidence = False
+    if linked_skill:
+        linked_state = row_to_dict(
+            conn.execute(
+                "SELECT * FROM item_skill_states WHERE item_id = ? AND skill = ?",
+                (task["item_id"], linked_skill),
+            ).fetchone()
+        )
+        if linked_state:
+            evidence_change = learning_progress_service.linked_practice_evidence_change(
+                task["skill"], is_correct, scoring_due_at, operation_time
+            )
+            if evidence_change < 0:
+                study_date = learning_progress_service.study_day(operation_time).isoformat()
+                already_transferred = conn.execute(
+                    """SELECT 1 FROM practice_results
+                       WHERE item_id = ? AND skill = ? AND linked_skill = ?
+                         AND date(created_at, '+4 hours') = ?
+                         AND is_correct = 0 AND COALESCE(self_rating, '') != 'almost'
+                       LIMIT 1""",
+                    (task["item_id"], task["skill"], linked_skill, study_date),
+                ).fetchone()
+                if already_transferred:
+                    evidence_change = 0
+                else:
+                    apply_linked_evidence = True
+            else:
+                apply_linked_evidence = True
+            linked_old_score = int(linked_state["score"] or 0)
+            new_linked_skill_score = learning_progress_service.clamp_score(linked_old_score + evidence_change)
+            linked_score_change = new_linked_skill_score - linked_old_score
+            if apply_linked_evidence:
+                has_linked_history = (
+                    int(linked_state.get("review_count") or 0) > 0
+                    or int(linked_state.get("linked_review_count") or 0) > 0
+                )
+                linked_interval_days = (
+                    learning_progress_service.review_interval_days(new_linked_skill_score)
+                    if has_linked_history
+                    else 1
+                )
+                linked_next_review_at = learning_progress_service.next_study_day_at(
+                    linked_interval_days,
+                    operation_time,
+                )
+            else:
+                linked_next_review_at = linked_state.get("next_review_at")
+    interval_qualified = (
+        False if unit_kind == "new" or first_skill_practice
+        else learning_progress_service.is_interval_qualified(state.get("next_review_at"), operation_time)
+    )
+    is_dont_know = user_answer == "__unknown__"
+    should_record_mistake = not is_dont_know and not is_correct and self_rating != "almost"
+    mistake_type = learning_progress_service.mistake_type_for_task(task["task_type"])
+    if is_dont_know:
+        feedback = "已标记为不知道"
+
+    conn.execute(
+        """INSERT INTO practice_results
+           (id, user_id, task_id, item_id, skill, task_type, user_answer, correct_answer, is_correct, self_rating, score_change, linked_skill, linked_score_change, stability_change, interval_qualified, feedback, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)""",
+        (
+            str(uuid4()), user_id, task_id, task["item_id"], task["skill"], task["task_type"],
+            user_answer, task["correct_answer"], int(is_correct), self_rating, score_change,
+            linked_skill, linked_score_change if linked_skill else None,
+            int(interval_qualified), feedback, operation_time_text,
+        ),
+    )
+    conn.execute(
+        "UPDATE practice_tasks SET status = 'completed', completed_at = ? WHERE id = ?",
+        (operation_time_text, task_id),
+    )
+    old_score = int(state["score"] or 0)
+    new_skill_score = learning_progress_service.clamp_score(old_score + score_change)
+    applied_score_change = new_skill_score - old_score
+    conn.execute(
+        "UPDATE item_skill_states SET score = ?, next_practice_focus = ?, updated_at = ? WHERE id = ?",
+        (
+            new_skill_score,
+            task["skill"] if not is_correct and self_rating != "almost" else None,
+            operation_time_text,
+            state["id"],
+        ),
+    )
+    if (
+        linked_state and linked_skill and new_linked_skill_score is not None
+        and linked_next_review_at and apply_linked_evidence
+    ):
+        conn.execute(
+            """UPDATE item_skill_states
+               SET score = ?, linked_review_count = linked_review_count + 1,
+                   next_review_at = ?, updated_at = ?
+               WHERE id = ?""",
+            (new_linked_skill_score, linked_next_review_at, operation_time_text, linked_state["id"]),
+        )
+    status = learning_progress_service.refresh_item_status(conn, task["item_id"], operation_time)
+    if should_record_mistake:
+        conn.execute(
+            """INSERT INTO mistakes (id, user_id, item_id, skill, task_type, user_answer, correct_answer, mistake_type)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (str(uuid4()), user_id, task["item_id"], task["skill"], task["task_type"], user_answer or self_rating, task["correct_answer"], mistake_type),
+        )
+
+    retry_required = not is_correct and self_rating != "almost"
+    retry_task_id = None
+    if retry_required:
+        retry_task_id = str(uuid4())
+        conn.execute(
+            """INSERT INTO practice_tasks
+               (id, user_id, item_id, skill, task_type, prompt, correct_answer, options)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                retry_task_id, user_id, task["item_id"], task["skill"], task["task_type"],
+                task["prompt"], task["correct_answer"], task.get("options"),
+            ),
+        )
+        daily_plan_service.bind_task_to_existing_plan(conn, retry_task_id, task_id)
+
+    unit_complete = _unit_is_complete(conn, task, user_id)
+    skill_complete = _skill_is_complete(conn, task, user_id)
+    if skill_complete or unit_complete:
+        skill_outcome, interval_step, next_due = learning_progress_service.apply_completed_learning_unit(
+            conn,
+            item,
+            user_id,
+            plan_binding["plan_date"] if plan_binding else None,
+            operation_time,
+            completed_skills={task["skill"]},
+            update_item_summary=unit_complete,
+        )
+        final_state = row_to_dict(
+            conn.execute(
+                "SELECT score, next_review_at FROM item_skill_states WHERE item_id = ? AND skill = ?",
+                (task["item_id"], task["skill"]),
+            ).fetchone()
+        )
+        new_skill_score = int(final_state["score"] or 0) if final_state else new_skill_score
+        next_due = final_state["next_review_at"] if final_state else next_due
+        interval_days = (
+            1 if first_skill_practice
+            else learning_progress_service.review_interval_days(new_skill_score)
+        )
+        status = learning_progress_service.refresh_item_status(conn, task["item_id"], operation_time)
+        outcome = skill_outcome if unit_complete else None
+    else:
+        outcome = None
+        interval_days = (
+            1 if first_skill_practice
+            else learning_progress_service.review_interval_days(new_skill_score)
+        )
+        next_due = state.get("next_review_at")
+
+    return {
+        "is_correct": is_correct,
+        "self_rating": self_rating,
+        "skill": task["skill"],
+        "correct_answer": task["correct_answer"],
+        "score_change": applied_score_change,
+        "new_skill_score": new_skill_score,
+        "linked_skill": linked_skill,
+        "linked_score_change": linked_score_change if linked_skill else 0,
+        "new_linked_skill_score": new_linked_skill_score,
+        "linked_next_review_at": linked_next_review_at,
+        "item_status": status,
+        "unit_complete": unit_complete,
+        "unit_result": outcome,
+        "review_interval_days": interval_days,
+        "next_review_at": next_due,
+        "retry_required": retry_required,
+        "retry_task_id": retry_task_id,
+        "feedback": feedback,
+    }

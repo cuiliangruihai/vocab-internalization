@@ -9,6 +9,7 @@ from api import config
 from api.schemas import ItemCreate
 from api.services import agent as agent_service
 from api.services import items as items_service
+from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
 from api.utils import normalize_term
 
 CET_WORD_BOOK_ID = config.CET_WORD_BOOK_ID
@@ -255,8 +256,7 @@ def word_book_overview(
     progress_rows = conn.execute(
         """
         SELECT learning_items.id, learning_items.status, learning_items.priority,
-               COALESCE(MAX(CASE WHEN item_skill_states.skill = 'reading' THEN item_skill_states.score ELSE 0 END), 0) AS reading_score,
-               COALESCE(MAX(CASE WHEN item_skill_states.skill = 'reading' THEN item_skill_states.stability_level ELSE 0 END), 0) AS reading_stability
+               COALESCE(MAX(CASE WHEN item_skill_states.skill = 'reading' THEN item_skill_states.score END), 0) AS reading_score
         FROM learning_items
         JOIN word_book_entries ON word_book_entries.text = lower(trim(learning_items.text))
         LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
@@ -267,24 +267,18 @@ def word_book_overview(
         (book_id, user_id),
     ).fetchall()
     matched_items = len(progress_rows)
-    fully_mastered_items = sum(
-        1 for row in progress_rows if row["status"] in {"internalized", "mastered"}
-    )
     reading_mastered_items = sum(
-        1
-        for row in progress_rows
-        if row["status"] not in {"archived", "internalized", "mastered"}
-        and row["priority"] != "skip"
-        and row["reading_score"] >= 85
-        and row["reading_stability"] >= 3
+        1 for row in progress_rows
+        if row["status"] != "archived" and row["priority"] != "skip" and int(row["reading_score"] or 0) >= 80
     )
+    fully_mastered_items = reading_mastered_items
     today_new_items = conn.execute(
         """
         SELECT COUNT(DISTINCT learning_items.id) AS count
         FROM learning_items
         JOIN word_book_entries ON word_book_entries.text = lower(trim(learning_items.text))
         WHERE word_book_entries.book_id = ?
-          AND date(learning_items.created_at) = date('now')
+          AND date(learning_items.created_at, '+4 hours') = date('now', '+4 hours')
           AND learning_items.user_id IS ?
         """,
         (book_id, user_id),
@@ -376,33 +370,39 @@ def add_random_words(
     ).fetchall()
     created_items: list[dict[str, str]] = []
     skipped_count = 0
+    reused_count = 0
+    book_row = conn.execute("SELECT name FROM word_books WHERE id = ?", (book_id,)).fetchone()
+    persistence = SQLiteIntakePersistence()
     for row in rows:
         if len(created_items) >= count:
             break
         text = row["text"]
-        lookup = None
-        if load_env:
-            lookup, _provider = agent_service.sensenova_lookup(text, load_env)
-        if not lookup:
-            lookup = agent_service.normalize_lookup_result(text, {"text": text})
-        if lookup["meaning_zh"] == "待补充释义":
+        result = intake_learning_item(
+            ItemCreate(
+                text=text,
+                item_type=agent_service.infer_item_type(text),
+                meaning_zh="待补充释义",
+                priority="core",
+                note=f"由 {book_row['name'] if book_row else '词书'} 随机添加",
+            ),
+            user_id=user_id,
+            source_type="wordbook",
+            persistence=persistence,
+            load_env=load_env,
+            explicit_priority=False,
+            explicit_import=False,
+            allow_new_sense=False,
+        )
+        item = result["item"]
+        if result["outcome"] == "skipped":
             skipped_count += 1
             continue
-        item = items_service.create_learning_item(
-            conn,
-            ItemCreate(
-                text=lookup["text"],
-                item_type=lookup["item_type"],
-                meaning_zh=lookup["meaning_zh"],
-                phonetic=lookup.get("phonetic"),
-                phonetic_parts=lookup.get("phonetic_parts"),
-                example_sentence=lookup.get("example_sentence"),
-                example_translation=lookup.get("example_translation"),
-                priority="core",
-                note=f"由 {conn.execute('SELECT name FROM word_books WHERE id = ?', (book_id,)).fetchone()['name']} 随机添加",
-            ),
-            user_id,
-            source_type="wordbook",
-        )
-        created_items.append({"id": item["id"], "text": item["text"], "status": item["status"]})
-    return {"added_count": len(created_items), "skipped_count": skipped_count, "items": created_items}
+        created_items.append({"id": item["id"], "text": item["text"], "status": item["status"], "result": result["outcome"]})
+        reused_count += result["outcome"] == "reused"
+    return {
+        "added_count": len(created_items),
+        "created_count": len(created_items) - reused_count,
+        "reused_count": reused_count,
+        "skipped_count": skipped_count,
+        "items": created_items,
+    }

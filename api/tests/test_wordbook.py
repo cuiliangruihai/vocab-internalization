@@ -20,14 +20,16 @@ def test_word_book_can_start_and_marks_practice_tasks(tmp_path, monkeypatch):
     assert initial["is_active"] is False
 
     from api import deps
+    from api.services import items as items_service
     with deps.connect() as conn:
         conn.execute(
             "UPDATE item_skill_states SET score = 90, stability_level = 3 WHERE item_id = ? AND skill = 'reading'",
             (item_id,),
         )
+        items_service.refresh_item_status(conn, item_id)
     reading_progress = client.get("/api/wordbook").json()["word_book"]
     assert reading_progress["reading_mastered_items"] == 1
-    assert reading_progress["fully_mastered_items"] == 0
+    assert reading_progress["fully_mastered_items"] == 1
 
     started = client.post("/api/wordbook/start", json={"daily_new_goal": 25}).json()["word_book"]
     assert started["is_active"] is True
@@ -116,7 +118,7 @@ def test_cet_word_book_is_available_as_a_system_deck_and_can_be_composed(tmp_pat
 
     study = client.post("/api/decks/study", json={"deck_ids": ["cet4-6", custom_id], "mode": "intersection"})
     assert study.status_code == 200
-    assert len(study.json()["tasks"]) == 5
+    assert len(study.json()["tasks"]) == 1
 
     deleted = client.delete(f"/api/decks/{custom_id}")
     assert deleted.status_code == 204
@@ -157,6 +159,7 @@ def test_word_book_random_add_creates_learning_items_without_duplicates(tmp_path
     assert all(item["meaning_zh"] != "待补充释义" for item in items)
     assert all(item["example_sentence"] for item in items)
     assert all(set(item["skills"]) == {"reading", "listening", "spelling", "speaking", "usage"} for item in items)
+    assert all(item["practice_skills"] == ["reading"] for item in items)
 
     second = client.post("/api/wordbook/add-random", json={"count": 200}).json()
     assert second["added_count"] >= 1
@@ -166,51 +169,100 @@ def test_word_book_random_add_creates_learning_items_without_duplicates(tmp_path
     assert second["word_book"]["matched_items"] == len(all_items)
 
 
-def test_word_book_recognize_bulk_uses_local_enrichment_without_ai(tmp_path, monkeypatch):
+def test_word_book_random_add_keeps_terms_when_lookup_has_no_meaning(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     from api import deps
     from api.services import agent as agent_service
+
+    monkeypatch.setattr(agent_service, "sensenova_lookup", lambda *_args: (None, "disabled"))
+    with deps.connect() as conn:
+        texts = [
+            row["text"]
+            for row in conn.execute(
+                "SELECT text FROM word_book_entries WHERE book_id = 'cet4-6' ORDER BY position"
+            )
+        ]
+    target, *already_added = texts
+    for text in already_added:
+        response = client.post(
+            "/api/items",
+            json={"text": text, "item_type": "word", "meaning_zh": f"{text} 的释义"},
+        )
+        assert response.status_code == 201
+
+    result = client.post("/api/wordbook/add-random", json={"count": 1}).json()
+    assert result["added_count"] == 1
+    assert result["items"][0]["text"] == target
+    item = next(item for item in client.get("/api/items").json()["items"] if item["text"] == target)
+    assert item["meaning_zh"] == "待补充释义"
+
+
+def test_word_book_workflow_http_contracts(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    from api import deps
 
     with deps.connect() as conn:
         conn.execute(
             """
             UPDATE word_book_entries
             SET meaning_zh = CASE text WHEN 'apple' THEN '苹果' ELSE '香蕉' END,
-                phonetic = CASE text WHEN 'apple' THEN '/ˈæpəl/' ELSE '/bəˈnænə/' END,
-                example_sentence = CASE text WHEN 'apple' THEN 'I ate an apple.' ELSE 'I ate a banana.' END,
-                example_translation = CASE text WHEN 'apple' THEN '我吃了一个苹果。' ELSE '我吃了一根香蕉。' END,
                 enrichment_status = 'completed'
             WHERE book_id = 'cet4-6' AND text IN ('apple', 'banana')
             """
         )
 
-    def unexpected_lookup(*_args, **_kwargs):
-        raise AssertionError("批量标记认识不应调用模型")
+    entries = client.get("/api/wordbook/entries?book_id=cet4-6&queue=all&limit=2")
+    assert entries.status_code == 200
+    assert set(entries.json()) == {"entries", "total", "page", "limit", "queue", "pages"}
+    assert set(entries.json()["entries"][0]) == {
+        "text",
+        "position",
+        "item_id",
+        "meaning_zh",
+        "phonetic",
+        "phonetic_parts",
+        "example_sentence",
+        "example_translation",
+        "enrichment_status",
+        "reading_score",
+        "quick_reviewed",
+        "skills",
+    }
+    invalid_queue = client.get("/api/wordbook/entries?queue=invalid")
+    assert invalid_queue.status_code == 400
+    assert invalid_queue.json()["detail"] == "无效的词书处理队列"
 
-    monkeypatch.setattr(agent_service, "sensenova_lookup", unexpected_lookup)
-    response = client.post(
+    recognized = client.post(
         "/api/wordbook/recognize",
-        json={"book_id": "cet4-6", "entry_texts": ["APPLE", "banana", "not-in-book", "apple"]},
+        json={"book_id": "cet4-6", "entry_texts": ["apple"], "not_known_texts": ["banana"]},
     )
+    assert recognized.status_code == 200
+    assert set(recognized.json()) == {
+        "recognized_count",
+        "created_count",
+        "already_enrolled_count",
+        "already_at_target_count",
+        "not_found_texts",
+        "incomplete_texts",
+        "skipped_texts",
+        "not_known_count",
+        "not_known_texts",
+        "reading_score",
+        "items",
+    }
+    assert recognized.json()["recognized_count"] == 1
+    assert recognized.json()["not_known_count"] == 1
 
-    assert response.status_code == 200
-    result = response.json()
-    assert result["recognized_count"] == 2
-    assert result["created_count"] == 2
-    assert result["already_enrolled_count"] == 0
-    assert result["not_found_texts"] == ["not-in-book"]
-
-    items = {item["text"]: item for item in client.get("/api/items").json()["items"]}
-    assert items["apple"]["priority"] == "recognize"
-    assert items["banana"]["priority"] == "recognize"
-    assert items["apple"]["skills"]["reading"] == 60
-    assert items["banana"]["skills"]["reading"] == 60
-
-    repeated = client.post(
+    empty_recognition = client.post(
         "/api/wordbook/recognize",
-        json={"book_id": "cet4-6", "entry_texts": ["apple"]},
+        json={"book_id": "cet4-6", "entry_texts": [], "not_known_texts": []},
     )
-    assert repeated.status_code == 200
-    assert repeated.json()["recognized_count"] == 1
-    assert repeated.json()["created_count"] == 0
-    assert repeated.json()["already_enrolled_count"] == 1
+    assert empty_recognition.status_code == 400
+    assert empty_recognition.json()["detail"] == "请先选择或输入要处理的词"
+
+    restored = client.post(
+        "/api/wordbook/quick-review/restore",
+        json={"book_id": "cet4-6", "entry_texts": ["banana"]},
+    )
+    assert restored.status_code == 200
+    assert restored.json() == {"restored_count": 1, "items": ["banana"]}

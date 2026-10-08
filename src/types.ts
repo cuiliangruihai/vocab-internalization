@@ -39,6 +39,8 @@ export type WordBookEntry = {
   example_sentence?: string | null;
   example_translation?: string | null;
   enrichment_status?: "pending" | "running" | "completed" | "failed";
+  reading_score: number;
+  quick_reviewed: boolean;
   skills: Partial<Record<SkillName, number>>;
 };
 
@@ -70,20 +72,20 @@ export type DeckTreeEnrichmentStatus = {
 };
 
 export type SkillState = {
-  id: string;
+  id?: string;
   skill: SkillName;
   score: number;
-  stability_level: number;
-  ease_level: number;
-  review_count: number;
-  retrieval_count: number;
-  mistake_count: number;
-  lapse_count: number;
-  consecutive_successes: number;
-  last_result?: string;
-  last_interval_days?: number;
-  next_practice_focus?: string;
-  next_review_at: string;
+  review_count?: number;
+  linked_review_count?: number;
+  retrieval_count?: number;
+  mistake_count?: number;
+  lapse_count?: number;
+  consecutive_successes?: number;
+  last_result?: string | null;
+  last_interval_days?: number | null;
+  next_practice_focus?: string | null;
+  last_reviewed_at?: string | null;
+  next_review_at?: string | null;
 };
 
 export type Mistake = {
@@ -96,11 +98,16 @@ export type Mistake = {
   created_at: string;
 };
 
+export type ExampleSourceType = "ai" | "video" | "exam" | "article";
+export type ExampleSource = { source_type: ExampleSourceType; source_id?: string | null };
+
 export type ItemExample = {
   id: string;
   item_id: string;
   sentence: string;
   translation?: string | null;
+  source_type?: ExampleSourceType;
+  source_id?: string | null;
   source_article_id?: string | null;
   source_url?: string | null;
   created_at?: string;
@@ -117,8 +124,17 @@ export type ItemSense = {
   created_at?: string;
 };
 
+export type VideoContext = {
+  video_id: string;
+  video_title: string;
+  sentence: string;
+  start_seconds: number;
+  replay_available: boolean;
+};
+
 export type Item = {
   id: string;
+  is_extra?: boolean;
   text: string;
   item_type: string;
   meaning_zh: string;
@@ -126,7 +142,13 @@ export type Item = {
   phonetic_parts?: Array<{ syllable: string; phonetic: string }>;
   example_sentence?: string;
   example_translation?: string;
+  example_source_type?: ExampleSourceType;
+  example_source_id?: string | null;
   priority: string;
+  primary_skill?: SkillName;
+  practice_skills?: SkillName[];
+  unlocked_practice_skills?: SkillName[];
+  practiced_today?: boolean;
   status: string;
   source_type?: string;
   started_at?: string | null;
@@ -139,6 +161,7 @@ export type Item = {
   mistakes?: Array<Mistake>;
   senses?: Array<ItemSense>;
   examples?: Array<ItemExample>;
+  video_contexts?: Array<VideoContext>;
   word_book?: WordBookMatch | null;
 };
 
@@ -146,14 +169,15 @@ export type PracticeTask = {
   id: string;
   item_id: string;
   item_text?: string;
+  word_card_item?: Item;
   skill: SkillName;
   task_type: "reading_choice" | "listening_choice" | "spelling_input" | "speaking_self_check" | "usage_self_check";
   prompt: string;
   correct_answer: string;
+  item_meaning_zh?: string;
   example_sentence?: string | null;
   example_translation?: string | null;
   options?: string[];
-  listening_audio?: ListeningAudio | null;
   source_article_id?: string | null;
   source_audio_url?: string | null;
   source_sentence?: string | null;
@@ -182,6 +206,24 @@ export type LearningSettings = {
   daily_new_limit: number;
   daily_review_limit: number;
   selected_book_id: string | null;
+  selected_learning_set_ids: string[];
+};
+
+export type LearningSet = {
+  id: string;
+  name: string;
+  description?: string | null;
+  source_kind: "wordbook" | "deck" | "video" | "personal" | "custom";
+  source_id: string;
+  item_count: number;
+  learned_item_count: number;
+  replay_available: boolean;
+};
+
+export type LearningSetEntry = {
+  text: string;
+  item_type: string;
+  position: number;
 };
 
 export type LearningProgress = {
@@ -195,6 +237,8 @@ export type LearningProgress = {
 
 export type LearningPlan = {
   settings: LearningSettings;
+  new_item_count: number;
+  review_item_count: number;
   new_items: Item[];
   review_items: Item[];
   new_candidates: Item[];
@@ -203,16 +247,6 @@ export type LearningPlan = {
 };
 
 export type PracticeMode = SkillName | "mixed";
-
-export type ListeningAudio = {
-  id: string;
-  audio_url: string;
-  cached: boolean;
-  provider: string;
-  model: string;
-  voice: string;
-  format: string;
-};
 
 export type PronunciationAudio = {
   audio_url: string;
@@ -239,10 +273,19 @@ export type PracticeResult = {
   feedback: string;
   correct_answer: string;
   score_change: number;
-  stability_change: number;
+  skill: SkillName;
   new_skill_score: number;
-  new_stability_level: number;
-  interval_qualified: boolean;
+  linked_skill?: SkillName | null;
+  linked_score_change?: number;
+  new_linked_skill_score?: number | null;
+  linked_next_review_at?: string | null;
+  item_status: string;
+  unit_complete?: boolean;
+  unit_result?: "success" | "almost" | "failed" | null;
+  review_interval_days?: number;
+  next_review_at?: string | null;
+  retry_required: boolean;
+  retry_task_id?: string | null;
 };
 
 export type Stats = {
@@ -310,6 +353,11 @@ export type Stats = {
 
 export type StatsActivity = {
   word_book: WordBook;
+  skill_mastery?: {
+    counts: Partial<Record<SkillName, number>>;
+    total_items: number;
+    threshold: number;
+  };
   heatmap: Array<{ date: string; count: number; correct: number }>;
   streak: number;
 };
@@ -338,10 +386,7 @@ export type LookupResult = {
   };
 };
 
-export type Theme = "neo" | "classic";
-
 export type AppSettings = {
-  theme: Theme;
   agent: {
     enabled: boolean;
     api_url: string;
@@ -361,6 +406,7 @@ export type AppSettings = {
     mixed_skills: SkillName[];
     item_scope: "all" | "cet4_6_only";
     progressive_enabled: boolean;
+    cross_skill_scoring_enabled: boolean;
     unlock_rules: UnlockRule[];
   };
 };
@@ -408,9 +454,14 @@ export type View =
   | { name: "stats" }
   | { name: "wordbook"; bookId?: string }
   | { name: "decks" }
+  | { name: "courses" }
+  | { name: "courseLessons"; courseId: string }
+  | { name: "courseLesson"; courseId: string; lessonId: string }
+  | { name: "videos"; clipId?: string; startAt?: number }
   | { name: "reading" }
   | { name: "readingArticle"; id: string }
-  | { name: "exams" }
+  | { name: "exams"; paperId?: string; sourceRequestKey?: number }
+  | { name: "notes" }
   | { name: "semanticDemo" }
   | { name: "new" }
   | { name: "items" }

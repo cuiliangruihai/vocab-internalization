@@ -1,6 +1,7 @@
+import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Pause, Play, RotateCcw, SkipForward, Trophy } from "lucide-react";
-import { NeoBadge, NeoButton, NeoCard, NeoLabel } from "../components/neo";
+import { UiBadge, UiButton, UiCard, UiLabel } from "../components/primitives";
 import { BackButton } from "../components/ui";
 import type { View } from "../types";
 
@@ -235,10 +236,10 @@ function activateKey(event: KeyboardEvent) {
 }
 
 function optionTone(index: number, selectedIndex: number | undefined, correctIndex: number) {
-  if (selectedIndex === undefined) return "bg-white text-neo-black hover:bg-neo-muted";
-  if (index === correctIndex) return "bg-neo-secondary text-neo-black";
-  if (index === selectedIndex) return "bg-neo-accent text-white";
-  return "bg-white text-neo-black opacity-60";
+  if (selectedIndex === undefined) return "bg-white text-ui-black hover:bg-ui-muted";
+  if (index === correctIndex) return "bg-ui-secondary text-ui-black";
+  if (index === selectedIndex) return "bg-ui-accent text-white";
+  return "bg-white text-ui-black opacity-60";
 }
 
 export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
@@ -399,50 +400,50 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
       <div className="mb-5 flex items-center justify-between gap-3">
         <BackButton onClick={() => setView({ name: "dashboard" })} />
         <div className="flex items-center gap-2">
-          <NeoBadge color={session.phase === "complete" ? "secondary" : "muted"}>{phaseLabel}</NeoBadge>
-          <NeoButton variant="outline" size="sm" onClick={resetSession}>
+          <UiBadge color={session.phase === "complete" ? "secondary" : "muted"}>{phaseLabel}</UiBadge>
+          <UiButton variant="outline" size="sm" onClick={resetSession}>
             <RotateCcw size={16} />
             重来
-          </NeoButton>
+          </UiButton>
         </div>
       </div>
 
       {session.phase === "segmentation" && (
-        <NeoCard className="p-6 md:p-8" hover={false}>
+        <UiCard key={`segmentation-${session.sentenceIndex}`} className="studio-focus-stage p-6 md:p-8" hover={false}>
           <div className="flex flex-col gap-8">
             <div className="flex flex-wrap items-center justify-center gap-3">
               {sentence.chunks.map((item, index) => (
                 <div key={item.id} className="flex items-center gap-3">
-                  <span className="border-4 border-neo-black bg-white px-4 py-3 text-xl font-black shadow-neo-sm md:text-2xl">{item.text}</span>
-                  {index < sentence.chunks.length - 1 && <span className="text-2xl font-black text-neo-accent">/</span>}
+                  <span className="border border-ui-black bg-white px-4 py-3 text-xl font-black shadow-soft-sm md:text-2xl">{item.text}</span>
+                  {index < sentence.chunks.length - 1 && <span className="text-2xl font-black text-ui-accent">/</span>}
                 </div>
               ))}
             </div>
-            <NeoButton size="lg" onClick={startChunkPractice}>
+            <UiButton size="lg" onClick={startChunkPractice}>
               下一步
               <ChevronRight size={20} />
-              <kbd className="border-2 border-white/40 px-1.5 py-0.5 text-xs">Enter</kbd>
-            </NeoButton>
+              <kbd className="border border-white/40 px-1.5 py-0.5 text-xs">Enter</kbd>
+            </UiButton>
           </div>
-        </NeoCard>
+        </UiCard>
       )}
 
       {session.phase === "chunkPractice" && (
-        <NeoCard className="p-5 md:p-7" hover={false}>
-          <div className="mb-6 flex items-center justify-between gap-3 border-b-4 border-neo-black pb-4">
+        <UiCard key={`chunk-practice-${session.sentenceIndex}-${session.chunkIndex}`} className="studio-focus-stage p-5 md:p-7" hover={false}>
+          <div className="mb-6 flex items-center justify-between gap-3 border-b border-ui-black pb-4">
             <div>
-              <NeoLabel className="mb-1 block text-neo-accent">逐块理解</NeoLabel>
+              <UiLabel className="mb-1 block text-ui-accent">逐块理解</UiLabel>
               <p className="font-black">第 {session.chunkIndex + 1} / {sentence.chunks.length} 个 chunk</p>
             </div>
-            <span className="border-4 border-neo-black bg-neo-secondary px-3 py-2 text-sm font-black">不限时</span>
+            <span className="border border-ui-black bg-ui-secondary px-3 py-2 text-sm font-black">不限时</span>
           </div>
           <div className="flex flex-col gap-6">
-            <div className="overflow-x-auto border-4 border-neo-black bg-neo-cream p-6 text-center shadow-neo-sm md:p-9">
-              <p className="mb-4 text-sm font-black text-neo-black/55">当前 chunk</p>
+            <div className="overflow-x-auto border border-ui-black bg-ui-cream p-6 text-center shadow-soft-sm md:p-9">
+              <p className="mb-4 text-sm font-black text-ui-black/55">当前 chunk</p>
               <h1 className="whitespace-nowrap text-[clamp(2rem,5.5vw,3.75rem)] font-black leading-tight">{chunk.text}</h1>
             </div>
             <div>
-              <NeoLabel className="mb-2 block text-neo-accent">选择这个 chunk 的意思</NeoLabel>
+              <UiLabel className="mb-2 block text-ui-accent">选择这个 chunk 的意思</UiLabel>
               <h2 className="text-2xl font-black md:text-3xl">它表达的是？</h2>
             </div>
             <div className="flex flex-col gap-3">
@@ -453,34 +454,34 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
                   disabled={isAnswered}
                   aria-pressed={selectedIndex === index}
                   onClick={() => chooseChunkAnswer(index)}
-                  className={`flex items-start gap-3 border-4 border-neo-black px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:cursor-default ${optionTone(index, selectedIndex, currentCorrectIndex)}`}
+                  className={`flex items-start gap-3 border border-ui-black px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:cursor-default ${optionTone(index, selectedIndex, currentCorrectIndex)}`}
                 >
-                  <kbd className="shrink-0 border-2 border-neo-black/20 bg-white/70 px-2 py-0.5 text-xs">{String.fromCharCode(65 + index)}</kbd>
+                  <kbd className="shrink-0 border border-ui-black/20 bg-white/70 px-2 py-0.5 text-xs">{String.fromCharCode(65 + index)}</kbd>
                   <span>{option}</span>
                 </button>
               ))}
             </div>
-            {!isAnswered && <p className="text-sm font-bold text-neo-black/55">不限时作答，点击选项或按数字键 1–4。</p>}
+            {!isAnswered && <p className="text-sm font-bold text-ui-black/55">不限时作答，点击选项或按数字键 1–4。</p>}
           </div>
-        </NeoCard>
+        </UiCard>
       )}
 
       {session.phase === "sentenceQuestion" && (
-        <NeoCard className="p-5 md:p-7" hover={false}>
-          <div className="mb-5 flex items-center justify-between gap-3 border-b-4 border-neo-black pb-4">
+        <UiCard key={`sentence-question-${session.sentenceIndex}`} className="studio-focus-stage p-5 md:p-7" hover={false}>
+          <div className="mb-5 flex items-center justify-between gap-3 border-b border-ui-black pb-4">
             <div>
-              <NeoLabel className="mb-1 block text-neo-accent">整句理解</NeoLabel>
+              <UiLabel className="mb-1 block text-ui-accent">整句理解</UiLabel>
               <p className="font-black">先回忆 chunk，再回答问题</p>
             </div>
-            <span className={`border-4 border-neo-black px-3 py-2 text-sm font-black ${flashComplete ? "bg-neo-secondary" : "bg-neo-muted"}`}>
+            <span className={`border border-ui-black px-3 py-2 text-sm font-black ${flashComplete ? "bg-ui-secondary" : "bg-ui-muted"}`}>
               {flashComplete ? "可以作答" : `${session.flashIndex + 1} / ${sentence.chunks.length}`}
             </span>
           </div>
           <div className="flex flex-col gap-6">
             {!flashComplete && (
-              <div className="relative h-[196px] overflow-hidden border-4 border-neo-black bg-neo-cream text-center shadow-neo-sm" aria-live="polite">
+              <div className="relative h-[196px] overflow-hidden border border-ui-black bg-ui-cream text-center shadow-soft-sm" aria-live="polite">
                 <div
-                  className="absolute left-0 top-1/2 flex w-full items-center gap-4 transition-transform duration-700 ease-out"
+                  className="motion-semantic-track absolute left-0 top-1/2 flex w-full items-center gap-4"
                   style={{
                     transform: `translateX(calc(${FLASH_TRACK_OFFSET_PERCENT - flashActiveIndex * FLASH_SLOT_WIDTH_PERCENT}% - ${flashActiveIndex * FLASH_SLOT_GAP_PX}px)) translateY(-50%)`,
                   }}
@@ -491,12 +492,12 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
                     return (
                       <div key={item.id} className="flex h-[108px] flex-none min-w-0 items-center overflow-x-auto px-2" style={{ width: `${FLASH_SLOT_WIDTH_PERCENT}%` }}>
                         <p
-                          className={`whitespace-nowrap px-4 py-2 text-[clamp(1.2rem,3.3vw,1.75rem)] font-black leading-tight transition-all duration-700 ease-out ${
+                          className={`motion-semantic-chunk whitespace-nowrap px-4 py-2 text-[clamp(1.2rem,3.3vw,1.75rem)] font-black leading-tight ${
                             isActive
-                              ? "border-4 border-neo-black bg-neo-secondary text-neo-black shadow-neo-sm"
+                              ? "border border-ui-black bg-ui-secondary text-ui-black shadow-soft-sm"
                               : distance === 1
-                                ? "scale-90 text-neo-black/45 blur-[2px]"
-                                : "scale-75 text-neo-black/25 blur-[5px]"
+                                ? "scale-90 text-ui-black/45 blur-[2px]"
+                                : "scale-75 text-ui-black/25 blur-[5px]"
                           }`}
                         >
                           {item.text}
@@ -505,34 +506,31 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
                     );
                   })}
                 </div>
-                <div className="pointer-events-none absolute inset-x-6 bottom-5 h-1 bg-neo-black/10">
-                  <div
-                    className="h-full bg-neo-accent transition-all duration-700 ease-out"
-                    style={{ width: `${((flashActiveIndex + 1) / sentence.chunks.length) * 100}%` }}
-                  />
+                <div className="pointer-events-none absolute inset-x-6 bottom-5">
+                  <ProgressMeter label="语块阅读进度" value={flashActiveIndex + 1} max={sentence.chunks.length} compact />
                 </div>
               </div>
             )}
             {!flashComplete && (
               <div className="flex flex-wrap justify-center gap-3">
-                <NeoButton variant="outline" onClick={() => setPaused((current) => !current)}>
+                <UiButton variant="outline" onClick={() => setPaused((current) => !current)}>
                   {paused ? <Play size={18} /> : <Pause size={18} />}
                   {paused ? "继续" : "暂停"}
-                  <kbd className="border-2 border-neo-black/20 bg-neo-cream px-1.5 py-0.5 text-xs">Space</kbd>
-                </NeoButton>
-                <NeoButton variant="outline" onClick={skipFlash}>
+                  <kbd className="border border-ui-black/20 bg-ui-cream px-1.5 py-0.5 text-xs">Space</kbd>
+                </UiButton>
+                <UiButton variant="outline" onClick={skipFlash}>
                   <SkipForward size={18} />
                   直接作答
-                </NeoButton>
-                <NeoButton variant="outline" onClick={replayFlash}>
+                </UiButton>
+                <UiButton variant="outline" onClick={replayFlash}>
                   <RotateCcw size={18} />
                   重播
-                </NeoButton>
+                </UiButton>
               </div>
             )}
-            {flashComplete && <div className="border-4 border-neo-black bg-neo-secondary p-4 text-center font-black">Chunk Flash 完成，请回答下面的问题。</div>}
+            {flashComplete && <div className="border border-ui-black bg-ui-secondary p-4 text-center font-black">Chunk Flash 完成，请回答下面的问题。</div>}
             <div>
-              <NeoLabel className="mb-2 block text-neo-accent">完整句子问答</NeoLabel>
+              <UiLabel className="mb-2 block text-ui-accent">完整句子问答</UiLabel>
               <h2 className="text-2xl font-black leading-tight md:text-3xl">{sentence.question.prompt}</h2>
             </div>
             <div className="flex flex-col gap-3">
@@ -543,69 +541,69 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
                   disabled={!flashComplete || isAnswered}
                   aria-pressed={selectedIndex === index}
                   onClick={() => chooseSentenceAnswer(index)}
-                  className={`flex items-start gap-3 border-4 border-neo-black px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:cursor-default ${optionTone(index, selectedIndex, sentence.question.correctIndex)} ${!flashComplete ? "opacity-45" : ""}`}
+                  className={`flex items-start gap-3 border border-ui-black px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:cursor-default ${optionTone(index, selectedIndex, sentence.question.correctIndex)} ${!flashComplete ? "opacity-45" : ""}`}
                 >
-                  <kbd className="shrink-0 border-2 border-neo-black/20 bg-white/70 px-2 py-0.5 text-xs">{String.fromCharCode(65 + index)}</kbd>
+                  <kbd className="shrink-0 border border-ui-black/20 bg-white/70 px-2 py-0.5 text-xs">{String.fromCharCode(65 + index)}</kbd>
                   <span>{option}</span>
                 </button>
               ))}
             </div>
             {isAnswered && (
-              <div className={`border-4 border-neo-black p-4 shadow-neo-sm ${selectedIndex === sentence.question.correctIndex ? "bg-neo-secondary" : "bg-neo-accent text-white"}`}>
+              <div className={`border border-ui-black p-4 shadow-soft-sm ${selectedIndex === sentence.question.correctIndex ? "bg-ui-secondary" : "bg-ui-accent text-white"}`}>
                 <strong className="block text-lg font-black">{selectedIndex === sentence.question.correctIndex ? "回答正确" : "再看一下整句关系"}</strong>
                 <p className="mt-2 font-bold">{sentence.question.explanation}</p>
-                <NeoButton variant={selectedIndex === sentence.question.correctIndex ? "outline" : "secondary"} className="mt-4" onClick={nextSentence}>
+                <UiButton variant={selectedIndex === sentence.question.correctIndex ? "outline" : "secondary"} className="mt-4" onClick={nextSentence}>
                   {session.sentenceIndex + 1 >= SEMANTIC_SENTENCES.length ? "查看总结" : "下一句"}
                   <ChevronRight size={18} />
-                  <kbd className="border-2 border-neo-black/20 bg-white/70 px-1.5 py-0.5 text-xs">Enter</kbd>
-                </NeoButton>
+                  <kbd className="border border-ui-black/20 bg-white/70 px-1.5 py-0.5 text-xs">Enter</kbd>
+                </UiButton>
               </div>
             )}
           </div>
-        </NeoCard>
+        </UiCard>
       )}
 
       {session.phase === "complete" && (
-        <NeoCard className="p-6 md:p-8" hover={false}>
+        <UiCard className="p-6 md:p-8" hover={false}>
           <div className="flex flex-col items-center gap-6 text-center">
-            <div className="flex h-20 w-20 items-center justify-center border-4 border-neo-black bg-neo-secondary shadow-neo-sm">
+            <div className="flex h-20 w-20 items-center justify-center border border-ui-black bg-ui-secondary shadow-soft-sm">
               <Trophy size={38} />
             </div>
             <div>
-              <NeoLabel className="mb-2 block text-neo-accent">本轮完成</NeoLabel>
+              <UiLabel className="mb-2 block text-ui-accent">本轮完成</UiLabel>
               <h1 className="text-4xl font-black md:text-5xl">语意训练完成</h1>
-              <p className="mt-2 font-bold text-neo-black/65">你完成了所有 chunk 理解题和整句问答。</p>
+              <p className="mt-2 font-bold text-ui-black/65">你完成了所有 chunk 理解题和整句问答。</p>
             </div>
             <div className="grid w-full grid-cols-3 gap-3">
-              <div className="border-4 border-neo-black bg-white p-3 shadow-neo-sm">
-                <span className="block text-xs font-black text-neo-black/55">练习项</span>
+              <div className="border border-ui-black bg-white p-3 shadow-soft-sm">
+                <span className="block text-xs font-black text-ui-black/55">练习项</span>
                 <strong className="text-2xl font-black">{TOTAL_EXERCISES}</strong>
               </div>
-              <div className="border-4 border-neo-black bg-white p-3 shadow-neo-sm">
-                <span className="block text-xs font-black text-neo-black/55">答对</span>
+              <div className="border border-ui-black bg-white p-3 shadow-soft-sm">
+                <span className="block text-xs font-black text-ui-black/55">答对</span>
                 <strong className="text-2xl font-black">{session.correctCount}</strong>
               </div>
-              <div className="border-4 border-neo-black bg-white p-3 shadow-neo-sm">
-                <span className="block text-xs font-black text-neo-black/55">正确率</span>
+              <div className="border border-ui-black bg-white p-3 shadow-soft-sm">
+                <span className="block text-xs font-black text-ui-black/55">正确率</span>
                 <strong className="text-2xl font-black">{correctRate}%</strong>
               </div>
             </div>
             <div className="flex flex-wrap justify-center gap-3">
-              <NeoButton onClick={resetSession}>
+              <UiButton onClick={resetSession}>
                 <RotateCcw size={18} />
                 再练一次
-              </NeoButton>
-              <NeoButton variant="outline" onClick={() => setView({ name: "dashboard" })}>
+              </UiButton>
+              <UiButton variant="outline" onClick={() => setView({ name: "dashboard" })}>
                 <ArrowLeft size={18} />
                 返回首页
-              </NeoButton>
+              </UiButton>
             </div>
           </div>
-        </NeoCard>
+        </UiCard>
       )}
 
       {session.phase !== "segmentation" && session.phase !== "complete" && (
-        <div className="mt-4 flex items-center justify-between px-1 text-sm font-black text-neo-black/55">
+        <div className="mt-4 flex items-center justify-between px-1 text-sm font-black text-ui-black/55">
           <span>本轮进度 {overallProgress}%</span>
           <span>已完成 {session.answeredCount} / {TOTAL_EXERCISES} 项</span>
         </div>

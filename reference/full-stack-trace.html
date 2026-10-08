@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>全栈功能追踪卡</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Reference · 02</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">一条纵向切片</p>
+      <h1>全栈功能追踪卡</h1>
+      <p class="dek">读代码时沿着请求走，不要从文件夹名猜系统行为。</p>
+    </header>
+    <main>
+      <nav class="toc"><strong>追踪次序</strong><a href="#path">调用链</a><a href="#questions">每层提问</a><a href="#http">HTTP 边界</a><a href="../lessons/0003-trace-today-tasks.html">课程 03</a></nav>
+      <article>
+        <section id="path">
+          <h2>请求如何穿过系统</h2>
+          <div class="formula"><span>界面事件</span><b>→</b><span>API 客户端</span><b>→</b><span>路由</span><b>→</b><span>服务</span><b>→</b><span>SQLite</span></div>
+          <p>回应沿相反方向返回：数据库结果 → 服务返回值 → 路由 JSON → 前端类型 / 状态 → 页面呈现。</p>
+        </section>
+        <section id="questions">
+          <h2>每层问一个问题</h2>
+          <div class="grid">
+            <div class="card"><div class="label">界面</div><p>什么事件触发请求？请求前后页面状态如何变化？</p></div>
+            <div class="card"><div class="label">客户端</div><p>URL、HTTP 方法、查询参数和请求体是什么？错误如何传回？</p></div>
+            <div class="card"><div class="label">路由</div><p>它校验/转换输入，还是把领域决策交给服务？响应包含什么？</p></div>
+            <div class="card"><div class="label">服务</div><p>业务规则在哪？它读写了哪些表？边界情况是什么？</p></div>
+            <div class="card"><div class="label">存储与验证</div><p>哪些行被查询或修改？测试覆盖哪条行为，结果如何？</p></div>
+          </div>
+        </section>
+        <section id="http">
+          <h2>GET 请求也要查副作用</h2>
+          <p>RFC 9110 将 GET 列为安全方法，定义为语义上基本只读。日志等附带行为不等于用户请求改变业务状态；若读取接口同时初始化持久计划，就需要明确这是刻意的懒初始化，还是应移到显式写请求。</p>
+          <p>检查时搜索调用链里的 <code>INSERT</code>、<code>UPDATE</code>、<code>DELETE</code> 和类似 <code>ensure_*</code> 的服务函数。名字不是证据；继续看具体 SQL 才能确认。</p>
+        </section>
+        <footer><a href="../lessons/0003-trace-today-tasks.html">课程 03：追踪今日任务</a> · <a href="../lessons/0001-evidence-first.html">课程 01：AI 辅助项目的工程证据</a> · <a href="resume-evidence.html">简历证据速查卡</a></footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

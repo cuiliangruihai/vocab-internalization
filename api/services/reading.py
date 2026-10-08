@@ -152,7 +152,7 @@ def analyze_article(conn, content: str, user_id: str | None = None) -> dict[str,
                     state = "unknown"
                 elif decisions.get(lower) == "known" or decisions.get(lemma) == "known":
                     state = "known"
-                elif item and int(item["reading_score"] or 0) >= 60:
+                elif item and int(item["reading_score"] or 0) >= 8:
                     state = "known"
                 elif item:
                     state = "learning"

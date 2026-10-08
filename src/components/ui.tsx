@@ -1,21 +1,14 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { motion } from "framer-motion";
+import { motionTokens } from "../motion/tokens";
+import { useMotionPreference } from "../motion/useMotionPreference";
+import { ProgressMeter } from "./progress/ProgressMeter";
+import { ScoreRuler, type ScoreChange } from "./editorial/EditorialProgress";
+import { AnimatedNumber } from "../motion/AnimatedNumber";
 
-export function ScoreBar({ label, score = 0 }: { label: string; score?: number }) {
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between font-black text-sm uppercase tracking-wide">
-        <span>{label}</span>
-        <strong>{score}</strong>
-      </div>
-      <div className="h-4 w-full border-4 border-neo-black bg-white">
-        <span
-          className="block h-full bg-neo-accent shadow-[2px_0_0_0_#000]"
-          style={{ width: `${score}%` }}
-        />
-      </div>
-    </div>
-  );
+export function ScoreBar({ label, score = 0, change, changeDelay }: { label: string; score?: number; change?: ScoreChange; changeDelay?: number }) {
+  return <ScoreRuler label={label} value={score} change={change} changeDelay={changeDelay} compact />;
 }
 
 export function StatsPanel({
@@ -30,9 +23,9 @@ export function StatsPanel({
   children: ReactNode;
 }) {
   return (
-    <section className={`border-4 border-neo-black bg-white p-6 shadow-neo ${className}`.trim()}>
+    <section className={`card-spotlight border border-ui-black bg-white p-6 shadow-soft ${className}`.trim()}>
       <div className="mb-4">
-        {eyebrow && <p className="mb-1 font-black text-xs uppercase tracking-widest text-neo-accent">{eyebrow}</p>}
+        {eyebrow && <p className="mb-1 font-black text-xs uppercase tracking-widest text-ui-accent">{eyebrow}</p>}
         <h2 className="font-black text-2xl uppercase tracking-tight">{title}</h2>
       </div>
       {children}
@@ -42,8 +35,8 @@ export function StatsPanel({
 
 export function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="border-4 border-neo-black bg-white p-5 shadow-neo transition-transform duration-200 hover:-translate-y-1">
-      <span className="mb-2 block font-black text-xs uppercase tracking-widest text-neo-black/70">{label}</span>
+    <div className="card-spotlight border border-ui-black bg-white p-5 shadow-soft motion-surface ">
+      <span className="mb-2 block font-black text-xs uppercase tracking-widest text-ui-black/70">{label}</span>
       <strong className="block font-black text-3xl uppercase tracking-tight">{value}</strong>
     </div>
   );
@@ -53,7 +46,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center gap-1 border-4 border-neo-black bg-white px-3 py-2 font-black uppercase tracking-wide shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none"
+      className="inline-flex items-center gap-1 border border-ui-black bg-white px-3 py-2 font-black uppercase tracking-wide shadow-soft-sm motion-interactive   active:shadow-none"
     >
       <ArrowLeft size={17} strokeWidth={3} />
       返回
@@ -78,11 +71,11 @@ export function Field({
   wide?: boolean;
   textarea?: boolean;
 }) {
-  const inputClasses = "w-full border-4 border-neo-black bg-white px-4 py-3 font-bold text-neo-black placeholder:text-neo-black/40 outline-none focus:bg-neo-secondary focus:shadow-neo-sm transition-all";
+  const inputClasses = "w-full border border-ui-black bg-white px-4 py-3 font-bold text-ui-black placeholder:text-ui-black/40 outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive";
   return (
     <label className={`block ${wide ? "md:col-span-2" : ""}`}>
-      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-neo-black/70">
-        {label}{required && <b className="text-neo-accent ml-1">*</b>}
+      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-ui-black/70">
+        {label}{required && <b className="text-ui-accent ml-1">*</b>}
       </span>
       {textarea ? (
         <textarea
@@ -116,11 +109,11 @@ export function SelectField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-neo-black/70">{label}</span>
+      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-ui-black/70">{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full border-4 border-neo-black bg-white px-4 py-3 font-bold text-neo-black outline-none focus:bg-neo-secondary focus:shadow-neo-sm transition-all appearance-none"
+        className="w-full border border-ui-black bg-white px-4 py-3 font-bold text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive appearance-none"
       >
         {Object.entries(options).map(([key, option]) => (
           <option key={key} value={key}>{option}</option>
@@ -131,7 +124,7 @@ export function SelectField({
 }
 
 type ActivityDay = { date: string; count: number; correct: number };
-type WeeklyActivity = ActivityDay & { periodStart: string };
+type WeeklyActivity = ActivityDay & { periodStart: string; periodEnd: string };
 type HeatmapMode = "daily" | "weekly" | "cumulative";
 type DailyChartMode = "daily" | "movingAverage";
 const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -169,19 +162,22 @@ function buildActivityWeeks(data: ActivityDay[]) {
 function weeklyActivity(weeks: Array<Array<ActivityDay | null>>): WeeklyActivity[] {
   return weeks.map((week) => {
     const days = week.filter((day): day is ActivityDay => Boolean(day));
-    const firstDate = activityDate(days[0]?.date || "1970-01-01");
-    firstDate.setUTCDate(firstDate.getUTCDate() - firstDate.getUTCDay());
     return {
       date: days[0]?.date || "",
       count: days.reduce((sum, day) => sum + day.count, 0),
       correct: days.reduce((sum, day) => sum + day.correct, 0),
-      periodStart: dateKey(firstDate),
+      periodStart: days[0]?.date || "",
+      periodEnd: days[days.length - 1]?.date || "",
     };
   }).filter((week) => week.date);
 }
 
-function activityLevel(count: number, max: number) {
-  return count === 0 ? 0 : Math.max(1, Math.min(4, Math.ceil((count / max) * 4)));
+function activityLevel(count: number) {
+  if (count === 0) return 0;
+  if (count < 20) return 1;
+  if (count < 60) return 2;
+  if (count < 120) return 3;
+  return 4;
 }
 
 function activityDateLabel(value: string) {
@@ -191,6 +187,10 @@ function activityDateLabel(value: string) {
 
 function activityCountLabel(count: number) {
   return count >= 1000 ? `${(count / 1000).toFixed(1)}k` : count.toLocaleString("zh-CN");
+}
+
+function exactActivityCountLabel(count: number) {
+  return count.toLocaleString("zh-CN");
 }
 
 function practiceValueLabel(value: number) {
@@ -209,11 +209,12 @@ function fullActivityDateLabel(value: string) {
 }
 
 export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
+  const reducedMotion = useMotionPreference();
   const recentData = data.slice(-7);
   const recentStartIndex = Math.max(data.length - recentData.length, 0);
   const [selectedDate, setSelectedDate] = useState(recentData[recentData.length - 1]?.date || "");
   const [mode, setMode] = useState<DailyChartMode>("daily");
-  if (!recentData.length) return <p className="text-neo-black/60 font-bold">暂无练习数据</p>;
+  if (!recentData.length) return <p className="text-ui-black/60 font-bold">暂无练习数据</p>;
 
   const selectedIndex = Math.max(0, recentData.findIndex((day) => day.date === selectedDate));
   const selected = recentData[selectedIndex] || recentData[recentData.length - 1];
@@ -285,7 +286,7 @@ export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
         <svg
           className="daily-chart-svg"
           viewBox={`0 0 ${width} ${height}`}
-          role="img"
+          role="group"
           aria-label={`最近7天每日练习柱状图与${mode === "movingAverage" ? "5日均线" : "每日练习折线"}二维坐标图`}
         >
           <title>最近7天每日练习柱状图与{mode === "movingAverage" ? "5日均线" : "每日练习折线"}</title>
@@ -308,7 +309,8 @@ export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
             return <rect key={point.day.date} className={`daily-chart-bar ${index === selectedIndex ? "selected" : ""}`} x={point.x - barWidth / 2} y={barY} width={barWidth} height={Math.max(2, plotBottom - barY)} rx="4" />;
           })}
           {selected && <line className="daily-chart-selection" x1={xFor(selectedIndex)} x2={xFor(selectedIndex)} y1={plotTop} y2={plotBottom} />}
-          <path className="daily-chart-line" d={linePath} />
+          <motion.path className="daily-chart-line" d={linePath} initial={false} animate={{ d: linePath }}
+            transition={{ duration: reducedMotion ? 0 : motionTokens.duration.slow / 1000, ease: [...motionTokens.easing.out] }} />
           {points.map((point, index) => (
             <g key={point.day.date}>
               <rect
@@ -344,19 +346,24 @@ export function Heatmap({ data }: { data: ActivityDay[] }) {
   const visibleData = useMemo(() => data.slice(-183), [data]);
   const [mode, setMode] = useState<HeatmapMode>("daily");
   const [selectedDate, setSelectedDate] = useState(visibleData[visibleData.length - 1]?.date || "");
-  const [tooltipVisible, setTooltipVisible] = useState(false);
+  const modeTabRefs = useRef<Partial<Record<HeatmapMode, HTMLButtonElement>>>({});
+  const calendarScrollRef = useRef<HTMLDivElement>(null);
   const weeks = useMemo(() => visibleData.length ? buildActivityWeeks(visibleData) : [], [visibleData]);
   const weekly = useMemo(() => weeklyActivity(weeks), [weeks]);
-  if (!visibleData.length) return <p className="text-neo-black/60 font-bold">暂无练习数据</p>;
+  useEffect(() => {
+    if (mode !== "cumulative" && calendarScrollRef.current) {
+      calendarScrollRef.current.scrollLeft = calendarScrollRef.current.scrollWidth;
+    }
+  }, [mode, visibleData]);
+  if (!visibleData.length) return <p className="text-ui-black/60 font-bold">暂无练习数据</p>;
 
   const selected = visibleData.find((day) => day.date === selectedDate) || visibleData[visibleData.length - 1];
-  const selectedWeekIndex = weeks.findIndex((week) => week.some((day) => day?.date === selectedDate));
+  const selectedWeekIndex = weeks.findIndex((week) => week.some((day) => day?.date === selected.date));
   const selectedWeekly = weekly[selectedWeekIndex] || weekly[weekly.length - 1];
-  const maxDaily = Math.max(...visibleData.map((day) => day.count), 1);
   const maxWeekly = Math.max(...weekly.map((day) => day.count), 1);
-  const totalPractice = data.reduce((sum, day) => sum + day.count, 0);
-  const activeDays = data.filter((day) => day.count > 0).length;
-  const bestDay = data.reduce((best, day) => day.count > best.count ? day : best, data[0]);
+  const totalPractice = visibleData.reduce((sum, day) => sum + day.count, 0);
+  const activeDays = visibleData.filter((day) => day.count > 0).length;
+  const bestDay = visibleData.reduce((best, day) => day.count > best.count ? day : best, visibleData[0]);
   const monthLabels = weeks.map(() => "");
   visibleData.forEach((day, index) => {
     const month = day.date.slice(0, 7);
@@ -370,57 +377,84 @@ export function Heatmap({ data }: { data: ActivityDay[] }) {
     { key: "weekly", label: "每周" },
     { key: "cumulative", label: "累计" },
   ];
-  const cell = (
-    day: ActivityDay,
-    max: number,
-    key: string,
-    options: { selected?: boolean; label?: string } = {},
-  ) => {
-    const accuracy = day.count ? Math.round((day.correct / day.count) * 100) : 0;
-    const activate = () => {
-      setSelectedDate(day.date);
-      setTooltipVisible(true);
-    };
-    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        activate();
-      }
-    };
+  const selectedAccuracy = selected.count ? Math.round((selected.correct / selected.count) * 100) : null;
+  const weeklyAccuracy = selectedWeekly.count ? Math.round((selectedWeekly.correct / selectedWeekly.count) * 100) : null;
+  const selectedWeek = weeks[selectedWeekIndex] || [];
+  const selectedWeekActiveDays = selectedWeek.filter((day) => day && day.count > 0).length;
+  const selectedWeekLabel = selectedWeekly.periodStart === selectedWeekly.periodEnd
+    ? activityDateLabel(selectedWeekly.periodStart)
+    : `${activityDateLabel(selectedWeekly.periodStart)}–${activityDateLabel(selectedWeekly.periodEnd)}`;
+  const selectMode = (nextMode: HeatmapMode) => {
+    setMode(nextMode);
+    requestAnimationFrame(() => modeTabRefs.current[nextMode]?.focus());
+  };
+  const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const next = modeLabels[(index + direction + modeLabels.length) % modeLabels.length];
+    selectMode(next.key);
+  };
+  const focusDay = (index: number) => {
+    const next = visibleData[Math.max(0, Math.min(index, visibleData.length - 1))];
+    setSelectedDate(next.date);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-heatmap-date="${next.date}"]`)?.focus());
+  };
+  const dayCell = (day: ActivityDay) => {
+    const accuracy = day.count ? Math.round((day.correct / day.count) * 100) : null;
+    const selectedDay = day.date === selected.date;
+    const dayIndex = visibleData.findIndex((item) => item.date === day.date);
+    const label = `${fullActivityDateLabel(day.date)}：${day.count} 次练习，${accuracy === null ? "当天暂无练习" : `正确率 ${accuracy}%`}`;
     return (
-      <div
-        key={key}
-        role="button"
-        tabIndex={0}
-        aria-pressed={options.selected ?? day.date === selected.date}
-        aria-label={options.label || `${day.date}: ${day.count} 次练习, ${accuracy}% 正确`}
-        className={`heatmap-cell ${(options.selected ?? day.date === selected.date) ? "selected" : ""}`}
-        data-level={activityLevel(day.count, max)}
-        title={options.label || `${day.date}: ${day.count} 次练习, ${accuracy}% 正确`}
-        onClick={activate}
-        onKeyDown={onKeyDown}
+      <button
+        key={day.date}
+        type="button"
+        data-heatmap-date={day.date}
+        data-level={activityLevel(day.count)}
+        aria-label={label}
+        aria-pressed={selectedDay}
+        tabIndex={selectedDay ? 0 : -1}
+        title={label}
+        className={`heatmap-cell${selectedDay ? " selected" : ""}`}
+        onClick={() => setSelectedDate(day.date)}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowLeft" ? -7
+            : event.key === "ArrowRight" ? 7
+              : event.key === "ArrowUp" ? -1
+                : event.key === "ArrowDown" ? 1
+                  : 0;
+          if (step) {
+            event.preventDefault();
+            focusDay(dayIndex + step);
+          }
+        }}
       />
     );
   };
 
   return (
     <div className="heatmap-surface">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h3 className="text-2xl font-black text-white">练习活动</h3>
-          <p className="mt-1 text-sm font-bold text-white/55">
-            {mode === "weekly" ? "最近半年每周汇总的练习次数" : "最近半年每天完成的练习次数"}
-          </p>
-        </div>
+      <div className="heatmap-heading">
+        <p className="heatmap-description">
+          {mode === "daily" ? "每天完成的练习次数" : mode === "weekly" ? "每周练习总量 · 选择某周查看正确率" : "最近半年练习概览"}
+        </p>
         <div className="heatmap-mode-tabs" role="tablist" aria-label="练习活动统计周期">
-          {modeLabels.map((item) => (
+          {modeLabels.map((item, index) => (
             <button
               key={item.key}
+              ref={(element) => {
+                if (element) modeTabRefs.current[item.key] = element;
+                else delete modeTabRefs.current[item.key];
+              }}
               type="button"
               role="tab"
+              id={`heatmap-tab-${item.key}`}
+              aria-controls="heatmap-panel"
               aria-selected={mode === item.key}
+              tabIndex={mode === item.key ? 0 : -1}
               className={mode === item.key ? "active" : ""}
               onClick={() => setMode(item.key)}
+              onKeyDown={(event) => onModeKeyDown(event, index)}
             >
               {item.label}
             </button>
@@ -428,95 +462,105 @@ export function Heatmap({ data }: { data: ActivityDay[] }) {
         </div>
       </div>
 
-      <div className="heatmap-tooltip-row" aria-live="polite">
-        <div className={`heatmap-tooltip ${tooltipVisible ? "" : "is-hidden"}`} role="status">
-          <strong>{mode === "weekly" ? `${activityDateLabel(selectedWeekly.periodStart)}当周` : activityDateLabel(selected.date)}</strong>
-          <span>练习了 {activityCountLabel(mode === "weekly" ? selectedWeekly.count : selected.count)} 次</span>
-          <small>
-            {mode === "weekly"
-              ? `${selectedWeekly.count ? Math.round((selectedWeekly.correct / selectedWeekly.count) * 100) : 0}% 正确`
-              : `${selected.count ? Math.round((selected.correct / selected.count) * 100) : 0}% 正确`}
-          </small>
-        </div>
+      <div id="heatmap-panel" role="tabpanel" aria-labelledby={`heatmap-tab-${mode}`} className="heatmap-panel">
+        {mode === "daily" && (
+          <div className="heatmap-calendar-scroll" ref={calendarScrollRef}>
+            <div className="heatmap-calendar">
+              <div className="heatmap-calendar-body">
+                <div className="heatmap-weekdays" aria-hidden="true">
+                  {WEEKDAY_LABELS.map((label) => <span key={label}>{label}</span>)}
+                </div>
+                <div className="heatmap-grid" role="group" aria-label="最近半年每日练习次数">
+                  {weeks.flatMap((week, weekIndex) => week.map((day, dayIndex) => day
+                    ? dayCell(day)
+                    : <span key={`${weekIndex}-${dayIndex}`} className="heatmap-empty-cell" aria-hidden="true" />))}
+                </div>
+              </div>
+              <div className="heatmap-months heatmap-months-bottom" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }} aria-hidden="true">
+                {monthLabels.map((label, index) => <span key={index}>{label}</span>)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mode === "weekly" && (
+          <div className="heatmap-calendar-scroll" ref={calendarScrollRef}>
+            <div className="heatmap-calendar">
+              <div className="heatmap-week-bars" role="group" aria-label="最近半年每周练习次数">
+                {weekly.map((period, index) => {
+                  const label = `${activityDateLabel(period.periodStart)}至${activityDateLabel(period.periodEnd)}：${period.count} 次练习`;
+                  const selectedPeriod = index === selectedWeekIndex;
+                  return (
+                    <button
+                      key={period.periodStart}
+                      type="button"
+                      className={`heatmap-week-bar${selectedPeriod ? " selected" : ""}`}
+                      data-level={activityLevel(period.count)}
+                      aria-label={label}
+                      aria-pressed={selectedPeriod}
+                      style={{ height: `${Math.max(4, (period.count / maxWeekly) * 88)}px` }}
+                      onClick={() => setSelectedDate(period.date)}
+                    />
+                  );
+                })}
+              </div>
+              <div className="heatmap-months heatmap-months-bottom" style={{ gridTemplateColumns: `repeat(${weekly.length}, 14px)` }} aria-hidden="true">
+                {monthLabels.map((label, index) => <span key={index}>{label}</span>)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mode === "cumulative" && (
+          <div className="heatmap-cumulative-grid" role="group" aria-label="最近半年累计练习数据">
+            <div><span>练习次数</span><strong>{exactActivityCountLabel(totalPractice)}</strong></div>
+            <div><span>有练习的天数</span><strong>{activeDays}</strong><small> / {visibleData.length} 天</small></div>
+            <div><span>单日最多</span><strong>{bestDay.count}</strong><small>次 · {activityDateLabel(bestDay.date)}</small></div>
+          </div>
+        )}
+
+        {mode !== "cumulative" && (
+          <aside className="heatmap-detail" aria-live="polite">
+            <span className="heatmap-detail-label">{mode === "weekly" ? "所选周" : "所选日期"}</span>
+            <strong>{mode === "weekly" ? selectedWeekLabel : fullActivityDateLabel(selected.date)}</strong>
+            <p className="heatmap-detail-count">
+              {exactActivityCountLabel(mode === "weekly" ? selectedWeekly.count : selected.count)}<span> 次练习</span>
+            </p>
+            <dl>
+              <div><dt>正确率</dt><dd>{mode === "weekly" ? (weeklyAccuracy === null ? "—" : `${weeklyAccuracy}%`) : (selectedAccuracy === null ? "—" : `${selectedAccuracy}%`)}</dd></div>
+              {mode === "weekly" && <div><dt>练习日</dt><dd>{selectedWeekActiveDays} 天</dd></div>}
+            </dl>
+            {mode === "daily" && selected.count === 0 && <p className="heatmap-detail-empty">当天暂无练习</p>}
+            {mode === "weekly" && selectedWeekly.count === 0 && <p className="heatmap-detail-empty">这周暂无练习</p>}
+          </aside>
+        )}
       </div>
 
-      {mode === "daily" && <div className="heatmap-calendar-scroll">
-        <div className="heatmap-calendar">
-          <div className="heatmap-calendar-body">
-            <div className="heatmap-weekdays">
-              {WEEKDAY_LABELS.map((label) => <span key={label}>{label}</span>)}
-            </div>
-            <div className="heatmap-grid">
-              {weeks.flatMap((week, weekIndex) => week.map((day, dayIndex) => day
-                ? cell(day, maxDaily, `${weekIndex}-${day.date}`)
-                : <span key={`${weekIndex}-${dayIndex}`} className="heatmap-empty-cell" />))}
-            </div>
-          </div>
-          <div className="heatmap-months heatmap-months-bottom" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }}>
-            {monthLabels.map((label, index) => <span key={index}>{label}</span>)}
-          </div>
+      {mode !== "cumulative" && (
+        <div className="heatmap-legend" role="group" aria-label="颜色对应的练习次数">
+          <span className="heatmap-legend-label">{mode === "weekly" ? "每周练习次数" : "每日练习次数"}</span>
+          {["0", "1–19", "20–59", "60–119", "120+"].map((label, index) => (
+            <span className="heatmap-legend-item" key={label}>
+              <i className="heatmap-legend-cell" data-level={index} />{label}
+            </span>
+          ))}
+          <span className="heatmap-legend-unit">次</span>
         </div>
-      </div>}
-
-      {mode === "weekly" && <div className="heatmap-calendar-scroll">
-        <div className="heatmap-calendar">
-          <div className="heatmap-calendar-body">
-            <div className="heatmap-weekdays">
-              {WEEKDAY_LABELS.map((label) => <span key={label}>{label}</span>)}
-            </div>
-            <div className="heatmap-grid">
-              {weeks.flatMap((week, weekIndex) => {
-                const period = weekly[weekIndex];
-                return Array.from({ length: 7 }, (_, dayIndex) => period
-                  ? cell(
-                    period,
-                    maxWeekly,
-                    `week-${weekIndex}-${dayIndex}`,
-                    {
-                      selected: dayIndex === 0 && period.date === selectedWeekly.date,
-                      label: `${activityDateLabel(period.periodStart)}当周: ${period.count} 次练习`,
-                    },
-                  )
-                  : <span key={`week-${weekIndex}-${dayIndex}`} className="heatmap-empty-cell" />);
-              })}
-            </div>
-          </div>
-          <div className="heatmap-months heatmap-months-bottom" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }}>
-            {monthLabels.map((label, index) => <span key={index}>{label}</span>)}
-          </div>
-        </div>
-        <div className="mt-3 text-xs font-bold text-white/55">每个竖列代表一周，颜色越深表示这一周练习次数越多</div>
-      </div>}
-
-      {mode === "cumulative" && <div className="heatmap-cumulative-grid">
-        <div><span>累计练习</span><strong>{totalPractice}</strong><small>次</small></div>
-        <div><span>练习日</span><strong>{activeDays}</strong><small>天</small></div>
-        <div><span>单日最多</span><strong>{bestDay.count}</strong><small>次 · {bestDay.date}</small></div>
-      </div>}
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs font-black text-white/80">
-        <span>
-          {mode === "weekly" ? `${activityDateLabel(selectedWeekly.periodStart)}当周` : selected.date}
-          {" · "}{mode === "weekly" ? selectedWeekly.count : selected.count} 次练习 · {mode === "weekly"
-            ? `${selectedWeekly.count ? Math.round((selectedWeekly.correct / selectedWeekly.count) * 100) : 0}% 正确`
-            : selected.count ? `${Math.round((selected.correct / selected.count) * 100)}% 正确` : "当天暂无练习"}
-        </span>
-        <div className="flex items-center gap-2"><span>少</span>{[0, 1, 2, 3, 4].map((level) => <i key={level} className="heatmap-legend-cell" data-level={level} />)}<span>多</span></div>
-      </div>
+      )}
     </div>
   );
 }
 
 export function MiniTrend({ data }: { data: Array<{ date: string; accuracy: number; total: number }> }) {
-  if (!data.length) return <p className="text-neo-black/60 font-bold">暂无趋势数据</p>;
+  if (!data.length) return <p className="text-ui-black/60 font-bold">暂无趋势数据</p>;
   const maxTotal = Math.max(...data.map((d) => d.total), 1);
   return (
-    <div className="flex h-40 items-end gap-2 border-4 border-neo-black bg-white p-4 shadow-neo">
+    <div className="flex h-40 items-end gap-2 border border-ui-black bg-white p-4 shadow-soft">
       {data.map((d) => (
         <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.accuracy}% 正确 (${d.total} 次)`}>
-          <div className="relative w-full flex-1 border-x-2 border-neo-black/10 bg-neo-muted/30">
+          <div className="relative w-full flex-1 border-x-2 border-ui-black/10 bg-ui-muted/30">
             <div
-              className="absolute bottom-0 w-full bg-neo-accent border-t-4 border-neo-black"
+              className="absolute bottom-0 w-full bg-ui-accent border-t border-ui-black"
               style={{ height: `${Math.max(4, (d.total / maxTotal) * 100)}%` }}
             />
           </div>

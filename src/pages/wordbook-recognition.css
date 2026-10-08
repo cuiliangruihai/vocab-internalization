@@ -1,0 +1,173 @@
+.wordbook-recognition-grid {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 8px;
+}
+
+.wordbook-recognition-empty-state {
+  color: var(--studio-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  grid-column: 1 / -1;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.wordbook-recognition-entry {
+  align-items: center;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 9px;
+  display: flex;
+  gap: 4px;
+  min-height: 46px;
+  min-width: 0;
+  padding: 4px;
+  transition: background-color var(--studio-motion-fast) var(--studio-ease-standard), border-color var(--studio-motion-fast) var(--studio-ease-standard);
+}
+
+.wordbook-recognition-entry.is-selected {
+  background: var(--studio-soft-green);
+  border-color: var(--studio-green);
+}
+
+.studio-root .wordbook-recognition-entry > button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--studio-ink) !important;
+  min-width: 0;
+  padding: 0;
+}
+
+.studio-root .wordbook-recognition-entry > button:hover:not(:disabled) {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.studio-root .wordbook-recognition-check {
+  align-items: center;
+  border-radius: 5px !important;
+  display: flex;
+  flex: 0 0 25px;
+  height: 28px;
+  justify-content: center;
+  width: 25px;
+}
+
+.wordbook-recognition-check-mark {
+  align-items: center;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 4px;
+  color: transparent;
+  display: flex;
+  font-size: 10px;
+  font-weight: 800;
+  height: 17px;
+  justify-content: center;
+  width: 17px;
+}
+
+.wordbook-recognition-check-mark.is-selected {
+  background: var(--studio-green);
+  border-color: var(--studio-green);
+  color: white;
+}
+
+.studio-root .wordbook-recognition-word {
+  align-items: flex-start;
+  border-radius: 5px !important;
+  cursor: pointer;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 34px;
+  text-align: left;
+}
+
+.wordbook-recognition-word strong,
+.wordbook-recognition-meaning {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.wordbook-recognition-word strong {
+  color: var(--studio-ink);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 17px;
+}
+
+.wordbook-recognition-meaning {
+  color: var(--studio-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  max-height: 42px;
+  overflow: auto;
+}
+
+.wordbook-recognition-status {
+  background: var(--studio-soft-surface);
+  border-radius: 999px;
+  color: var(--studio-muted);
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 5px;
+  white-space: nowrap;
+}
+
+.wordbook-recognition-status.is-known {
+  background: var(--studio-soft-green);
+  color: var(--studio-green-dark);
+}
+
+.wordbook-recognition-status.is-reviewed {
+  background: #fff4dd;
+  color: #825d16;
+}
+
+.studio-root .wordbook-recognition-open-card {
+  align-items: center;
+  border-radius: 5px !important;
+  color: var(--studio-muted) !important;
+  display: flex;
+  flex: 0 0 25px;
+  height: 28px;
+  justify-content: center;
+  width: 25px;
+}
+
+.studio-root .wordbook-recognition-open-card:hover:not(:disabled) {
+  color: var(--studio-green) !important;
+}
+
+@media (min-width: 520px) {
+  .wordbook-recognition-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  .wordbook-recognition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1240px) {
+  .wordbook-recognition-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (max-width: 380px) {
+  .wordbook-recognition-grid { gap: 4px; padding: 6px; }
+  .wordbook-recognition-entry { gap: 2px; padding: 3px; }
+  .wordbook-recognition-status { display: none; }
+  .studio-root .wordbook-recognition-check,
+  .studio-root .wordbook-recognition-open-card { flex-basis: 22px; width: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wordbook-recognition-entry { transition: none; }
+}

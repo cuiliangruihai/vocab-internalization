@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>一次请求的路线速查卡</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Reference · 请求路线</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">看代码时放在旁边</p>
+      <h1>一次请求的路线</h1>
+      <p class="dek">遇到陌生文件时，先问：它是在发请求、接请求、处理规则，还是保存数据？</p>
+    </header>
+    <main>
+      <nav class="toc">
+        <strong>本页</strong>
+        <a href="#map">路线</a>
+        <a href="#words">词语</a>
+        <a href="#code">代码写法</a>
+        <a href="../lessons/0004-one-request.html">课程 04</a>
+      </nav>
+      <article>
+        <section id="map">
+          <h2>先看大方向</h2>
+          <div class="formula"><span>页面发请求</span><b>→</b><span>路由接请求</span><b>→</b><span>服务做决定</span><b>→</b><span>数据库存数据</span><b>→</b><span>页面显示结果</span></div>
+          <div class="grid">
+            <div class="card"><div class="label">前端页面</div><p>用户看见和操作的部分。本项目例子：<code>src/pages/Dashboard.tsx</code>。</p></div>
+            <div class="card"><div class="label">后端路由</div><p>网址对应的入口，读取请求并调用后端工作。本项目例子：<code>api/routers/practice.py</code>。</p></div>
+            <div class="card"><div class="label">后端服务</div><p>负责某类业务规则。本项目例子：<code>api/services/daily_plan.py</code>。</p></div>
+            <div class="card"><div class="label">数据库</div><p>长期保存应用数据的地方。本项目使用 SQLite。</p></div>
+          </div>
+        </section>
+        <section id="words">
+          <h2>几个常见词</h2>
+          <ol class="steps">
+            <li><strong>请求：</strong>页面向后端提出的一件事，例如“给我今日练习”。</li>
+            <li><strong>路由：</strong>根据请求的网址找到后端入口。</li>
+            <li><strong>服务：</strong>放业务规则的代码，例如“怎样准备今日练习”。</li>
+            <li><strong>数据库：</strong>保存和查找数据的地方。</li>
+            <li><strong>响应：</strong>后端处理后交还给页面的结果。</li>
+            <li><strong>JSON：</strong>一种常见的数据写法，方便不同程序交换信息。</li>
+          </ol>
+          <div class="callout"><p><strong>阅读代码的小窍门：</strong>先沿着调用方向读，看到函数调用就找它定义在哪里。暂时跳过类型写法、装饰器和复杂 SQL，先回答“这一层负责什么”。</p></div>
+          <p><a href="../lessons/0004-one-request.html">返回课程 04：先看懂一次请求</a> · 下一步可学 <a href="../lessons/0005-deep-modules.html">课程 05：深模块</a>。</p>
+        </section>
+        <section id="code">
+          <h2>读代码时先认这几种写法</h2>
+          <pre><code>def add(a, b):
+    result = a + b
+    return result
+
+answer = add(2, 3)</code></pre>
+          <p>第一行定义函数。第二、三行在函数运行时计算并交回结果。最后一行调用函数，把结果存进变量 <code>answer</code>。</p>
+          <div class="grid">
+            <div class="card"><div class="label">定义函数</div><p><code>def add(a, b):</code>。写出一个稍后可以调用的操作，以及它需要的信息。</p></div>
+            <div class="card"><div class="label">函数调用</div><p><code>get_plan(conn, user_id)</code>。函数名后面的括号表示调用它，括号里写这次交给它的信息。</p></div>
+            <div class="card"><div class="label">保存结果</div><p><code>answer = add(2, 3)</code>。等号右边先运行，结果暂存在左边名为 <code>answer</code> 的变量里。</p></div>
+            <div class="card"><div class="label">交回结果</div><p><code>return result</code>。把结果交还给调用当前函数的那一层。</p></div>
+            <div class="card"><div class="label">命名输入</div><p><code>user_id=user_id</code>。左边是接收信息的名称，右边是当前已有的值。</p></div>
+          </div>
+          <p class="small">先找函数名、括号、等号和 <code>return</code>，暂时跳过类型标注、装饰器和数据库细节。</p>
+        </section>
+        <footer>用途：读代码时快速定位页面、路由、服务和数据库的职责。</footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

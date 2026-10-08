@@ -11,6 +11,8 @@ def test_stats_returns_dashboard_sections(tmp_path, monkeypatch):
             "text": "maintain motivation",
             "item_type": "collocation",
             "meaning_zh": "保持动力",
+            "primary_skill": "spelling",
+            "practice_skills": ["spelling", "reading"],
         },
     ).json()["id"]
     tasks = client.post(f"/api/items/{item_id}/practice").json()["tasks"]
@@ -28,6 +30,9 @@ def test_stats_returns_dashboard_sections(tmp_path, monkeypatch):
     assert len(stats["heatmap"]) == 365
     assert stats["heatmap"][-1]["count"] == 1
     assert stats["weak_items"][0]["text"] == "maintain motivation"
+    assert stats["weak_items"][0]["average_score"] == 7.5
+    assert stats["weak_items"][0]["weakest_skill"] == "reading"
+    assert stats["weak_items"][0]["next_review_at"] is not None
 
 
 def test_stats_activity_view_returns_only_dashboard_data(tmp_path, monkeypatch):
@@ -38,6 +43,8 @@ def test_stats_activity_view_returns_only_dashboard_data(tmp_path, monkeypatch):
             "text": "maintain motivation",
             "item_type": "collocation",
             "meaning_zh": "保持动力",
+            "primary_skill": "spelling",
+            "practice_skills": ["spelling"],
         },
     ).json()["id"]
     task = next(
@@ -66,6 +73,20 @@ def test_stats_respects_cet4_6_practice_scope(tmp_path, monkeypatch):
             "practice": {"item_scope": "cet4_6_only", "mixed_skills": ["reading"]},
         },
     )
+    from datetime import datetime, timezone
+    from api import deps
+    from api.services.study_calendar import study_day, study_day_start
+    with deps.connect() as conn:
+        due_at = study_day_start(study_day(datetime.now(timezone.utc))).isoformat()
+        conn.execute(
+            """UPDATE learning_items SET started_at = ? WHERE text = 'apple'""",
+            (due_at,),
+        )
+        conn.execute(
+            """UPDATE item_skill_states SET review_count = 1, next_review_at = ?
+               WHERE item_id = (SELECT id FROM learning_items WHERE text = 'apple')""",
+            (due_at,),
+        )
 
     scoped = client.get("/api/stats").json()
     assert scoped["summary"]["total_items"] == 1

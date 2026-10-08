@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from api import config
 from api import deps
 from api.routers import auth
-from api.schemas import ItemCreate, WordBookBoost, WordBookEnrichRequest, WordBookRandomAdd, WordBookRecognize, WordBookSettings
-from api.services import agent as agent_service
+from api.schemas import ItemCreate, WordBookBoost, WordBookEnrichRequest, WordBookQuickReviewRestore, WordBookRandomAdd, WordBookRecognize, WordBookSettings
 from api.services import items as items_service
+from api.services import learning_progress as learning_progress_service
+from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
 from api.services import pronunciation as pronunciation_service
 from api.services import wordbook as wordbook_service
+from api.services import wordbook_workflow as wordbook_workflow_service
 from api.utils import normalize_term, parse_phonetic_parts
 
 router = APIRouter()
@@ -98,8 +100,8 @@ def start_word_book(payload: WordBookSettings | None = None, user_id: str | None
 def add_random_word_book_items(payload: WordBookRandomAdd, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     with deps.connect() as conn:
         selected_book_id = _resolve_book_id(conn, payload.book_id)
-        _save_progress(conn, user_id, payload.count, True, selected_book_id)
         result = wordbook_service.add_random_words(conn, payload.count, deps.load_env_file, user_id, selected_book_id)
+        _save_progress(conn, user_id, payload.count, True, selected_book_id)
         return {
             **result,
             "word_book": wordbook_service.word_book_overview(conn, user_id, selected_book_id),
@@ -115,51 +117,32 @@ def update_word_book_settings(payload: WordBookSettings, user_id: str | None = D
 
 
 @router.get("/api/wordbook/entries")
-def list_word_book_entries(book_id: str | None = None, search: str | None = None, page: int = 1, limit: int = 50, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+def list_word_book_entries(
+    book_id: str | None = None,
+    search: str | None = None,
+    page: int = 1,
+    limit: int = 50,
+    queue: str = "todo",
+    user_id: str | None = Depends(auth.optional_user),
+) -> dict[str, Any]:
     page = max(1, page)
     limit = max(1, min(limit, 100))
-    term = (search or "").strip().lower()
-    where = "WHERE word_book_entries.book_id = ?"
+    try:
+        wordbook_workflow_service.validate_word_book_queue(queue)
+    except wordbook_workflow_service.InvalidWordBookQueue:
+        raise HTTPException(status_code=400, detail="无效的词书处理队列")
 
     with deps.connect() as conn:
         selected_book_id = _resolve_book_id(conn, book_id)
-        params: list[Any] = [selected_book_id]
-        if term:
-            where += " AND word_book_entries.text LIKE ?"
-            params.append(f"%{term}%")
-        total = conn.execute(f"SELECT COUNT(*) AS count FROM word_book_entries {where}", params).fetchone()["count"]
-        rows = conn.execute(
-            f"""
-            SELECT word_book_entries.text, word_book_entries.position,
-                   learning_items.id AS item_id,
-                   COALESCE(NULLIF(learning_items.meaning_zh, '待补充释义'), word_book_entries.meaning_zh) AS meaning_zh,
-                   word_book_entries.phonetic, word_book_entries.phonetic_parts,
-                   word_book_entries.example_sentence, word_book_entries.example_translation,
-                   COALESCE(word_book_entries.enrichment_status, 'pending') AS enrichment_status
-            FROM word_book_entries
-            LEFT JOIN learning_items ON lower(trim(learning_items.text)) = word_book_entries.text AND learning_items.user_id IS ?
-            {where}
-            ORDER BY word_book_entries.position ASC
-            LIMIT ? OFFSET ?
-            """,
-            [user_id, *params, limit, (page - 1) * limit],
-        ).fetchall()
-        entries = []
-        for row in rows:
-            item_id = row["item_id"]
-            entries.append({
-                "text": row["text"],
-                "position": row["position"],
-                "item_id": item_id,
-                "meaning_zh": row["meaning_zh"],
-                "phonetic": row["phonetic"],
-                "phonetic_parts": row["phonetic_parts"],
-                "example_sentence": row["example_sentence"],
-                "example_translation": row["example_translation"],
-                "enrichment_status": row["enrichment_status"],
-                "skills": items_service.get_skill_scores(conn, item_id) if item_id else {},
-            })
-        return {"entries": entries, "total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit}
+        return wordbook_workflow_service.list_word_book_entries(
+            conn,
+            selected_book_id,
+            search=search,
+            page=page,
+            limit=limit,
+            queue=queue,
+            user_id=user_id,
+        )
 
 
 @router.get("/api/wordbook/audio")
@@ -202,7 +185,7 @@ def pause_word_book_enrichment(book_id: str | None = None) -> dict[str, Any]:
 @router.post("/api/wordbook/boost")
 def boost_word_book_items(payload: WordBookBoost, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     item_ids = list(dict.fromkeys(payload.item_ids))
-    entry_texts = list(dict.fromkeys(text.strip().lower() for text in payload.entry_texts if text.strip()))
+    entry_texts = list(dict.fromkeys(normalize_term(text) for text in payload.entry_texts if normalize_term(text)))
     skills = list(dict.fromkeys(payload.skills))
     with deps.connect() as conn:
         selected_book_id = _resolve_book_id(conn, payload.book_id)
@@ -221,57 +204,58 @@ def boost_word_book_items(payload: WordBookBoost, user_id: str | None = Depends(
             valid_ids.extend(row["id"] for row in rows)
 
         existing_rows = conn.execute(
-            "SELECT id, lower(trim(text)) AS normalized_text FROM learning_items WHERE user_id IS ?",
+            "SELECT * FROM learning_items WHERE user_id IS ?",
             (user_id,),
         ).fetchall()
-        existing_by_text = {row["normalized_text"]: row["id"] for row in existing_rows}
+        existing_by_text = {normalize_term(row["text"]): dict(row) for row in existing_rows}
+        book = conn.execute("SELECT name FROM word_books WHERE id = ?", (selected_book_id,)).fetchone()
+        persistence = SQLiteIntakePersistence(deps.DB_PATH)
         skipped_texts: list[str] = []
         for text in entry_texts:
-            if text in existing_by_text:
-                valid_ids.append(existing_by_text[text])
-                continue
-            lookup = None
-            if deps.load_env_file:
-                lookup, _provider = agent_service.sensenova_lookup(text, deps.load_env_file)
-            if not lookup:
-                lookup = agent_service.normalize_lookup_result(text, {"text": text})
-            if lookup["meaning_zh"] == "待补充释义":
+            existing = existing_by_text.get(text)
+            intake_result = intake_learning_item(
+                ItemCreate(
+                    text=existing["text"] if existing else text,
+                    item_type=existing["item_type"] if existing else ("phrase" if " " in text else "word"),
+                    meaning_zh=existing["meaning_zh"] if existing else "待补充释义",
+                    phonetic=existing["phonetic"] if existing else None,
+                    phonetic_parts=parse_phonetic_parts(existing["phonetic_parts"]) if existing else None,
+                    example_sentence=existing["example_sentence"] if existing else None,
+                    example_translation=existing["example_translation"] if existing else None,
+                    priority="core",
+                    note=existing["note"] if existing else f"由 {book['name'] if book else '词书'} 批量纳入学习",
+                ),
+                user_id=user_id,
+                source_type="wordbook",
+                persistence=persistence,
+                load_env=deps.load_env_file,
+                explicit_priority=False,
+                explicit_import=False,
+                allow_new_sense=False,
+            )
+            if intake_result["outcome"] == "skipped":
                 skipped_texts.append(text)
                 continue
-            item = items_service.create_learning_item(
-                conn,
-                ItemCreate(
-                    text=lookup["text"],
-                    item_type=lookup["item_type"],
-                    meaning_zh=lookup["meaning_zh"],
-                    phonetic=lookup.get("phonetic"),
-                    phonetic_parts=lookup.get("phonetic_parts"),
-                    example_sentence=lookup.get("example_sentence"),
-                    example_translation=lookup.get("example_translation"),
-                    priority="core",
-                    note=f"由 {conn.execute('SELECT name FROM word_books WHERE id = ?', (selected_book_id,)).fetchone()['name']} 批量纳入学习",
-                ),
-                user_id,
-                source_type="wordbook",
-            )
-            existing_by_text[text] = item["id"]
+            item = intake_result["item"]
+            existing_by_text[text] = item
             valid_ids.append(item["id"])
 
         valid_ids = list(dict.fromkeys(valid_ids))
-        skill_placeholders = ", ".join("?" for _ in skills)
+        operation_time = learning_progress_service.current_time()
         if valid_ids:
-            valid_placeholders = ", ".join("?" for _ in valid_ids)
-            conn.execute(
-                f"""
-                UPDATE item_skill_states
-                SET score = CASE WHEN score < 60 THEN 60 ELSE score END,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE item_id IN ({valid_placeholders}) AND skill IN ({skill_placeholders})
-                """,
-                [*valid_ids, *skills],
-            )
             for item_id in valid_ids:
-                items_service.refresh_item_status(conn, item_id)
+                item = conn.execute(
+                    "SELECT priority FROM learning_items WHERE id = ? AND user_id IS ?",
+                    (item_id, user_id),
+                ).fetchone()
+                if not item or item["priority"] == "skip":
+                    continue
+                for skill in skills:
+                    if not items_service.ensure_practice_skill(conn, item_id, skill, user_id):
+                        continue
+                    learning_progress_service.record_self_report(
+                        conn, item_id, skill, user_id, operation_time
+                    )
         return {
             "updated_items": len(valid_ids),
             "enrolled_items": len([item_id for item_id in valid_ids if item_id not in item_ids]),
@@ -283,107 +267,43 @@ def boost_word_book_items(payload: WordBookBoost, user_id: str | None = Depends(
 
 @router.post("/api/wordbook/recognize")
 def recognize_word_book_items(payload: WordBookRecognize, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
-    """Bulk-mark words the learner already knows without making model calls.
+    """Bulk-mark words the learner already knows while completing missing meanings.
 
     The submitted terms must come from the selected word book.  New learning
-    items are built from the word book's local enrichment data and get the
-    lighter ``recognize`` priority, then their reading score is raised to at
-    least 60.  Existing items keep their current priority and higher scores.
+    items reuse enriched word-book data where available, use the shared intake
+    lookup when needed, get the lighter ``recognize`` priority, and have their
+    reading recognition score is raised to at least the mastery threshold.
+    Existing higher reading scores and other skill scores are preserved.
     """
-    entry_texts = list(dict.fromkeys(normalize_term(text) for text in payload.entry_texts if normalize_term(text)))
-    if not entry_texts:
-        raise HTTPException(status_code=400, detail="请先输入要标记的词")
+    try:
+        entry_texts, not_known_texts = wordbook_workflow_service.normalize_recognition_texts(
+            payload.entry_texts,
+            payload.not_known_texts,
+        )
+    except wordbook_workflow_service.EmptyWordBookRecognition:
+        raise HTTPException(status_code=400, detail="请先选择或输入要处理的词")
 
     with deps.connect() as conn:
         selected_book_id = _resolve_book_id(conn, payload.book_id)
-        book = conn.execute("SELECT name FROM word_books WHERE id = ?", (selected_book_id,)).fetchone()
-        book_name = book["name"] if book else "词书"
-        entry_rows = conn.execute(
-            """
-            SELECT text, meaning_zh, phonetic, phonetic_parts,
-                   example_sentence, example_translation,
-                   COALESCE(enrichment_status, 'pending') AS enrichment_status
-            FROM word_book_entries
-            WHERE book_id = ?
-            """,
-            (selected_book_id,),
-        ).fetchall()
-        entries_by_text = {normalize_term(row["text"]): row for row in entry_rows}
-        existing_rows = conn.execute(
-            "SELECT id, text, priority FROM learning_items WHERE user_id IS ?",
-            (user_id,),
-        ).fetchall()
-        existing_by_text = {normalize_term(row["text"]): row for row in existing_rows}
+        return wordbook_workflow_service.recognize_word_book_entries(
+            conn,
+            selected_book_id,
+            entry_texts,
+            not_known_texts=not_known_texts,
+            user_id=user_id,
+        )
 
-        valid_ids: list[str] = []
-        created_count = 0
-        already_enrolled_count = 0
-        not_found_texts: list[str] = []
-        incomplete_texts: list[str] = []
-        skipped_texts: list[str] = []
 
-        for text in entry_texts:
-            existing = existing_by_text.get(text)
-            if existing:
-                if existing["priority"] == "skip":
-                    skipped_texts.append(text)
-                    continue
-                items_service.create_skill_states(conn, existing["id"], existing["priority"], user_id)
-                valid_ids.append(existing["id"])
-                already_enrolled_count += 1
-                continue
-
-            entry = entries_by_text.get(text)
-            if not entry:
-                not_found_texts.append(text)
-                continue
-            meaning = (entry["meaning_zh"] or "").strip()
-            if not meaning or meaning in {"待补充释义", "正在补全释义…", "释义暂时不可用"}:
-                incomplete_texts.append(text)
-                continue
-
-            item = items_service.create_learning_item(
-                conn,
-                ItemCreate(
-                    text=entry["text"],
-                    item_type="phrase" if " " in entry["text"] else "word",
-                    meaning_zh=meaning,
-                    phonetic=entry["phonetic"],
-                    phonetic_parts=parse_phonetic_parts(entry["phonetic_parts"]),
-                    example_sentence=entry["example_sentence"],
-                    example_translation=entry["example_translation"],
-                    priority="recognize",
-                    note=f"由 {book_name} 快速标记为认识",
-                ),
-                user_id,
-            )
-            existing_by_text[text] = {"id": item["id"], "text": item["text"], "priority": "recognize"}
-            valid_ids.append(item["id"])
-            created_count += 1
-
-        if valid_ids:
-            placeholders = ", ".join("?" for _ in valid_ids)
-            conn.execute(
-                f"""
-                UPDATE item_skill_states
-                SET score = CASE WHEN score < 60 THEN 60 ELSE score END,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE item_id IN ({placeholders})
-                  AND user_id IS ?
-                  AND skill = 'reading'
-                """,
-                [*valid_ids, user_id],
-            )
-            for item_id in valid_ids:
-                items_service.refresh_item_status(conn, item_id)
-
-        return {
-            "recognized_count": len(valid_ids),
-            "created_count": created_count,
-            "already_enrolled_count": already_enrolled_count,
-            "not_found_texts": not_found_texts,
-            "incomplete_texts": incomplete_texts,
-            "skipped_texts": skipped_texts,
-            "reading_score": 60,
-            "items": valid_ids,
-        }
+@router.post("/api/wordbook/quick-review/restore")
+def restore_word_book_quick_review(
+    payload: WordBookQuickReviewRestore,
+    user_id: str | None = Depends(auth.optional_user),
+) -> dict[str, Any]:
+    with deps.connect() as conn:
+        selected_book_id = _resolve_book_id(conn, payload.book_id)
+        return wordbook_workflow_service.restore_word_book_quick_review(
+            conn,
+            selected_book_id,
+            payload.entry_texts,
+            user_id,
+        )

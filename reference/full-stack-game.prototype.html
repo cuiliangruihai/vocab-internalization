@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>全栈值班室 · 请求超时事故</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20261f;
+      --muted: #687066;
+      --line: #dce1d7;
+      --paper: #f2f4ef;
+      --panel: #fff;
+      --deep: #253229;
+      --deep-2: #34443a;
+      --accent: #d1f274;
+      --accent-ink: #28331c;
+      --soft: #f6f8f1;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button { font: inherit; }
+    .topbar {
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 max(24px, calc((100vw - 1220px) / 2));
+      color: #f4f6f0;
+      background: var(--deep);
+      font-size: 13px;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 680; letter-spacing: .02em; }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 25px;
+      height: 25px;
+      border-radius: 7px;
+      color: var(--accent-ink);
+      background: var(--accent);
+      font-size: 14px;
+      font-weight: 900;
+    }
+    .topbar-note { color: #c4cdc2; }
+    main { width: min(1220px, calc(100% - 40px)); margin: 0 auto; padding: 34px 0 60px; }
+    .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; margin-bottom: 25px; }
+    .eyebrow, .kicker { margin: 0 0 10px; color: #657061; font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .hero h1 { max-width: 730px; margin: 0; font-size: clamp(30px, 4.1vw, 50px); line-height: 1.04; letter-spacing: -.055em; }
+    .hero-copy { max-width: 680px; margin: 14px 0 0; color: #5c655b; font-size: 15px; line-height: 1.65; }
+    .mission-stamp { flex: none; min-width: 152px; padding: 13px 15px; border: 1px solid #cfd6c9; border-radius: 12px; background: #e9eee5; }
+    .mission-stamp b { display: block; font-family: var(--mono); font-size: 13px; }
+    .mission-stamp span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .state-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; overflow: hidden; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--line); }
+    .state-cell { min-height: 82px; padding: 14px 17px; background: #fff; }
+    .state-label { display: block; margin-bottom: 8px; color: #747d72; font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+    .state-value { font-size: 14px; font-weight: 720; line-height: 1.35; }
+    .state-value.mono { font-family: var(--mono); font-size: 13px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(340px, .92fr); gap: 18px; align-items: start; }
+    .left-stack, .right-stack { display: grid; gap: 18px; }
+    .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 2px 8px rgb(32 38 31 / 3%); }
+    .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; }
+    .panel-head h2, .panel-head h3 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+    .panel-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .panel-label { color: #748071; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+    .flow-wrap { padding: 2px 20px 20px; }
+    .flow { display: grid; grid-template-columns: 1fr 22px 1fr 22px 1fr 22px 1fr; align-items: center; gap: 6px; }
+    .node {
+      min-height: 101px;
+      padding: 13px 12px 12px;
+      border: 1px solid #dfe4db;
+      border-radius: 11px;
+      background: #fbfcfa;
+    }
+    .node.active { border-color: #7f963d; background: var(--soft); box-shadow: inset 0 0 0 1px #a5c55d; }
+    .node-index { color: #859080; font-family: var(--mono); font-size: 10px; }
+    .node-name { display: block; margin-top: 9px; font-size: 13px; font-weight: 760; }
+    .node-caption { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .flow-arrow { color: #879083; text-align: center; font-size: 16px; }
+    .return-line { display: flex; align-items: center; gap: 9px; justify-content: flex-end; margin: 10px 2px 0; color: #687365; font-size: 11px; }
+    .return-line::before { width: 35%; height: 1px; background: #cbd2c7; content: ""; }
+    .callout {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 16px;
+      padding: 11px 13px;
+      border-radius: 9px;
+      background: #f4f6f1;
+      color: #475044;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .callout strong { color: var(--ink); }
+    .callout-mark { flex: none; color: #6c852f; font-family: var(--mono); font-weight: 800; }
+    .mission { padding-bottom: 17px; }
+    .mission-intro { padding: 0 20px 15px; }
+    .mission-intro .kicker { margin-bottom: 7px; }
+    .mission-intro h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -.04em; }
+    .mission-intro p { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .objective { margin: 0 20px 16px; padding: 12px 13px; border-left: 3px solid #8aa748; border-radius: 0 8px 8px 0; background: var(--soft); }
+    .objective span { display: block; margin-bottom: 4px; color: #65705f; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+    .objective b { font-size: 13px; line-height: 1.45; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 20px; }
+    .tab {
+      min-height: 38px;
+      padding: 8px 5px;
+      border: 1px solid #e0e4dc;
+      border-radius: 8px;
+      color: #596256;
+      background: #f7f8f5;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 720;
+    }
+    .tab[aria-selected="true"] { border-color: var(--deep); color: #fff; background: var(--deep); }
+    .scenario { margin: 13px 20px 0; padding: 13px; border: 1px solid #e4e8e1; border-radius: 10px; }
+    .scenario p { min-height: 40px; margin: 0 0 10px; color: #535d51; font-size: 12px; line-height: 1.55; }
+    .step-row { display: flex; align-items: center; gap: 9px; min-height: 31px; color: #748071; font-size: 11px; }
+    .step-dot { display: grid; flex: none; place-items: center; width: 19px; height: 19px; border: 1px solid #d1d8cc; border-radius: 50%; font-family: var(--mono); font-size: 10px; }
+    .step-row.done { color: var(--ink); }
+    .step-row.done .step-dot, .step-row.current .step-dot { border-color: #a8ca5a; color: var(--accent-ink); background: var(--accent); }
+    .step-row.current { color: var(--ink); font-weight: 740; }
+    .scenario-feedback { min-height: 34px; margin: 8px 0 10px !important; padding-top: 7px; border-top: 1px solid #e7ebe4; color: #566345 !important; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 39px;
+      padding: 9px 12px;
+      border: 1px solid #cfd6ca;
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 720;
+    }
+    .button:hover { background: #f5f7f2; }
+    .button.primary { border-color: var(--deep); color: #fff; background: var(--deep); }
+    .button.primary:hover { background: var(--deep-2); }
+    .button.accent { border-color: var(--accent); color: var(--accent-ink); background: var(--accent); }
+    .button.quiet { min-height: 32px; padding: 6px 9px; font-size: 11px; }
+    .button:focus-visible, .tab:focus-visible, summary:focus-visible { outline: 3px solid #91ab50; outline-offset: 2px; }
+    .button:disabled { cursor: default; opacity: .55; }
+    .scenario-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .scenario-actions .button { flex: 1; }
+    .freeplay { padding: 14px 20px 0; }
+    .freeplay-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .freeplay-head strong { font-size: 12px; }
+    .freeplay-head span { color: var(--muted); font-size: 10px; }
+    .free-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .ledger { margin-top: 18px; }
+    .ledger-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(220px, .85fr); gap: 20px; padding: 0 20px 18px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { padding: 8px 9px; border-bottom: 1px solid var(--line); color: #73806f; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+    td { padding: 10px 9px; border-bottom: 1px solid #edf0eb; font-size: 12px; }
+    td.mono { font-family: var(--mono); font-size: 11px; }
+    .empty-row { color: #8a9387; }
+    .inventory-box { align-self: start; padding: 13px 15px; border: 1px solid var(--line); border-radius: 10px; background: #fafbf9; }
+    .inventory-box span { display: block; color: var(--muted); font-size: 11px; }
+    .inventory-box b { display: block; margin-top: 4px; font-family: var(--mono); font-size: 25px; letter-spacing: -.05em; }
+    .inventory-box p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .events-list { display: grid; gap: 0; padding: 0 20px 18px; }
+    .event { display: grid; grid-template-columns: 34px 72px 1fr; gap: 8px; padding: 10px 0; border-top: 1px solid #edf0eb; font-size: 11px; line-height: 1.45; }
+    .event-time { color: #899286; font-family: var(--mono); }
+    .event-layer { color: #5e6c54; font-weight: 760; }
+    .event-copy { color: #495247; }
+    .event.empty { display: block; color: #838c80; }
+    .learnback { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; margin-top: 18px; padding: 18px 20px; border: 1px solid #d7dece; border-radius: 13px; background: #e9eee4; }
+    .learnback h2 { margin: 0; font-size: 15px; }
+    .learnback p { margin: 5px 0 0; color: #596454; font-size: 12px; line-height: 1.55; }
+    .learnback .button { white-space: nowrap; }
+    .answer { display: none; grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid #d2dacb; color: #4f5b49; font-size: 12px; line-height: 1.65; }
+    .answer.open { display: block; }
+    details.terms { margin-top: 14px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 10px; background: #fafbf9; }
+    details.terms summary { color: #4d594a; cursor: pointer; font-size: 12px; font-weight: 740; }
+    .term-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 13px; }
+    .term-grid b { display: block; margin-bottom: 4px; font-size: 11px; }
+    .term-grid span { display: block; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    footer { margin-top: 22px; color: #7c8579; font-size: 10px; line-height: 1.5; }
+    @media (max-width: 850px) {
+      main { width: min(100% - 28px, 720px); padding-top: 24px; }
+      .layout { grid-template-columns: 1fr; }
+      .hero { align-items: flex-start; }
+      .mission-stamp { margin-top: 27px; }
+    }
+    @media (max-width: 600px) {
+      .topbar { height: 52px; padding: 0 15px; }
+      .topbar-note { font-size: 11px; }
+      main { width: calc(100% - 24px); padding-top: 21px; }
+      .hero { display: block; margin-bottom: 17px; }
+      .hero h1 { font-size: 36px; }
+      .hero-copy { font-size: 13px; }
+      .mission-stamp { display: flex; align-items: center; gap: 10px; min-width: auto; width: max-content; margin-top: 13px; padding: 8px 10px; }
+      .mission-stamp span { margin-top: 0; }
+      .state-strip { grid-template-columns: repeat(2, 1fr); }
+      .state-cell { min-height: 72px; padding: 12px; }
+      .flow { grid-template-columns: 1fr; gap: 5px; }
+      .node { min-height: 68px; padding: 10px 12px; }
+      .node-name { display: inline; margin: 0 8px 0 0; }
+      .node-caption { display: inline; }
+      .flow-arrow { transform: rotate(90deg); height: 12px; line-height: 12px; }
+      .return-line { justify-content: flex-start; }
+      .return-line::before { width: 25%; }
+      .panel-head { padding: 15px 15px 12px; }
+      .flow-wrap, .freeplay { padding-right: 15px; padding-left: 15px; }
+      .mission-intro, .tabs { padding-right: 15px; padding-left: 15px; }
+      .objective { margin-right: 15px; margin-left: 15px; }
+      .scenario { margin-right: 15px; margin-left: 15px; }
+      .ledger-body { grid-template-columns: 1fr; padding-right: 12px; padding-left: 12px; }
+      .term-grid { grid-template-columns: repeat(2, 1fr); }
+      .learnback { grid-template-columns: 1fr; }
+      .learnback .button { justify-self: start; }
+      .event { grid-template-columns: 30px 64px 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><span class="brand-mark">S</span><span>STACK / LAB</span></div>
+    <span class="topbar-note">全栈开发 · 任务模拟器</span>
+  </div>
+  <main>
+    <header class="hero">
+      <div>
+        <p class="eyebrow">值班任务 01 · 请求与数据</p>
+        <h1>超时之后，别让订单加倍。</h1>
+        <p class="hero-copy">用户只点了一次下单。服务器可能已经保存成功，只是网页没收到回音。跟着一条请求走完整个系统，再亲手复现和修好重复订单。</p>
+      </div>
+      <div class="mission-stamp"><b>CASE / 001</b><span>约 2 分钟 · 可随时重开</span></div>
+    </header>
+
+    <section class="state-strip" aria-label="当前系统状态" aria-live="polite">
+      <div class="state-cell"><span class="state-label">网页看到</span><div class="state-value" id="browser-status">还没提交订单</div></div>
+      <div class="state-cell"><span class="state-label">本次请求编号</span><div class="state-value mono" id="request-key">REQ-01</div></div>
+      <div class="state-cell"><span class="state-label">服务器最近结果</span><div class="state-value" id="api-status">等待请求</div></div>
+      <div class="state-cell"><span class="state-label">数据库订单数</span><div class="state-value" id="order-count">0 笔</div></div>
+    </section>
+
+    <div class="layout">
+      <div class="left-stack">
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>一条请求穿过整个系统</h2><p>点“提交订单”后，沿着绿色节点观察它走到哪一层。</p></div>
+            <span class="panel-label">REQUEST PATH</span>
+          </div>
+          <div class="flow-wrap">
+            <div class="flow" aria-label="网页到数据库的处理路线">
+              <div class="node" data-node="browser"><span class="node-index">01 / 输入</span><strong class="node-name">网页按钮</strong><span class="node-caption">收集动作，显示结果</span></div>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <div class="node" data-node="api"><span class="node-index">02 / 入口</span><strong class="node-name">API 路由</strong><span class="node-caption">接收请求，交给规则</span></div>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <div class="node" data-node="service"><span class="node-index">03 / 规则</span><strong class="node-name">订单服务</strong><span class="node-caption">检查库存，决定结果</span></div>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <div class="node" data-node="database"><span class="node-index">04 / 保存</span><strong class="node-name">数据库</strong><span class="node-caption">写入订单和库存</span></div>
+            </div>
+            <div class="return-line"><span data-node-return>服务器的确认回到网页</span></div>
+            <div class="callout"><span class="callout-mark">观察点</span><span id="trace-summary"><strong>现在还没有请求。</strong>发起后看一看：网页、服务器和数据库分别知道什么？</span></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>现场记录</h2><p>每次操作后都会显示发生了什么，按时间从新到旧排列。</p></div>
+            <span class="panel-label">EVENT LOG</span>
+          </div>
+          <div class="events-list" id="event-log" aria-live="polite"><div class="event empty">还没有事件。开始演练，或在右侧自由操作。</div></div>
+        </section>
+      </div>
+
+      <aside class="right-stack">
+        <section class="panel mission">
+          <div class="panel-head"><div><p class="kicker">你来值班</p><h2>找出重复订单的原因</h2></div><span class="panel-label">INCIDENT 01</span></div>
+          <div class="mission-intro">
+            <p>网络不稳定时，网页没收到确认。你要判断服务器有没有完成写入，并确保同一次下单安全重试。</p>
+          </div>
+          <div class="objective"><span>本关完成目标</span><b>将同一个请求提交两次，数据库仍只保存一笔订单。</b></div>
+          <div class="tabs" role="tablist" aria-label="选择演练场景">
+            <button class="tab" type="button" role="tab" id="tab-normal" aria-selected="true" data-scenario="normal">正常请求</button>
+            <button class="tab" type="button" role="tab" id="tab-timeout" aria-selected="false" data-scenario="timeout">复现超时</button>
+            <button class="tab" type="button" role="tab" id="tab-fix" aria-selected="false" data-scenario="fix">验证修复</button>
+          </div>
+          <div class="scenario" id="scenario-panel" role="tabpanel" aria-labelledby="tab-normal">
+            <p id="scenario-description"></p>
+            <div id="scenario-steps"></div>
+            <p class="scenario-feedback" id="scenario-feedback" aria-live="polite"></p>
+            <div class="scenario-actions">
+              <button class="button primary" type="button" id="start-scenario">从头开始这一关</button>
+              <button class="button" type="button" id="do-step" disabled>执行下一步 →</button>
+            </div>
+          </div>
+          <div class="freeplay">
+            <div class="freeplay-head"><strong>自由试验</strong><span>按钮始终可用，试着换顺序</span></div>
+            <div class="free-actions">
+              <button class="button quiet" type="button" id="arm-timeout">让下一次回执丢失</button>
+              <button class="button quiet" type="button" id="toggle-dedupe">启用服务器去重</button>
+              <button class="button quiet" type="button" id="submit-order">提交 / 重试订单</button>
+              <button class="button quiet" type="button" id="new-intent">开始另一笔新订单</button>
+              <button class="button quiet" type="button" id="reset-game">重置现场</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel ledger">
+      <div class="panel-head"><div><h2>数据库里的真实记录</h2><p>网页的提示只是网页收到的信息；这里显示服务器已经保存的事实。</p></div><span class="panel-label">ORDER TABLE</span></div>
+      <div class="ledger-body">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>订单编号</th><th>请求编号</th><th>保存结果</th></tr></thead>
+            <tbody id="order-rows"><tr><td colspan="3" class="empty-row">还没有订单记录</td></tr></tbody>
+          </table>
+        </div>
+        <div class="inventory-box"><span>剩余商品库存</span><b id="inventory-count">3 件</b><p>每新建一笔订单减 1。识别出重复请求时，不应再次扣库存。</p></div>
+      </div>
+    </section>
+
+    <section class="learnback" aria-live="polite">
+      <div><h2 id="debrief-title">一分钟复盘</h2><p id="debrief-copy">试着回答：为什么网页显示超时，不代表服务器一定没保存？同一个请求编号能帮服务器做什么？</p></div>
+      <button class="button" type="button" id="show-answer">显示复盘要点</button>
+      <div class="answer" id="answer">请求发出后，服务器可能已经完成写入；响应在网络中丢失时，网页无法判断写入是否成功。重试必须带上同一个请求编号，服务器将编号和处理结果一起保存，并在同编号再次到达时返回原结果。网页禁用按钮只能改善连点体验，不能单独保证服务端只处理一次。</div>
+    </section>
+
+    <details class="terms">
+      <summary>把演练里的角色对照到全栈开发术语</summary>
+      <div class="term-grid">
+        <div><b>网页按钮</b><span>浏览器前端：收集用户动作、发出请求、呈现服务器返回的状态。</span></div>
+        <div><b>API 路由</b><span>后端 HTTP 入口：匹配地址、接收输入、调用订单业务逻辑。</span></div>
+        <div><b>订单服务</b><span>业务层：检查规则并决定是否创建订单、扣减库存。</span></div>
+        <div><b>数据库与事务</b><span>持久化数据；订单、库存和请求编号要作为一个完整操作保存。</span></div>
+      </div>
+    </details>
+    <footer>一次性可玩原型 · 状态只保存在当前页面内存中。它用简化模拟帮助看懂请求边界，不会连接真实 API 或修改真实学习数据。</footer>
+  </main>
+
+  <script>
+    // 纯状态模块：只接收状态和动作，不读取 DOM；适合之后单独验证或移入正式课程代码。
+    const OrderGame = (() => {
+      const initialState = () => ({
+        stock: 3,
+        orders: [],
+        nextOrderNumber: 201,
+        requestNumber: 1,
+        currentKeyAttempts: 0,
+        responseLossArmed: false,
+        unknownResponseKey: null,
+        sawLostResponse: false,
+        dedupeEnabled: false,
+        browserStatus: "还没提交订单",
+        apiStatus: "等待请求",
+        trace: [],
+        events: [],
+        missionResolved: false,
+        lastSummary: "现在还没有请求。发起后看一看：网页、服务器和数据库分别知道什么。"
+      });
+
+      const addEvent = (events, layer, message) => [...events, { layer, message }];
+
+      function reducer(state, action) {
+        switch (action.type) {
+          case "RESET":
+            return initialState();
+          case "ARM_TIMEOUT":
+            return {
+              ...state,
+              responseLossArmed: true,
+              apiStatus: "等待下一次请求",
+              events: addEvent(state.events, "网络", "已设定演练条件：下一次服务器确认会在回程中丢失。")
+            };
+          case "TOGGLE_DEDUPE": {
+            const dedupeEnabled = action.enabled ?? !state.dedupeEnabled;
+            return {
+              ...state,
+              dedupeEnabled,
+              apiStatus: dedupeEnabled ? "服务器去重已启用" : "服务器去重已关闭",
+              events: addEvent(state.events, "配置", dedupeEnabled
+                ? "服务器将把请求编号和订单结果一起保存；相同编号再次到达时返回原订单。"
+                : "服务器不记录请求编号；每次请求都可能新建一笔订单。")
+            };
+          }
+          case "NEW_INTENT": {
+            const requestNumber = state.requestNumber + 1;
+            const key = `REQ-${String(requestNumber).padStart(2, "0")}`;
+            return {
+              ...state,
+              requestNumber,
+              currentKeyAttempts: 0,
+              unknownResponseKey: null,
+              browserStatus: "准备提交另一笔订单",
+              apiStatus: "等待新请求",
+              trace: [],
+              lastSummary: `这是新的下单意图，编号变为 ${key}。即使商品相同，也不应把它当作刚才那次重试。`,
+              events: addEvent(state.events, "网页", `用户明确开始另一笔订单，生成新的请求编号 ${key}。`)
+            };
+          }
+          case "SUBMIT": {
+            const key = `REQ-${String(state.requestNumber).padStart(2, "0")}`;
+            const attempts = state.currentKeyAttempts + 1;
+            const isRetry = attempts > 1;
+            const priorOrder = state.dedupeEnabled
+              ? state.orders.find((order) => order.savedKey === key)
+              : undefined;
+            const trace = ["browser", "api", "service"];
+            let orders = state.orders;
+            let stock = state.stock;
+            let nextOrderNumber = state.nextOrderNumber;
+            let apiStatus;
+            let serverResult;
+            let events = addEvent(state.events, "网页", `${isRetry ? "再次" : "首次"}提交下单请求，编号 ${key}。`);
+            events = addEvent(events, "API", "后端入口收到请求，开始调用订单规则。");
+
+            if (priorOrder) {
+              trace.push("database");
+              apiStatus = `识别为同一次请求，返回 ${priorOrder.id}`;
+              serverResult = priorOrder.id;
+              events = addEvent(events, "订单服务", `数据库中已找到编号 ${key} 对应的结果，不重复创建订单。`);
+              events = addEvent(events, "数据库", `读取原订单 ${priorOrder.id}；订单数和库存都没有变化。`);
+            } else if (stock <= 0) {
+              apiStatus = "库存不足，没有新建订单";
+              serverResult = null;
+              events = addEvent(events, "订单服务", "库存为 0，拒绝本次下单；没有写入订单。");
+            } else {
+              const id = `O-${nextOrderNumber}`;
+              const order = { id, savedKey: state.dedupeEnabled ? key : null, displayKey: key };
+              orders = [...state.orders, order];
+              stock -= 1;
+              nextOrderNumber += 1;
+              trace.push("database");
+              apiStatus = `已保存新订单 ${id}`;
+              serverResult = id;
+              events = addEvent(events, "订单服务", "库存充足，决定创建订单并扣减 1 件。");
+              events = addEvent(events, "数据库", `保存 ${id}${state.dedupeEnabled ? ` 和请求编号 ${key}` : "（没有保存请求编号）"}，库存减为 ${stock}。`);
+            }
+
+            const responseWasLost = state.responseLossArmed;
+            let browserStatus;
+            let lastSummary;
+            if (responseWasLost) {
+              browserStatus = "没有收到确认 · 结果未知";
+              lastSummary = serverResult
+                ? `服务器已经处理 ${serverResult}，但确认在网络中丢失。网页不知道写入是否成功；这正是安全重试要解决的问题。`
+                : "服务器没有创建订单，但网页同样没收到确认。需要查看服务端结果，不能只凭网页判断。";
+              events = addEvent(events, "网络", "服务器的回执没有到达浏览器。数据库状态不会因此自动回滚。");
+            } else {
+              trace.push("browser-return");
+              browserStatus = serverResult
+                ? `已确认订单 ${serverResult}`
+                : "服务器拒绝 · 没有创建订单";
+              lastSummary = priorOrder
+                ? `网页收到了原订单 ${priorOrder.id}。编号相同，服务器把它识别成重试，没有再创建订单或扣库存。`
+                : serverResult
+                  ? `确认顺利回到网页，服务器保存了 ${serverResult}。留意网页拿到确认和数据库完成写入，是两个不同步骤。`
+                  : "服务器明确告诉网页本次没有成功；查看数据库，确认没有多出订单。";
+              events = addEvent(events, "网页", serverResult ? `收到服务器确认：${serverResult}。` : "收到库存不足的结果；没有显示成功。");
+            }
+
+            const safeRetry = Boolean(
+              priorOrder && isRetry && state.unknownResponseKey === key && state.dedupeEnabled && !responseWasLost
+            );
+            return {
+              ...state,
+              orders,
+              stock,
+              nextOrderNumber,
+              currentKeyAttempts: attempts,
+              responseLossArmed: false,
+              unknownResponseKey: responseWasLost ? key : state.unknownResponseKey,
+              sawLostResponse: state.sawLostResponse || responseWasLost,
+              browserStatus,
+              apiStatus,
+              trace,
+              events,
+              missionResolved: state.missionResolved || safeRetry,
+              lastSummary
+            };
+          }
+          default:
+            return state;
+        }
+      }
+
+      return Object.freeze({ initialState, reducer });
+    })();
+
+    const SCENARIOS = {
+      normal: {
+        title: "正常请求",
+        description: "先走一遍正常路径。关注确认如何从服务器回到网页，以及数据库什么时候发生变化。",
+        steps: [
+          { label: "提交一笔订单", action: { type: "SUBMIT" }, feedback: "看到了完整路径：网页发起请求，后端按规则处理，数据库保存，然后确认回到网页。" }
+        ],
+        done: "正常路径跑通。接下来可以试试回执丢失时，网页和数据库会不会看到不同结果。"
+      },
+      timeout: {
+        title: "复现超时",
+        description: "服务器正常保存订单，只让确认在回程中丢失。照步骤重试，检查订单数与库存。",
+        steps: [
+          { label: "设定回执丢失", action: { type: "ARM_TIMEOUT" }, feedback: "故障已布置：服务器照常工作，只有回程确认会丢失。" },
+          { label: "提交订单", action: { type: "SUBMIT" }, feedback: "数据库已有订单，网页却不知道结果。先比较两边的状态。" },
+          { label: "用相同编号重试", action: { type: "SUBMIT" }, feedback: "故障复现：服务器把重试当成新订单。订单数增加、库存再减一次。" }
+        ],
+        done: "你复现了不一致：用户只想下一单，服务器却处理了两次。试着重开“验证修复”。"
+      },
+      fix: {
+        title: "验证修复",
+        description: "让服务器记住请求编号和处理结果。丢失回执后，用同一个编号重试。",
+        steps: [
+          { label: "启用服务器去重", action: { type: "TOGGLE_DEDUPE", enabled: true }, feedback: "服务器会把请求编号与订单结果一起保存。网页单独锁按钮还不够，关键判断在服务端。" },
+          { label: "设定回执丢失", action: { type: "ARM_TIMEOUT" }, feedback: "准备验证最难判断的情况：写入已经成功，网页没收到确认。" },
+          { label: "提交订单", action: { type: "SUBMIT" }, feedback: "订单和请求编号已经保存，回执丢失。查看数据库，再决定是否重试。" },
+          { label: "用相同编号重试", action: { type: "SUBMIT" }, feedback: "修复验证通过：服务器返回原订单，没有重复写入，库存也没再减少。" }
+        ],
+        done: "同一次下单安全重试。订单编号仍只有一笔，库存只扣了一次。"
+      }
+    };
+
+    let state = OrderGame.initialState();
+    let selectedScenario = "normal";
+    let scenarioStep = -1;
+    let feedbackText = "先选一个演练场景，再点击“从头开始这一关”。";
+    const $ = (selector) => document.querySelector(selector);
+
+    function dispatch(action) {
+      state = OrderGame.reducer(state, action);
+      render();
+    }
+
+    function renderScenario() {
+      const scenario = SCENARIOS[selectedScenario];
+      const started = scenarioStep >= 0;
+      $("#scenario-description").textContent = scenario.description;
+      $("#scenario-panel").setAttribute("aria-labelledby", `tab-${selectedScenario}`);
+      $("#scenario-steps").innerHTML = scenario.steps.map((step, index) => {
+        const done = started && index < scenarioStep;
+        const current = started && index === scenarioStep;
+        return `<div class="step-row ${done ? "done" : ""} ${current ? "current" : ""}"><span class="step-dot">${done ? "✓" : index + 1}</span><span>${step.label}</span></div>`;
+      }).join("");
+      $("#scenario-feedback").textContent = feedbackText;
+      $("#do-step").disabled = !started || scenarioStep >= scenario.steps.length;
+      $("#do-step").textContent = started && scenarioStep >= scenario.steps.length ? "本关完成 ✓" : "执行下一步 →";
+      $("#start-scenario").textContent = started ? "重新开始这一关" : "从头开始这一关";
+    }
+
+    function render() {
+      const key = `REQ-${String(state.requestNumber).padStart(2, "0")}`;
+      $("#browser-status").textContent = state.browserStatus;
+      $("#request-key").textContent = key;
+      $("#api-status").textContent = state.apiStatus;
+      $("#order-count").textContent = `${state.orders.length} 笔`;
+      $("#inventory-count").textContent = `${state.stock} 件`;
+      $("#trace-summary").innerHTML = `<strong>${state.missionResolved ? "修复验证通过。" : "当前结果。"}</strong> ${state.lastSummary}`;
+      $("#toggle-dedupe").textContent = state.dedupeEnabled ? "关闭服务器去重" : "启用服务器去重";
+      document.querySelectorAll("[data-node]").forEach((node) => {
+        node.classList.toggle("active", state.trace.includes(node.dataset.node));
+      });
+      $("[data-node-return]").textContent = state.trace.includes("browser-return")
+        ? "确认已回到网页"
+        : state.trace.includes("database") ? "服务器已经写入；确认没有回到网页" : "服务器的确认回到网页";
+
+      const body = $("#order-rows");
+      body.innerHTML = state.orders.length
+        ? state.orders.map((order) => `<tr><td class="mono">${order.id}</td><td class="mono">${order.displayKey}${order.savedKey ? " · 已保存" : " · 未保存"}</td><td>${order.savedKey ? "可识别同编号重试" : "新建记录"}</td></tr>`).join("")
+        : '<tr><td colspan="3" class="empty-row">还没有订单记录</td></tr>';
+
+      const eventLog = $("#event-log");
+      eventLog.innerHTML = state.events.length
+        ? [...state.events].reverse().slice(0, 7).map((event, index) => `<div class="event"><span class="event-time">#${String(state.events.length - index).padStart(2, "0")}</span><span class="event-layer">${event.layer}</span><span class="event-copy">${event.message}</span></div>`).join("")
+        : '<div class="event empty">还没有事件。开始演练，或在右侧自由操作。</div>';
+
+      if (state.missionResolved) {
+        $("#debrief-title").textContent = "事故已修复 · 说出你发现的规则";
+        $("#debrief-copy").textContent = "现在试着向队友解释：浏览器超时和服务器写入是什么关系？为什么请求编号要由服务器保存？";
+      }
+      renderScenario();
+    }
+
+    document.querySelectorAll("[data-scenario]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        selectedScenario = tab.dataset.scenario;
+        scenarioStep = -1;
+        feedbackText = "先点击“从头开始这一关”。演练会回到统一的初始状态。";
+        document.querySelectorAll("[data-scenario]").forEach((item) => item.setAttribute("aria-selected", String(item === tab)));
+        render();
+      });
+    });
+
+    $("#start-scenario").addEventListener("click", () => {
+      state = OrderGame.reducer(state, { type: "RESET" });
+      scenarioStep = 0;
+      feedbackText = `第 1 步：${SCENARIOS[selectedScenario].steps[0].label}`;
+      render();
+    });
+
+    $("#do-step").addEventListener("click", () => {
+      const scenario = SCENARIOS[selectedScenario];
+      if (scenarioStep < 0 || scenarioStep >= scenario.steps.length) return;
+      const step = scenario.steps[scenarioStep];
+      dispatch(step.action);
+      feedbackText = step.feedback;
+      scenarioStep += 1;
+      if (scenarioStep === scenario.steps.length) feedbackText = scenario.done;
+      renderScenario();
+    });
+
+    $("#arm-timeout").addEventListener("click", () => dispatch({ type: "ARM_TIMEOUT" }));
+    $("#toggle-dedupe").addEventListener("click", () => dispatch({ type: "TOGGLE_DEDUPE" }));
+    $("#submit-order").addEventListener("click", () => dispatch({ type: "SUBMIT" }));
+    $("#new-intent").addEventListener("click", () => dispatch({ type: "NEW_INTENT" }));
+    $("#reset-game").addEventListener("click", () => {
+      state = OrderGame.reducer(state, { type: "RESET" });
+      scenarioStep = -1;
+      feedbackText = "现场已重置。选择场景重新开始，或直接自由试验。";
+      render();
+    });
+    $("#show-answer").addEventListener("click", (event) => {
+      const answer = $("#answer");
+      const open = answer.classList.toggle("open");
+      event.currentTarget.textContent = open ? "收起复盘要点" : "显示复盘要点";
+    });
+
+    render();
+  </script>
+</body>
+</html>

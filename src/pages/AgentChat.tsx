@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Bot, Send } from "lucide-react";
-import { NeoButton, NeoCard, NeoInput, NeoLabel } from "../components/neo";
+import { UiButton, UiCard, UiInput, UiLabel } from "../components/primitives";
 import { BackButton } from "../components/ui";
 import { WordCardModal } from "../components/WordCardModal";
 import { request } from "../api/client";
@@ -59,28 +59,28 @@ export function AgentChat({ setView }: { setView: (view: View) => void }) {
   }
 
   return (
-    <section className="mx-auto max-w-3xl px-4 py-8">
+    <section className="studio-agent-page mx-auto max-w-3xl px-4 py-8">
       <BackButton onClick={() => setView({ name: "dashboard" })} />
-      <NeoCard className="p-6">
-        <div className="mb-6 flex items-center gap-4 border-b-4 border-neo-black pb-4">
-          <div className="flex h-12 w-12 items-center justify-center border-4 border-neo-black bg-neo-secondary shadow-neo-sm">
+      <UiCard className="p-6">
+        <div className="mb-6 flex items-center gap-4 border-b border-ui-black pb-4">
+          <div className="flex h-12 w-12 items-center justify-center border border-ui-black bg-ui-secondary shadow-soft-sm">
             <Bot size={24} />
           </div>
           <div>
-            <NeoLabel className="mb-1 block text-neo-accent">内置 AI Agent v1</NeoLabel>
+            <UiLabel className="mb-1 block text-ui-accent">随时帮你整理想学的词</UiLabel>
             <h1 className="text-2xl font-black uppercase tracking-tight">学习助手</h1>
           </div>
         </div>
-        <div className="mb-4 flex h-[360px] flex-col gap-3 overflow-auto border-4 border-neo-black bg-neo-cream p-4">
+        <div className="mb-4 flex h-[360px] flex-col gap-3 overflow-auto border border-ui-black bg-ui-cream p-4">
           {messages.map((message, index) => (
-            <div key={`${message.role}-${index}`} className={`max-w-[80%] border-4 border-neo-black p-3 shadow-neo-sm ${message.role === "user" ? "self-end bg-neo-accent text-white" : "self-start bg-white"}`}>
+            <div key={`${message.role}-${index}`} className={`max-w-[80%] border border-ui-black p-3 shadow-soft-sm ${message.role === "user" ? "self-end bg-ui-accent text-white" : "self-start bg-white"}`}>
               <p className="font-bold">{message.text}</p>
               {message.items?.length ? (
                 <div className="mt-2 flex flex-col gap-2">
                   {message.items.map((item) => (
-                    <button key={item.id} type="button" onClick={() => void openWordCard(item)} className="border-4 border-neo-black bg-neo-cream p-2 text-left shadow-neo-sm transition-transform active:translate-x-1 active:translate-y-1 active:shadow-none">
+                    <button key={item.id} type="button" onClick={() => void openWordCard(item)} className="border border-ui-black bg-ui-cream p-2 text-left shadow-soft-sm motion-interactive   active:shadow-none">
                       <strong className="block">{item.text}</strong>
-                      <span className="text-sm text-neo-black/70">{item.meaning_zh}</span>
+                      <span className="text-sm text-ui-black/70">{item.meaning_zh}</span>
                     </button>
                   ))}
                 </div>
@@ -89,26 +89,26 @@ export function AgentChat({ setView }: { setView: (view: View) => void }) {
             </div>
           ))}
         </div>
-        <div className="flex gap-2">
-          <NeoInput
+        <form className="studio-agent-compose flex gap-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          <UiInput
+            aria-label="给学习助手发送消息"
             value={input}
             placeholder="例如：学习 apple，banana"
             onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") send();
-            }}
           />
-          <NeoButton onClick={send} disabled={!input.trim() || loading}>
+          <UiButton type="submit" disabled={!input.trim() || loading}>
             <Send size={18} />
             发送
-          </NeoButton>
-        </div>
-      </NeoCard>
+          </UiButton>
+        </form>
+      </UiCard>
       {wordCardItem && <WordCardModal
         item={wordCardItem}
+        setView={setView}
         onClose={() => setWordCardItem(null)}
         onItemChange={setWordCardItem}
         onOpenDetails={wordCardItem.id ? () => setView({ name: "detail", id: wordCardItem.id }) : undefined}
+        onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
         closeLabel="关闭单词卡"
       />}
     </section>

@@ -1,0 +1,33 @@
+.pronunciation-word {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0 .08em !important;
+  border: 0 !important;
+  border-bottom: 1px dotted currentColor !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: inherit !important;
+  font: inherit !important;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pronunciation-word:not(:disabled):hover { border-bottom-style: solid !important; }
+.pronunciation-word:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; }
+.pronunciation-word:disabled { cursor: default; }
+.pronunciation-word__letter { display: inline-block; }
+.pronunciation-word[data-playing="true"] .pronunciation-word__letter {
+  animation: pronunciation-word-wave var(--studio-motion-semantic) var(--studio-ease-standard) infinite;
+  animation-delay: calc(var(--letter-index) * var(--studio-motion-stagger));
+}
+.pronunciation-word[data-loading="true"] { border-bottom-style: dashed !important; }
+@keyframes pronunciation-word-wave {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  45% { transform: translateY(-.06em); opacity: .72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pronunciation-word[data-playing="true"] .pronunciation-word__letter { animation: none; }
+  .pronunciation-word[data-playing="true"] { border-bottom-style: double !important; }
+}

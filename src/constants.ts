@@ -9,13 +9,15 @@ export const skillLabels: Record<SkillName, string> = {
 };
 
 export const statusLabels: Record<string, string> = {
-  new: "新建",
+  new: "未开始",
+  reading_mastered: "阅读掌握",
   learning: "学习中",
+  unfamiliar: "不熟悉",
   recognized: "已认识",
-  familiar: "较熟悉",
-  mastered: "已掌握",
-  active: "可输出",
-  internalized: "已内化",
+  familiar: "熟悉",
+  mastered: "掌握",
+  active: "熟悉",
+  internalized: "掌握",
   archived: "已归档"
 };
 

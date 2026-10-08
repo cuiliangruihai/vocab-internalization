@@ -1,0 +1,30 @@
+.progress-preview { max-width: 1120px; margin: auto; padding: 56px 28px; color: var(--studio-ink); }
+.progress-preview header > p { font-size: 11px; letter-spacing: .18em; color: var(--studio-green); }
+.progress-preview h1 { font-size: clamp(32px, 5vw, 64px); margin: 16px 0; font-weight: 800; letter-spacing: -.05em; }
+.progress-preview header > span, .progress-preview footer { font-size: 13px; color: var(--studio-muted); }
+.progress-preview-controls { display: grid; grid-template-columns: 1fr auto; gap: 36px; align-items: center; margin: 40px 0 28px; }
+.progress-preview-controls > div { display: flex; gap: 8px; }
+.progress-preview-controls button { padding: 8px 12px; border-radius: 0; border: 1px solid var(--studio-line); font-size: 12px; }
+.progress-preview-controls button[aria-pressed="true"] { background: var(--studio-green); color: var(--studio-accent-ink); border-color: var(--studio-green); }
+.progress-preview-controls button:focus-visible { outline: 2px solid var(--studio-green); outline-offset: 3px; }
+.progress-preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.progress-preview article { padding: 28px; border: 1px solid var(--studio-line); border-radius: 0; background: var(--studio-surface); }
+.progress-preview article > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.progress-preview article > div:first-child > span { color: var(--studio-muted); font-size: 10px; letter-spacing: .12em; }
+.progress-preview article strong { font-size: 28px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.progress-preview h2 { font-size: 20px; font-weight: 700; margin-top: 14px; }
+.progress-preview article p { font-size: 12px; margin: 8px 0 28px; color: var(--studio-muted); }
+.progress-preview article small { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--studio-muted); margin-top: 18px; }
+.progress-preview footer { max-width: 580px; margin-top: 32px; }
+.progress-preview footer span { display: block; margin-top: 12px; }
+@media (max-width: 640px) {
+  .progress-preview { padding: 32px 20px; }
+  .progress-preview-grid, .progress-preview-controls { grid-template-columns: 1fr; }
+  .progress-preview-controls { gap: 20px; }
+}
+
+.progress-preview .progress-cube-study { grid-column: 1 / -1; }
+.progress-cube-demo-question { text-align: center; padding: 36px 0; }
+.progress-cube-demo-question h3 { font-size: 44px; font-weight: 700; }
+.progress-cube-demo-question span { font-size: 12px; color: #777; }
+.progress-preview .progress-cube-study > .progress-preview-controls { display: flex; gap: 12px; flex-wrap: wrap; }

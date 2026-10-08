@@ -1,0 +1,859 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from typing import Any
+from uuid import uuid4
+
+from api import config
+from api.schemas import ItemCreate
+from api.services import agent as agent_service
+from api.services import items as items_service
+from api.services.learning_item_intake import (
+    SQLiteIntakePersistence,
+    intake_learning_item,
+    lookup_missing_meanings,
+)
+from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
+
+CORE_SKILLS = config.SKILLS
+VIDEO_INITIAL_SKILLS = config.VIDEO_INITIAL_SKILLS
+
+
+def user_scope(user_id: str | None) -> str:
+    return f"user:{user_id}" if user_id else "anonymous"
+
+
+def personal_set_id(user_id: str | None) -> str:
+    return f"personal:{user_scope(user_id)}"
+
+
+def video_set_id(video_id: str, user_id: str | None) -> str:
+    identity = f"{user_scope(user_id)}\0{video_id}".encode("utf-8")
+    return f"video:{hashlib.sha256(identity).hexdigest()}"
+
+
+def _create_or_update_set(
+    conn: sqlite3.Connection,
+    *,
+    set_id: str,
+    owner_scope: str,
+    name: str,
+    source_kind: str,
+    source_id: str,
+    description: str | None = None,
+    replay_available: bool = True,
+) -> None:
+    conn.execute(
+        """INSERT INTO learning_sets
+             (id, owner_scope, name, description, source_kind, source_id, replay_available)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             description = COALESCE(excluded.description, learning_sets.description),
+             updated_at = CURRENT_TIMESTAMP
+           WHERE learning_sets.owner_scope = excluded.owner_scope
+             AND (
+               learning_sets.name IS NOT excluded.name
+               OR (
+                 excluded.description IS NOT NULL
+                 AND learning_sets.description IS NOT excluded.description
+               )
+             )""",
+        (set_id, owner_scope, name.strip(), description, source_kind, source_id, int(replay_available)),
+    )
+
+
+def ensure_personal_set(conn: sqlite3.Connection, user_id: str | None) -> str:
+    scope = user_scope(user_id)
+    set_id = personal_set_id(user_id)
+    _create_or_update_set(
+        conn,
+        set_id=set_id,
+        owner_scope=scope,
+        name="我的词汇",
+        source_kind="personal",
+        source_id="my-words",
+        description="手动添加和从其他来源纳入的学习项",
+    )
+    return set_id
+
+
+def _insert_entry(
+    conn: sqlite3.Connection,
+    set_id: str,
+    *,
+    text: str,
+    position: int,
+    item_type: str = "word",
+    meaning_zh: str | None = None,
+    phonetic: str | None = None,
+    phonetic_parts: Any = None,
+    example_sentence: str | None = None,
+    example_translation: str | None = None,
+) -> None:
+    term = normalize_term(text)
+    if not term:
+        return
+    if isinstance(phonetic_parts, (list, dict)):
+        phonetic_parts = json.dumps(phonetic_parts, ensure_ascii=False)
+    conn.execute(
+        """INSERT OR IGNORE INTO learning_set_entries
+             (id, learning_set_id, text, normalized_text, item_type, meaning_zh, phonetic,
+              phonetic_parts, example_sentence, example_translation, position)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            str(uuid4()),
+            set_id,
+            term,
+            term,
+            item_type if item_type in {"word", "phrase", "collocation", "sentence_pattern"} else "word",
+            meaning_zh,
+            phonetic,
+            phonetic_parts,
+            example_sentence,
+            example_translation,
+            position,
+        ),
+    )
+
+
+def add_item_to_set(
+    conn: sqlite3.Connection,
+    *,
+    set_id: str,
+    user_id: str | None,
+    item: dict[str, Any],
+    position: int | None = None,
+) -> None:
+    set_row = conn.execute(
+        "SELECT owner_scope FROM learning_sets WHERE id = ?",
+        (set_id,),
+    ).fetchone()
+    if not set_row or set_row["owner_scope"] not in {"global", user_scope(user_id)}:
+        raise ValueError("learning set not found")
+    if position is None:
+        position = int(
+            conn.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM learning_set_entries WHERE learning_set_id = ?",
+                (set_id,),
+            ).fetchone()[0]
+        )
+    _insert_entry(
+        conn,
+        set_id,
+        text=item["text"],
+        position=position,
+        item_type=item.get("item_type") or "word",
+        meaning_zh=item.get("meaning_zh"),
+        phonetic=item.get("phonetic"),
+        phonetic_parts=item.get("phonetic_parts"),
+        example_sentence=item.get("example_sentence"),
+        example_translation=item.get("example_translation"),
+    )
+    entry = conn.execute(
+        "SELECT id, position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
+        (set_id, normalize_term(item["text"])),
+    ).fetchone()
+    if entry:
+        conn.execute(
+            """INSERT OR IGNORE INTO learning_set_memberships
+                 (user_scope, learning_set_id, item_id, normalized_text, position)
+               VALUES (?, ?, ?, ?, ?)""",
+            (user_scope(user_id), set_id, item["id"], normalize_term(item["text"]), entry["position"]),
+        )
+
+
+def _sync_legacy_set_entries(
+    conn: sqlite3.Connection,
+    set_id: str,
+    rows: list[sqlite3.Row],
+    *,
+    owner_scope: str,
+    item_type_default: str = "word",
+) -> None:
+    existing_rows = conn.execute(
+        "SELECT * FROM learning_set_entries WHERE learning_set_id = ?",
+        (set_id,),
+    ).fetchall()
+    existing = {row["normalized_text"]: dict(row) for row in existing_rows}
+    desired: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        entry = dict(row)
+        normalized = normalize_term(entry["text"])
+        if normalized:
+            desired.setdefault(normalized, entry)
+
+    stale_terms = set(existing) - set(desired)
+    if stale_terms:
+        placeholders = ",".join("?" for _ in stale_terms)
+        params = [set_id, *stale_terms]
+        conn.execute(
+            f"DELETE FROM learning_set_memberships WHERE learning_set_id = ? AND normalized_text IN ({placeholders})",
+            params,
+        )
+        conn.execute(
+            f"DELETE FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text IN ({placeholders})",
+            params,
+        )
+
+    next_position = max((entry["position"] for entry in existing.values()), default=-1) + 1
+    for normalized, entry in desired.items():
+        item_type = entry.get("item_type") or item_type_default
+        item_type = item_type if item_type in {"word", "phrase", "collocation", "sentence_pattern"} else "word"
+        metadata = {
+            "item_type": item_type,
+            "meaning_zh": entry.get("meaning_zh"),
+            "phonetic": entry.get("phonetic"),
+            "phonetic_parts": entry.get("phonetic_parts"),
+            "example_sentence": entry.get("example_sentence"),
+            "example_translation": entry.get("example_translation"),
+        }
+        old = existing.get(normalized)
+        if old is None:
+            source_position = entry.get("position")
+            position = source_position if not existing else next_position
+            if existing:
+                next_position += 1
+            _insert_entry(
+                conn,
+                set_id,
+                text=entry["text"],
+                position=position,
+                item_type=item_type,
+                meaning_zh=metadata["meaning_zh"],
+                phonetic=metadata["phonetic"],
+                phonetic_parts=metadata["phonetic_parts"],
+                example_sentence=metadata["example_sentence"],
+                example_translation=metadata["example_translation"],
+            )
+            continue
+
+        if any(old.get(key) != value for key, value in metadata.items()):
+            conn.execute(
+                """UPDATE learning_set_entries
+                   SET item_type = ?, meaning_zh = ?, phonetic = ?, phonetic_parts = ?,
+                       example_sentence = ?, example_translation = ?
+                   WHERE id = ?""",
+                (
+                    metadata["item_type"],
+                    metadata["meaning_zh"],
+                    metadata["phonetic"],
+                    metadata["phonetic_parts"],
+                    metadata["example_sentence"],
+                    metadata["example_translation"],
+                    old["id"],
+                ),
+            )
+
+    conn.execute(
+        """INSERT OR IGNORE INTO learning_set_memberships
+             (user_scope, learning_set_id, item_id, normalized_text, position)
+           SELECT CASE WHEN learning_items.user_id IS NULL THEN 'anonymous'
+                       ELSE 'user:' || learning_items.user_id END,
+                  learning_set_entries.learning_set_id, learning_items.id,
+                  learning_set_entries.normalized_text, learning_set_entries.position
+           FROM learning_set_entries
+           JOIN learning_items
+             ON learning_items.normalized_text = learning_set_entries.normalized_text
+           WHERE learning_set_entries.learning_set_id = ?
+             AND (? = 'global' OR
+                  (CASE WHEN learning_items.user_id IS NULL THEN 'anonymous'
+                        ELSE 'user:' || learning_items.user_id END) = ?)""",
+        (set_id, owner_scope, owner_scope),
+    )
+
+
+def sync_legacy_learning_sets(conn: sqlite3.Connection) -> None:
+    """Reconcile legacy source collections without overwriting learning-set order."""
+    legacy_set_ids: set[str] = set()
+    books = conn.execute("SELECT id, name FROM word_books ORDER BY rowid").fetchall()
+    for book in books:
+        set_id = f"wordbook:{book['id']}"
+        legacy_set_ids.add(set_id)
+        _create_or_update_set(
+            conn,
+            set_id=set_id,
+            owner_scope="global",
+            name=book["name"],
+            source_kind="wordbook",
+            source_id=book["id"],
+        )
+        rows = conn.execute(
+            """SELECT text, meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation, position
+               FROM word_book_entries WHERE book_id = ? ORDER BY position, rowid""",
+            (book["id"],),
+        ).fetchall()
+        _sync_legacy_set_entries(conn, set_id, rows, owner_scope="global")
+
+    decks = conn.execute(
+        "SELECT id, user_id, name, description, is_system FROM decks ORDER BY is_system DESC, created_at, rowid"
+    ).fetchall()
+    for deck in decks:
+        owner_scope = "global" if deck["is_system"] else user_scope(deck["user_id"])
+        set_id = f"deck:{deck['id']}"
+        legacy_set_ids.add(set_id)
+        _create_or_update_set(
+            conn,
+            set_id=set_id,
+            owner_scope=owner_scope,
+            name=deck["name"],
+            description=deck["description"],
+            source_kind="deck",
+            source_id=deck["id"],
+        )
+        rows = conn.execute(
+            """SELECT text, meaning_zh, item_type, position
+               FROM deck_entries WHERE deck_id = ? ORDER BY position, rowid""",
+            (deck["id"],),
+        ).fetchall()
+        _sync_legacy_set_entries(conn, set_id, rows, owner_scope=owner_scope)
+
+    stale_set_ids = [
+        row["id"]
+        for row in conn.execute("SELECT id FROM learning_sets WHERE source_kind IN ('wordbook', 'deck')").fetchall()
+        if row["id"] not in legacy_set_ids
+    ]
+    if stale_set_ids:
+        stale_ids = set(stale_set_ids)
+        for row in conn.execute("SELECT user_scope, selected_learning_set_ids FROM user_learning_settings").fetchall():
+            try:
+                selected = json.loads(row["selected_learning_set_ids"] or "[]")
+            except json.JSONDecodeError:
+                selected = []
+            retained = [set_id for set_id in selected if set_id not in stale_ids]
+            if retained != selected:
+                conn.execute(
+                    "UPDATE user_learning_settings SET selected_learning_set_ids = ? WHERE user_scope = ?",
+                    (json.dumps(retained), row["user_scope"]),
+                )
+        placeholders = ",".join("?" for _ in stale_set_ids)
+        conn.execute(f"DELETE FROM learning_sets WHERE id IN ({placeholders})", stale_set_ids)
+
+
+def ensure_legacy_learning_sets(conn: sqlite3.Connection) -> None:
+    """Expose existing word books and decks through the unified set model."""
+    sync_legacy_learning_sets(conn)
+
+    scopes = {user_scope(row["user_id"]) for row in conn.execute("SELECT DISTINCT user_id FROM learning_items")}
+    scopes.add("anonymous")
+    for scope in scopes:
+        _create_or_update_set(
+            conn,
+            set_id=f"personal:{scope}",
+            owner_scope=scope,
+            name="我的词汇",
+            source_kind="personal",
+            source_id="my-words",
+            description="手动添加和从其他来源纳入的学习项",
+        )
+
+    # Existing learner items acquire memberships without copying progress.
+    items = conn.execute("SELECT rowid AS legacy_rowid, * FROM learning_items ORDER BY created_at, rowid").fetchall()
+    for row in items:
+        scope = user_scope(row["user_id"])
+        matches = conn.execute(
+            """SELECT learning_sets.id, learning_set_entries.position
+               FROM learning_set_entries
+               JOIN learning_sets ON learning_sets.id = learning_set_entries.learning_set_id
+               WHERE learning_set_entries.normalized_text = ?
+                 AND learning_sets.source_kind IN ('wordbook', 'deck')
+                 AND learning_sets.owner_scope IN ('global', ?)""",
+            (normalize_term(row["text"]), scope),
+        ).fetchall()
+        if matches:
+            for match in matches:
+                conn.execute(
+                    """INSERT OR IGNORE INTO learning_set_memberships
+                         (user_scope, learning_set_id, item_id, normalized_text, position)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (scope, match["id"], row["id"], normalize_term(row["text"]), match["position"]),
+                )
+        else:
+            set_id = f"personal:{scope}"
+            _insert_entry(
+                conn,
+                set_id,
+                text=row["text"],
+                position=row["legacy_rowid"],
+                item_type=row["item_type"],
+                meaning_zh=row["meaning_zh"],
+                phonetic=row["phonetic"],
+                phonetic_parts=row["phonetic_parts"],
+                example_sentence=row["example_sentence"],
+                example_translation=row["example_translation"],
+            )
+            entry = conn.execute(
+                "SELECT position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
+                (set_id, normalize_term(row["text"])),
+            ).fetchone()
+            conn.execute(
+                """INSERT OR IGNORE INTO learning_set_memberships
+                     (user_scope, learning_set_id, item_id, normalized_text, position)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (scope, set_id, row["id"], normalize_term(row["text"]), entry["position"] if entry else row["legacy_rowid"]),
+            )
+
+    # Carry the old single-book choice forward once. Existing progress and plan
+    # rows are deliberately untouched.
+    migration = "unified_learning_set_selection_v1"
+    if not conn.execute("SELECT 1 FROM app_migrations WHERE name = ?", (migration,)).fetchone():
+        settings_rows = conn.execute(
+            "SELECT user_scope, selected_book_id FROM user_learning_settings"
+        ).fetchall()
+        for row in settings_rows:
+            selected = [f"wordbook:{row['selected_book_id']}"] if row["selected_book_id"] else [f"personal:{row['user_scope']}"]
+            conn.execute(
+                "UPDATE user_learning_settings SET selected_learning_set_ids = ? WHERE user_scope = ?",
+                (json.dumps(selected), row["user_scope"]),
+            )
+        conn.execute("INSERT INTO app_migrations (name) VALUES (?)", (migration,))
+
+
+def _accessible_set(conn: sqlite3.Connection, set_id: str, user_id: str | None) -> dict[str, Any] | None:
+    return row_to_dict(
+        conn.execute(
+            """SELECT * FROM learning_sets
+               WHERE id = ? AND owner_scope IN ('global', ?)""",
+            (set_id, user_scope(user_id)),
+        ).fetchone()
+    )
+
+
+def list_learning_sets(conn: sqlite3.Connection, user_id: str | None) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT learning_sets.*,
+                  (SELECT COUNT(*)
+                   FROM learning_set_entries
+                   WHERE learning_set_entries.learning_set_id = learning_sets.id) AS item_count,
+                  (SELECT COUNT(*)
+                   FROM learning_set_memberships
+                   WHERE learning_set_memberships.learning_set_id = learning_sets.id
+                     AND learning_set_memberships.user_scope = ?) AS learned_item_count
+           FROM learning_sets
+           WHERE learning_sets.owner_scope IN ('global', ?)
+           ORDER BY CASE learning_sets.source_kind
+                      WHEN 'wordbook' THEN 0 WHEN 'deck' THEN 1 WHEN 'video' THEN 2
+                      WHEN 'personal' THEN 3 ELSE 4 END,
+                    learning_sets.position, learning_sets.name COLLATE NOCASE""",
+        (user_scope(user_id), user_scope(user_id)),
+    ).fetchall()
+    result = []
+    for row in rows:
+        set_data = dict(row)
+        set_data["replay_available"] = bool(set_data["replay_available"])
+        result.append(set_data)
+    return result
+
+
+def create_learning_set(conn: sqlite3.Connection, name: str, entries: list[Any], user_id: str | None) -> dict[str, Any]:
+    set_id = f"custom:{uuid4()}"
+    _create_or_update_set(
+        conn,
+        set_id=set_id,
+        owner_scope=user_scope(user_id),
+        name=name,
+        source_kind="custom",
+        source_id=set_id,
+    )
+    seen: set[str] = set()
+    for position, entry in enumerate(entries):
+        normalized = normalize_term(entry.text)
+        if not normalized or normalized in seen:
+            continue
+        seen.add(normalized)
+        _insert_entry(
+            conn,
+            set_id,
+            text=entry.text,
+            position=position,
+            item_type=entry.item_type,
+            meaning_zh=entry.meaning_zh,
+            example_sentence=entry.example_sentence,
+            example_translation=entry.example_translation,
+        )
+    return next(set_row for set_row in list_learning_sets(conn, user_id) if set_row["id"] == set_id)
+
+
+def learning_set_entries(conn: sqlite3.Connection, set_id: str, user_id: str | None) -> list[dict[str, Any]] | None:
+    if not _accessible_set(conn, set_id, user_id):
+        return None
+    return [
+        dict(row)
+        for row in conn.execute(
+            """SELECT text, item_type, position FROM learning_set_entries
+               WHERE learning_set_id = ? ORDER BY position, rowid""",
+            (set_id,),
+        )
+    ]
+
+
+def reorder_learning_set_entries(conn: sqlite3.Connection, set_id: str, terms: list[str], user_id: str | None) -> None:
+    set_row = _accessible_set(conn, set_id, user_id)
+    if not set_row:
+        raise ValueError("learning set not found")
+    rows = conn.execute(
+        "SELECT normalized_text FROM learning_set_entries WHERE learning_set_id = ? ORDER BY position, rowid",
+        (set_id,),
+    ).fetchall()
+    current = [row["normalized_text"] for row in rows]
+    requested = list(dict.fromkeys(normalize_term(term) for term in terms))
+    if any(term not in current for term in requested):
+        raise ValueError("learning set entry not found")
+    ordered = requested + [term for term in current if term not in requested]
+    for position, term in enumerate(ordered):
+        conn.execute(
+            "UPDATE learning_set_entries SET position = ? WHERE learning_set_id = ? AND normalized_text = ?",
+            (position, set_id, term),
+        )
+        conn.execute(
+            "UPDATE learning_set_memberships SET position = ? WHERE learning_set_id = ? AND normalized_text = ?",
+            (position, set_id, term),
+        )
+
+
+def _video_contexts_for_item(conn: sqlite3.Connection, item_id: str, user_id: str | None) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT video_contexts.video_id, learning_sets.name AS video_title,
+                  video_contexts.sentence, video_contexts.start_seconds,
+                  learning_sets.replay_available
+           FROM video_contexts
+           JOIN learning_sets ON learning_sets.id = video_contexts.learning_set_id
+           WHERE video_contexts.item_id = ? AND video_contexts.owner_scope = ?
+           ORDER BY video_contexts.start_seconds, video_contexts.created_at""",
+        (item_id, user_scope(user_id)),
+    ).fetchall()
+    return [
+        {
+            **dict(row),
+            "replay_available": bool(row["replay_available"]),
+        }
+        for row in rows
+    ]
+
+
+def decorate_item_video_contexts(
+    conn: sqlite3.Connection,
+    item: dict[str, Any],
+    user_id: str | None,
+) -> dict[str, Any]:
+    item["video_contexts"] = _video_contexts_for_item(conn, item["id"], user_id)
+    return item
+
+
+def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | None) -> dict[str, Any]:
+    owner = user_scope(user_id)
+    set_id = video_set_id(payload.video_id, user_id)
+    existing_set = _accessible_set(conn, set_id, user_id)
+    if not existing_set:
+        # Keep using an older unscoped ID for its original owner, but never let
+        # another account's historical video ID block or mutate this import.
+        legacy_id = f"video:{payload.video_id}"
+        legacy_row = row_to_dict(
+            conn.execute("SELECT * FROM learning_sets WHERE id = ?", (legacy_id,)).fetchone()
+        )
+        if legacy_row and legacy_row["owner_scope"] == owner and legacy_row["source_kind"] == "video":
+            set_id = legacy_id
+            existing_set = legacy_row
+    conflicting_set = row_to_dict(
+        conn.execute("SELECT owner_scope FROM learning_sets WHERE id = ?", (set_id,)).fetchone()
+    )
+    if conflicting_set and conflicting_set["owner_scope"] != owner:
+        raise ValueError("video learning set not found")
+    if existing_set and existing_set["source_kind"] != "video":
+        raise ValueError("video learning set not found")
+    _create_or_update_set(
+        conn,
+        set_id=set_id,
+        owner_scope=owner,
+        name=payload.title,
+        source_kind="video",
+        source_id=payload.video_id,
+        description="本地视频字幕导入的学习项",
+        replay_available=True,
+    )
+
+    entries: list[Any] = []
+    seen: set[str] = set()
+    for entry in payload.items:
+        normalized = normalize_term(entry.text)
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            entries.append(entry)
+
+    lookup_terms = [
+        (normalize_term(entry.text), entry.item_type)
+        for entry in entries
+        if items_service.meaning_is_missing(entry.meaning_zh)
+    ]
+    conn.commit()
+    lookups = lookup_missing_meanings(conn, lookup_terms) if lookup_terms else {}
+
+    results: list[dict[str, Any]] = []
+    created_count = 0
+    reused_count = 0
+    skipped_count = 0
+    persistence = SQLiteIntakePersistence(connection=conn)
+    for position, entry in enumerate(entries):
+        text = normalize_term(entry.text)
+        existing = persistence.find(text, user_id)
+        if existing and existing.get("priority") == "skip":
+            # Selecting an item for this explicit import opts it back into study.
+            conn.execute("UPDATE learning_items SET priority = 'core' WHERE id = ?", (existing["id"],))
+
+        lookup = lookups.get(text) or {}
+        meaning = entry.meaning_zh or lookup.get("meaning_zh") or "待补充释义"
+        is_new = existing is None
+        result = intake_learning_item(
+            ItemCreate(
+                text=text,
+                item_type=entry.item_type,
+                meaning_zh=meaning,
+                phonetic=entry.phonetic or lookup.get("phonetic"),
+                phonetic_parts=entry.phonetic_parts or lookup.get("phonetic_parts"),
+                example_sentence=None,
+                example_translation=None,
+                priority="core",
+                primary_skill="listening" if is_new else None,
+                practice_skills=CORE_SKILLS if is_new else None,
+            ),
+            user_id=user_id,
+            source_type="video",
+            persistence=persistence,
+            explicit_priority=True,
+            explicit_import=False,
+            allow_new_sense=not items_service.meaning_is_missing(entry.meaning_zh),
+            append_distinct_example=False,
+        )
+        item = result["item"]
+        if result["outcome"] != "skipped":
+            for skill in VIDEO_INITIAL_SKILLS:
+                items_service.ensure_practice_skill(conn, item["id"], skill, user_id)
+            _insert_entry(
+                conn,
+                set_id,
+                text=text,
+                position=position,
+                item_type=entry.item_type,
+                meaning_zh=meaning,
+                phonetic=entry.phonetic or lookup.get("phonetic"),
+                phonetic_parts=entry.phonetic_parts or lookup.get("phonetic_parts"),
+                example_sentence=None,
+                example_translation=None,
+            )
+            normalized = normalize_term(text)
+            set_entry = conn.execute(
+                "SELECT position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
+                (set_id, normalized),
+            ).fetchone()
+            conn.execute(
+                """INSERT OR IGNORE INTO learning_set_memberships
+                     (user_scope, learning_set_id, item_id, normalized_text, position)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (owner, set_id, item["id"], normalized, set_entry["position"] if set_entry else position),
+            )
+            conn.execute(
+                """INSERT INTO video_contexts
+                     (id, owner_scope, video_id, learning_set_id, item_id, sentence, start_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(owner_scope, video_id, item_id) DO UPDATE SET
+                     sentence = CASE WHEN excluded.start_seconds < video_contexts.start_seconds
+                                     THEN excluded.sentence ELSE video_contexts.sentence END,
+                     start_seconds = MIN(video_contexts.start_seconds, excluded.start_seconds)""",
+                (
+                    str(uuid4()),
+                    owner,
+                    payload.video_id,
+                    set_id,
+                    item["id"],
+                    entry.sentence,
+                    entry.start_seconds,
+                ),
+            )
+            item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ?", (item["id"],)).fetchone()) or item
+            items_service.decorate_skill_progress(conn, item)
+            item = decorate_item_video_contexts(conn, item, user_id)
+            item["examples"] = [
+                dict(row)
+                for row in conn.execute(
+                    """SELECT sentence, translation, source_type, source_id,
+                              source_article_id, source_url
+                       FROM item_examples WHERE item_id = ? ORDER BY created_at, id""",
+                    (item["id"],),
+                )
+            ]
+        item["import_result"] = result["outcome"]
+        results.append(item)
+        created_count += result["outcome"] == "created"
+        reused_count += result["outcome"] == "reused"
+        skipped_count += result["outcome"] == "skipped"
+
+    learning_set = next(set_row for set_row in list_learning_sets(conn, user_id) if set_row["id"] == set_id)
+    return {
+        "learning_set": learning_set,
+        "created_count": created_count,
+        "reused_count": reused_count,
+        "skipped_count": skipped_count,
+        "items": results,
+    }
+
+
+def mark_local_copy_deleted(conn: sqlite3.Connection, video_id: str, user_id: str | None) -> bool:
+    set_id = video_set_id(video_id, user_id)
+    set_row = _accessible_set(conn, set_id, user_id)
+    if not set_row:
+        set_row = row_to_dict(
+            conn.execute(
+                """SELECT * FROM learning_sets
+                   WHERE source_kind = 'video' AND source_id = ? AND owner_scope = ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+                (video_id, user_scope(user_id)),
+            ).fetchone()
+        )
+        if set_row:
+            set_id = set_row["id"]
+    if not set_row or set_row["source_kind"] != "video":
+        return False
+    conn.execute(
+        """UPDATE learning_sets SET replay_available = 0, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ? AND owner_scope = ?""",
+        (set_id, user_scope(user_id)),
+    )
+    return True
+
+
+def plan_entries(conn: sqlite3.Connection, set_ids: list[str], user_id: str | None) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    scope = user_scope(user_id)
+    for set_id in set_ids:
+        set_row = _accessible_set(conn, set_id, user_id)
+        if not set_row:
+            continue
+        rows = conn.execute(
+            "SELECT * FROM learning_set_entries WHERE learning_set_id = ? ORDER BY position, rowid",
+            (set_id,),
+        ).fetchall()
+        for row in rows:
+            entries.append({**dict(row), "source_kind": set_row["source_kind"], "learning_set_id": set_id, "user_scope": scope})
+    return entries
+
+
+def find_user_item(conn: sqlite3.Connection, user_id: str | None, normalized_text: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        """SELECT * FROM learning_items
+           WHERE user_id IS ? AND normalized_text = ?
+           ORDER BY created_at, rowid LIMIT 1""",
+        (user_id, normalized_text),
+    ).fetchone()
+    return row_to_dict(row)
+
+
+def find_user_items_by_terms(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    normalized_terms: list[str],
+) -> dict[str, dict[str, Any]]:
+    items_by_term: dict[str, dict[str, Any]] = {}
+    terms = list(dict.fromkeys(normalized_terms))
+    for start in range(0, len(terms), 500):
+        batch = terms[start:start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        rows = conn.execute(
+            f"""SELECT * FROM learning_items
+                WHERE user_id IS ? AND normalized_text IN ({placeholders})
+                ORDER BY created_at, rowid""",
+            [user_id, *batch],
+        ).fetchall()
+        for row in rows:
+            items_by_term.setdefault(row["normalized_text"], row_to_dict(row) or {})
+    return items_by_term
+
+
+def materialize_entry(
+    conn: sqlite3.Connection,
+    entry: dict[str, Any],
+    user_id: str | None,
+    *,
+    lookup_adapter=None,
+) -> dict[str, Any]:
+    raw_parts = entry.get("phonetic_parts")
+    if isinstance(raw_parts, str):
+        try:
+            raw_parts = json.loads(raw_parts)
+        except json.JSONDecodeError:
+            raw_parts = None
+    meaning = entry.get("meaning_zh") or "待补充释义"
+    intake = intake_learning_item(
+        ItemCreate(
+            text=entry["text"],
+            item_type=entry.get("item_type") or "word",
+            meaning_zh=meaning,
+            phonetic=entry.get("phonetic"),
+            phonetic_parts=raw_parts,
+            example_sentence=entry.get("example_sentence"),
+            example_translation=entry.get("example_translation"),
+            priority="core",
+        ),
+        user_id=user_id,
+        source_type=entry.get("source_kind") or "manual",
+        persistence=SQLiteIntakePersistence(connection=conn),
+        lookup_adapter=lookup_adapter,
+        explicit_priority=False,
+        explicit_import=False,
+        allow_new_sense=False,
+    )
+    item = intake["item"]
+    if item.get("priority") != "skip":
+        conn.execute(
+            """INSERT OR IGNORE INTO learning_set_memberships
+                 (user_scope, learning_set_id, item_id, normalized_text, position)
+               VALUES (?, ?, ?, ?, ?)""",
+            (user_scope(user_id), entry["learning_set_id"], item["id"], entry["normalized_text"], entry["position"]),
+        )
+    items_service.decorate_skill_progress(conn, item)
+    item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
+    parse_item_phonetic_parts(item)
+    return item
+
+
+def item_entries_for_selected_sets(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    set_ids: list[str],
+) -> list[dict[str, Any]]:
+    result = []
+    seen_terms: set[str] = set()
+    seen_items: set[str] = set()
+    entries = plan_entries(conn, set_ids, user_id)
+    items_by_term = find_user_items_by_terms(
+        conn,
+        user_id,
+        [entry["normalized_text"] for entry in entries],
+    )
+
+    for entry in entries:
+        term = entry["normalized_text"]
+        if term in seen_terms:
+            continue
+        seen_terms.add(term)
+        item = items_by_term.get(term)
+        if not item or item["id"] in seen_items:
+            continue
+        if item.get("started_at") is not None or item.get("status") == "archived" or item.get("priority") == "skip":
+            continue
+        items_service.decorate_skill_progress(conn, item)
+        item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
+        parse_item_phonetic_parts(item)
+        result.append(item)
+        seen_items.add(item["id"])
+    return result
+
+
+def validate_set_ids(conn: sqlite3.Connection, set_ids: list[str], user_id: str | None) -> list[str]:
+    valid = []
+    for set_id in dict.fromkeys(set_ids):
+        if not _accessible_set(conn, set_id, user_id):
+            raise ValueError("learning set not found")
+        valid.append(set_id)
+    return valid

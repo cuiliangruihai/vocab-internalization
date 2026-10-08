@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>追踪今日任务的一条全栈链路</title>
+  <link rel="stylesheet" href="../assets/course.css">
+  <script src="../assets/lesson-interactions.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Lesson · 03</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">从浏览器请求走到 SQLite</p>
+      <h1>追踪“今日任务”</h1>
+      <p class="dek">先分清首页在显示计划，和点击按钮后在创建练习任务。顺着真实调用链读一次，再做一个自己的设计判断。</p>
+      <div class="meta"><span class="tag">约 6 分钟</span><span class="tag">全栈纵向追踪</span><span class="tag">目标：说清摘要请求的行为和副作用</span></div>
+    </header>
+    <main>
+      <nav class="toc"><strong>本课路线</strong><a href="#flow">调用链</a><a href="#layers">逐层解释</a><a href="#design">设计判断</a><a href="#check">自测</a><a href="../reference/full-stack-trace.html">全栈追踪卡 ↗</a></nav>
+      <article>
+        <div class="callout"><p>如果“前端、请求、路由、服务”这些词不熟，先看<a href="0004-one-request.html">补基础课 04：先看懂一次请求</a>，再回来跟完整调用链。</p></div>
+        <section id="flow">
+          <h2>先看两次请求</h2>
+          <p class="lede">页面加载时只取今日摘要；用户点击开始时，才请求完整练习任务。</p>
+          <div class="grid">
+            <div class="card"><div class="label">加载首页</div><p><code>GET /api/practice/today?include_tasks=false</code><br>取新学、复习、逾期数量和进度。前端同时请求 <code>/settings</code>。</p></div>
+            <div class="card"><div class="label">开始练习</div><p><code>GET /api/practice/today</code><br>默认 <code>include_tasks=true</code>，生成练习任务，再把任务交给练习页面。</p></div>
+          </div>
+          <p>入口在 <a href="../src/pages/Dashboard.tsx">Dashboard.tsx</a> 的 <code>refreshHomeData</code> 和 <code>startPractice</code>。两个请求共用路由，但查询参数决定是否返回并创建练习任务。</p>
+        </section>
+        <section id="layers">
+          <h2>沿着请求逐层走</h2>
+          <ol class="steps">
+            <li><strong>React 页面：</strong><code>Dashboard</code> 加载摘要，把响应存进 <code>today</code> 状态，再显示计数和进度。</li>
+            <li><strong>API 客户端：</strong><code>request()</code> 给路径加上 <code>/api</code> 前缀，用 <code>fetch</code> 发送请求并把错误转成异常。</li>
+            <li><strong>FastAPI 路由：</strong><code>today_practice</code> 解析查询参数并调用 <code>daily_plan.get_today_practice</code>。</li>
+            <li><strong>计划服务：</strong><code>get_today_practice</code> 取得当日计划、汇总能力计数；需要返回任务时，再协调练习形式、任务生成和计划绑定。</li>
+            <li><strong>练习服务：</strong><code>practice</code> 根据学习项和能力选择题型、生成任务；词书服务提供匹配材料。</li>
+            <li><strong>SQLite：</strong><code>learning_daily_plan_state</code> 保存当天计划状态，<code>learning_daily_plan_items</code> 保存当天选中的学习项。它们和实际答题用的 <code>practice_tasks</code> 是不同数据。</li>
+          </ol>
+          <div class="callout">
+            <p><strong>首屏的 <code>include_tasks=false</code> 不代表完全没有写入。</strong>它跳过练习任务创建，但 <code>get_plan → ensure_daily_plan</code> 仍会确保当天计划存在，并可能写入计划状态和计划项。</p>
+            <p class="small">创建 <code>practice_tasks</code> 和绑定任务都由 <code>daily_plan.get_today_practice</code> 协调；是否执行由 <code>include_tasks</code> 决定。</p>
+          </div>
+          <p>代码入口：<a href="../api/routers/practice.py">路由</a>、<a href="../api/services/daily_plan.py">今日计划服务</a>、<a href="../api/services/practice.py">练习服务</a>、<a href="../api/init_db.py">SQLite 表定义</a>。</p>
+        </section>
+        <section id="design">
+          <h2>现在出现一个工程判断</h2>
+          <p>首页的计划读取仍会触发“确保计划已初始化”。这让首次打开能直接看到今日计划，也意味着读取路径里有计划写入。重构把这项行为收进 <code>daily_plan</code>，并没有改变它。</p>
+          <p>RFC 9110 把 GET 定义为语义上基本只读的安全方法，同时区分了日志等附带副作用与用户请求业务状态改变。因而这段代码值得讨论：初始化计划是否只是读取的实现细节，还是应该由显式写操作负责？<a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1">查看 RFC 9110 §9.2.1</a>。</p>
+          <div class="exercise">
+            <h3>轮到你：先给设计写验收条件</h3>
+            <p>回答两句：① 用户第一次打开首页时，你希望今日计划什么时候产生？② 刷新页面两次，计划条目应不应该重复或改变？</p>
+            <p class="small">先定义行为，再选实现。你可以保留幂等的懒初始化，也可以把计划准备改成明确的写入动作；我们下一步会根据你的理由画出改动边界。</p>
+          </div>
+        </section>
+        <section id="check">
+          <h2>凭记忆回答</h2>
+          <div class="quiz" data-answer="b" data-correct-feedback="对。摘要请求跳过练习任务生成，但 get_plan 仍确保并持久化当天计划。" data-incorrect-feedback="再区分两张表：计划项在 get_plan 阶段准备；practice_tasks 只在 include_tasks 为真时创建。">
+            <p><strong>首页请求带有 <code>include_tasks=false</code>，仍可能做什么？</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">生成练习任务</button>
+              <button type="button" data-choice="b" aria-pressed="false">初始化当日计划</button>
+              <button type="button" data-choice="c" aria-pressed="false">保存练习作答</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+        </section>
+        <section>
+          <h2>回到简历目标</h2>
+          <p>能画出这条链路还只是理解证据。等你自己提出验收条件、决定读取与初始化的边界、完成修改并验证结果，这段工作才会成为可讲的个人全栈贡献。</p>
+          <div class="source-card">
+            <div><h3>一手资料：RFC 9110</h3><p>阅读 §9.2.1，关注 safe method 的“语义基本只读”与附带副作用示例。</p></div>
+            <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1">打开 ↗</a>
+          </div>
+        </section>
+        <div class="lesson-nav"><a href="0001-evidence-first.html">课程 01：建立个人工程证据</a><a href="0002-role-fit.html">课程 02：按岗位排序证据 →</a></div>
+        <footer>把你的两句验收条件发来。老师会根据它们陪你找到最小改动点；代码决策由你来做。</footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

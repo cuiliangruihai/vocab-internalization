@@ -73,7 +73,7 @@ struct ContentView: View {
                     .font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(session.outcome == .correct ? Palette.green : Palette.berry)
 
-                Text(prompt.correctMeaning ?? "")
+                Text(prompt.correctMeaning)
                     .font(.system(size: 23, weight: .bold, design: .rounded))
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)

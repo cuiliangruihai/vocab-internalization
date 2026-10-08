@@ -70,8 +70,10 @@ def _save_examples(conn, analysis: dict, article_id: str) -> int:
             continue
         seen.add(marker)
         cursor = conn.execute(
-            "INSERT OR IGNORE INTO item_examples (id,item_id,sentence,translation,source_article_id) VALUES (?,?,?,?,?)",
-            (str(uuid4()), item_id, text, sentence.get("translation"), article_id),
+            """INSERT OR IGNORE INTO item_examples
+               (id,item_id,sentence,translation,source_type,source_id,source_article_id)
+               VALUES (?,?,?,?,?,?,?)""",
+            (str(uuid4()), item_id, text, sentence.get("translation"), "article", article_id, article_id),
         )
         saved += max(cursor.rowcount, 0)
     return saved

@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpenCheck, Check, CircleAlert, Mic, RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, CircleAlert, Mic, RotateCcw, Volume2, X } from "lucide-react";
+import { motion } from "framer-motion";
+import { motionTokens } from "../motion/tokens";
+import { useMotionPreference } from "../motion/useMotionPreference";
 import { request } from "../api/client";
 import { BackButton } from "../components/ui";
-import { NeoButton } from "../components/neo";
+import { UiButton } from "../components/primitives";
+import { PracticeProgressFrame } from "../components/progress/PracticeProgressFrame";
 import { WordCardModal } from "../components/WordCardModal";
-import { skillLabels } from "../constants";
+import { PronunciationWord } from "../components/PronunciationWord";
 import { playAudioUrl } from "../lib/audio";
-import type { Item, ListeningAudio, PracticeResult, PracticeTask, View } from "../types";
+import { splitDictionaryMeanings } from "../lib/senses";
+import type { Item, PracticeResult, PracticeTask, PronunciationAudio, PronunciationLookup, View } from "../types";
 
 function splitByTarget(sentence: string | null | undefined, target: string) {
   const cleanSentence = (sentence ?? "").trim();
@@ -32,6 +37,14 @@ function renderSentencePart(text: string) {
   });
 }
 
+function renderMeaningOrigins(text: string, meaning: string) {
+  const terms = Array.from(new Set(splitDictionaryMeanings(meaning))).sort((a, b) => b.length - a.length);
+  if (!terms.length) return text;
+  const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return text.split(new RegExp(`(${escaped.join("|")})`, "g")).map((part, index) =>
+    terms.includes(part) ? <span key={index} data-origin-meaning>{part}</span> : part);
+}
+
 function goalKey(task: PracticeTask) {
   return `${task.item_id}:${task.skill}`;
 }
@@ -40,23 +53,65 @@ function answersMatch(value: string, expected: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ") === expected.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function alignWordCardWithTask(item: Item, targetTask: PracticeTask): Item {
+  const snapshot = targetTask.word_card_item;
+  const expectedText = targetTask.item_text || snapshot?.text || item.text;
+  const snapshotMatchesTask = Boolean(snapshot && snapshot.text.trim().toLowerCase() === expectedText.trim().toLowerCase());
+  const itemMatchesTask = item.text.trim().toLowerCase() === expectedText.trim().toLowerCase();
+  const matchingItem = snapshotMatchesTask ? snapshot : itemMatchesTask ? item : null;
+  const meaning = targetTask.item_meaning_zh ?? (
+    targetTask.skill === "reading" || targetTask.skill === "listening"
+      ? targetTask.correct_answer
+      : targetTask.task_type === "spelling_input" || targetTask.task_type === "speaking_self_check"
+        ? targetTask.prompt
+        : matchingItem?.meaning_zh ?? "待补充释义"
+  );
+  return {
+    ...(matchingItem ?? {
+      ...item,
+      phonetic: undefined,
+      phonetic_parts: undefined,
+      senses: [],
+      examples: [],
+    }),
+    id: targetTask.item_id,
+    text: expectedText,
+    meaning_zh: meaning,
+    example_sentence: targetTask.example_sentence ?? matchingItem?.example_sentence,
+    example_translation: targetTask.example_translation ?? matchingItem?.example_translation,
+  };
+}
+
 export function Practice({ view, setView, flash }: { view: Extract<View, { name: "practice" }>; setView: (view: View) => void; flash: (message: string) => void }) {
+  const reduce = useMotionPreference();
+  const [roundComplete, setRoundComplete] = useState(false);
   const [tasks, setTasks] = useState<PracticeTask[]>(view.tasks ?? []);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [revealed, setRevealed] = useState(false);
-  const [taskAudio, setTaskAudio] = useState<ListeningAudio | null>(null);
+  const [taskAudio, setTaskAudio] = useState<PronunciationAudio | null>(null);
   const [audioLoading, setAudioLoading] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioError, setAudioError] = useState("");
   const [resultsByTask, setResultsByTask] = useState<Record<string, PracticeResult>>({});
   const [retypeAnswer, setRetypeAnswer] = useState("");
   const [showSpellingHint, setShowSpellingHint] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [incompleteRoundError, setIncompleteRoundError] = useState("");
+  const submittingRef = useRef(false);
+  const lastSubmission = useRef<{ taskId: string; payload: { user_answer?: string; self_rating?: string } } | null>(null);
+  const pendingWordCardClose = useRef(false);
   const [taskItem, setTaskItem] = useState<Item | null>(null);
-  const [wordCardItem, setWordCardItem] = useState<Item | null>(null);
-  const [boostingSkill, setBoostingSkill] = useState<string | null>(null);
+  const [wordCardForTask, setWordCardForTask] = useState<{ taskId: string; item: Item; originElement?: HTMLElement | null; originMeaningElement?: HTMLElement | null } | null>(null);
+  const [submittedAnswersByTask, setSubmittedAnswersByTask] = useState<Record<string, string>>({});
   const [completedGoals, setCompletedGoals] = useState<Set<string>>(() => new Set());
   const autoNextTimer = useRef<number | null>(null);
   const audioRequestSeq = useRef(0);
+  const audioPlaybackController = useRef<AbortController | null>(null);
+  const wordCardRequestSeq = useRef(0);
+  const activeTaskId = useRef<string | null>(null);
+  const practiceRef = useRef<HTMLElement>(null);
   const sourceAudioRef = useRef<HTMLAudioElement | null>(null);
   const originalGoalKeys = useRef<string[]>([]);
   const retypeCardShown = useRef<string | null>(null);
@@ -75,10 +130,15 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   }, [tasks]);
 
   const task = tasks[index];
+  const isReadingChoice = task?.task_type === "reading_choice";
+  const wordCardItem = task && wordCardForTask?.taskId === task.id ? wordCardForTask.item : null;
+  useLayoutEffect(() => {
+    activeTaskId.current = task?.id ?? null;
+  }, [task?.id]);
+
   const result = task ? resultsByTask[task.id] ?? null : null;
   const goalCount = originalGoalKeys.current.length || tasks.length;
   const completedGoalCount = completedGoals.size;
-  const progress = useMemo(() => (goalCount ? Math.round((completedGoalCount / goalCount) * 100) : 0), [completedGoalCount, goalCount]);
   const spellingExampleSentence = task?.task_type === "spelling_input"
     ? task.example_sentence?.trim() || ""
     : "";
@@ -89,25 +149,55 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const spellingCloze = task?.task_type === "spelling_input"
     ? spellingExampleCloze ?? { before: "Please spell the word ", target: task.correct_answer, after: "." }
     : null;
-  const spellingPromptLabel = hasMatchingSpellingExample && task?.example_translation ? "例句翻译" : "中文释义";
   const spellingPrompt = hasMatchingSpellingExample && task?.example_translation
     ? task.example_translation
     : task?.prompt || "";
 
-  async function loadTaskAudio(targetTask: PracticeTask, autoPlay = true, force = false) {
+  async function playTaskRecording(recording: PronunciationAudio, taskId: string) {
+    const controller = audioPlaybackController.current;
+    if (!controller || controller.signal.aborted || activeTaskId.current !== taskId) return;
+    setAudioError("");
+    const isCurrent = () => !controller.signal.aborted && activeTaskId.current === taskId;
+    await playAudioUrl(recording.audio_url, {
+      signal: controller.signal,
+      onPlayingChange: (playing) => { if (isCurrent()) setAudioPlaying(playing); },
+      onError: () => { if (isCurrent()) setAudioError("发音播放失败，点击单词重试"); },
+    }).catch(() => { if (isCurrent()) setAudioError("发音播放失败，请重试"); });
+  }
+
+  function replayTaskAudio() {
+    if (audioLoading || submitting || result) return;
+    if (taskAudio) void playTaskRecording(taskAudio, task.id);
+    else void loadTaskAudio(task);
+  }
+
+  async function loadTaskAudio(targetTask: PracticeTask, autoPlay = true) {
     const requestId = audioRequestSeq.current + 1;
     audioRequestSeq.current = requestId;
     setTaskAudio(null);
     setAudioError("");
     setAudioLoading(true);
+    const term = targetTask.item_text?.trim()
+      || targetTask.word_card_item?.text.trim()
+      || (taskItem?.id === targetTask.item_id ? taskItem.text.trim() : "");
+    if (!term) {
+      setAudioError("单词信息不可用，无法查询真人发音");
+      setAudioLoading(false);
+      return;
+    }
     try {
-      const audio = await request<ListeningAudio>(`/items/${targetTask.item_id}/audio/listening${force ? "?force=true" : ""}`, { method: "POST" });
+      const pronunciation = await request<PronunciationLookup>(`/pronunciation?text=${encodeURIComponent(term)}`, { timeoutMs: 20_000 });
       if (audioRequestSeq.current !== requestId) return;
-      setTaskAudio(audio);
-      if (autoPlay) window.setTimeout(() => playAudioUrl(audio.audio_url).catch(() => setAudioError("小米 TTS 音频播放失败")), 80);
+      const recording = pronunciation.phonetics[0];
+      if (!recording) {
+        setAudioError("词典中暂无真人发音");
+        return;
+      }
+      setTaskAudio(recording);
+      if (autoPlay) void playTaskRecording(recording, targetTask.id);
     } catch (error) {
       if (audioRequestSeq.current !== requestId) return;
-      setAudioError(error instanceof Error ? error.message : "小米 TTS 音频生成失败");
+      setAudioError(error instanceof Error ? error.message : "真人发音查询失败");
     } finally {
       if (audioRequestSeq.current === requestId) setAudioLoading(false);
     }
@@ -121,53 +211,37 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     audio.play().catch(() => setAudioError("播客原声播放失败"));
   }
 
-  function regenerateTaskAudio() {
-    if (!task || audioLoading) return;
-    loadTaskAudio(task, true, true);
-  }
-
-  async function queueRetryTask(failedTask: PracticeTask) {
-    try {
-      const data = await request<{ tasks: PracticeTask[] }>(`/items/${failedTask.item_id}/practice`, { method: "POST" });
-      const retryTask = data.tasks.find((item) => item.skill === failedTask.skill);
-      if (!retryTask) return;
-      setTasks((current) => (
-        current.some((item) => item.id === retryTask.id)
-          ? current
-          : [...current, retryTask]
-      ));
-    } catch {
-      // If retry task creation fails, keep the current session moving.
-    }
+  function queueRetryTask(failedTask: PracticeTask, scoreResult: PracticeResult) {
+    if (!scoreResult.retry_task_id) return;
+    // Submission creates a pending retry with the same prompt and answer.
+    // Keep that server task instead of starting another learning unit.
+    const retryTask = { ...failedTask, id: scoreResult.retry_task_id };
+    setTasks((current) => (
+      current.some((item) => item.id === retryTask.id)
+        ? current
+        : [...current, retryTask]
+    ));
   }
 
   useEffect(() => {
     return () => {
       if (autoNextTimer.current) window.clearTimeout(autoNextTimer.current);
+      wordCardRequestSeq.current += 1;
     };
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    audioPlaybackController.current = controller;
+    setAudioPlaying(false);
     if (!task || !["reading_choice", "listening_choice"].includes(task.task_type) || (task.task_type === "listening_choice" && task.source_audio_url)) {
       setTaskAudio(null);
       setAudioError("");
       setAudioLoading(false);
-      return;
+    } else {
+      void loadTaskAudio(task);
     }
-    if (task.listening_audio) {
-      const requestId = audioRequestSeq.current + 1;
-      audioRequestSeq.current = requestId;
-      setTaskAudio(task.listening_audio);
-      setAudioError("");
-      setAudioLoading(false);
-      const timer = window.setTimeout(() => {
-        if (audioRequestSeq.current === requestId) {
-          playAudioUrl(task.listening_audio!.audio_url).catch(() => setAudioError("小米 TTS 音频播放失败"));
-        }
-      }, 0);
-      return () => window.clearTimeout(timer);
-    }
-    loadTaskAudio(task);
+    return () => { audioRequestSeq.current += 1; controller.abort(); };
   }, [task?.id]);
 
   useEffect(() => {
@@ -212,24 +286,51 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     return () => window.clearTimeout(timer);
   }, [task?.id, task?.task_type, result, needsForcedRetype]);
 
-  function showTaskWordCard(targetTask: PracticeTask = task) {
-    if (!targetTask) return;
-    request<Item>(`/items/${targetTask.item_id}`).then((item) => setWordCardItem(item)).catch(() => {});
-  }
-
-  async function boostCurrentTaskSkill() {
-    if (!taskItem || !task || (taskItem.skills?.[task.skill] ?? 0) >= 60 || boostingSkill) return;
-    setBoostingSkill(task.skill);
-    try {
-      const item = await request<Item>(`/items/${taskItem.id}/skills/${task.skill}/boost`, { method: "POST" });
-      setTaskItem(item);
-      if (wordCardItem?.id === item.id) setWordCardItem(item);
-      flash(`${skillLabels[task.skill]} 已提升到 60 分`);
-    } catch (error) {
-      flash(error instanceof Error ? error.message : "提升失败");
-    } finally {
-      setBoostingSkill(null);
+  function showTaskWordCard(targetTask: PracticeTask = task, scoreResult: PracticeResult | null = result) {
+    function cardItem(item: Item) {
+      const aligned = alignWordCardWithTask(item, targetTask);
+      return scoreResult ? {
+        ...aligned,
+        skills: {
+          ...aligned.skills,
+          [scoreResult.skill]: scoreResult.new_skill_score,
+          ...(scoreResult.linked_skill && scoreResult.new_linked_skill_score != null
+            ? { [scoreResult.linked_skill]: scoreResult.new_linked_skill_score }
+            : {}),
+        },
+      } : aligned;
     }
+    if (!targetTask || activeTaskId.current !== targetTask.id) return;
+    const originElement = targetTask.task_type === "reading_choice"
+      ? practiceRef.current?.querySelector<HTMLElement>(".practice-prompt .pronunciation-word > span")
+      : targetTask.task_type === "spelling_input"
+        ? practiceRef.current?.querySelector<HTMLElement>(".cloze-display > span:first-child")
+        : targetTask.task_type === "speaking_self_check"
+          ? practiceRef.current?.querySelector<HTMLElement>(".practice-speaking-answer > span")
+          : null;
+    const originMeaningElement = targetTask.task_type === "spelling_input"
+      ? practiceRef.current?.querySelector<HTMLElement>(".spelling-prompt h1")
+      : targetTask.task_type === "speaking_self_check"
+        ? practiceRef.current?.querySelector<HTMLElement>(".practice-speaking-prompt")
+        : scoreResult
+          ? Array.from(practiceRef.current?.querySelectorAll<HTMLElement>(".practice-answer-meaning") ?? [])
+            .find(element => element.textContent === scoreResult.correct_answer)
+          : null;
+    if (targetTask.word_card_item?.id === targetTask.item_id) {
+      setWordCardForTask({
+        taskId: targetTask.id,
+        item: cardItem(targetTask.word_card_item),
+        originElement,
+        originMeaningElement,
+      });
+      return;
+    }
+    const requestId = wordCardRequestSeq.current + 1;
+    wordCardRequestSeq.current = requestId;
+    request<Item>(`/items/${targetTask.item_id}`).then((item) => {
+      if (wordCardRequestSeq.current !== requestId || activeTaskId.current !== targetTask.id) return;
+      setWordCardForTask({ taskId: targetTask.id, item: cardItem(item), originElement, originMeaningElement });
+    }).catch(() => {});
   }
 
   useEffect(() => {
@@ -239,7 +340,12 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   }, [task?.id, needsForcedRetype, retypeCompleted, wordCardItem]);
 
   useEffect(() => {
-    if (task?.task_type !== "spelling_input" || !needsForcedRetype) {
+    // The revealed English must be in the DOM before capturing its origin.
+    if (task?.task_type === "speaking_self_check" && revealed) showTaskWordCard(task);
+  }, [task?.id, revealed]);
+
+  useEffect(() => {
+    if (task?.task_type !== "spelling_input" || !needsForcedRetype || wordCardItem) {
       setShowSpellingHint(false);
       return;
     }
@@ -262,7 +368,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       window.removeEventListener("keydown", handleTabHintDown, true);
       window.removeEventListener("keyup", handleTabHintUp, true);
     };
-  }, [task?.id, task?.task_type, needsForcedRetype]);
+  }, [task?.id, task?.task_type, needsForcedRetype, wordCardItem]);
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -271,7 +377,9 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           if (e.key === "1") { e.preventDefault(); e.stopPropagation(); submit({ self_rating: "success" }); return; }
           if (e.key === "2") { e.preventDefault(); e.stopPropagation(); submit({ self_rating: "failed" }); return; }
         }
-        if (e.key === "Enter" || e.key === " " || e.code === "Space" || e.key === "Escape") {
+        if (e.key === "Enter" || e.key === " " || e.code === "Space") {
+          // Focused modal controls keep their native keyboard activation.
+          if ((e.target as HTMLElement).closest("button, a, input, textarea, select, summary")) return;
           e.preventDefault();
           e.stopPropagation();
           closeWordCard();
@@ -279,7 +387,9 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         return;
       }
 
-      const tag = (e.target as HTMLElement).tagName;
+      const target = e.target as HTMLElement;
+      if ((e.key === "Enter" || e.key === " " || e.code === "Space") && target.closest("button, a, summary")) return;
+      const tag = target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
         return;
       }
@@ -296,8 +406,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         if (e.key === "r" || e.key === "R") {
           e.preventDefault();
           if (task.source_audio_url) playSourceTaskAudio();
-          else if (taskAudio) playAudioUrl(taskAudio.audio_url).catch(() => {});
-          else loadTaskAudio(task);
+          else replayTaskAudio();
           return;
         }
         const num = parseInt(e.key);
@@ -323,7 +432,6 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         if (!revealed && (e.key === " " || e.code === "Space" || e.key === "Enter")) {
           e.preventDefault();
           setRevealed(true);
-          request<Item>(`/items/${task.item_id}`).then((item) => setWordCardItem(item)).catch(() => {});
           return;
         }
         if (wordCardItem && !result) {
@@ -350,54 +458,81 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
 
     window.addEventListener("keydown", handleKey, true);
     return () => window.removeEventListener("keydown", handleKey, true);
-  }, [task, result, revealed, wordCardItem, taskAudio, answer, retypeCompleted, needsForcedRetype]);
+  }, [task, result, revealed, wordCardItem, taskAudio, audioLoading, submitting, answer, retypeCompleted, needsForcedRetype]);
 
   async function submit(payload: { user_answer?: string; self_rating?: string }) {
-    if (!task || result) return;
+    if (!task || result || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError("");
+    setIncompleteRoundError("");
+    lastSubmission.current = { taskId: task.id, payload };
     setShowSpellingHint(false);
-    const data = await request<PracticeResult>(`/practice/${task.id}/submit`, {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
-    setResultsByTask((prev) => ({ ...prev, [task.id]: data }));
-    if (data.is_correct) {
-      setCompletedGoals((prev) => {
-        const next = new Set(prev);
-        next.add(goalKey(task));
-        return next;
+    try {
+      const data = await request<PracticeResult>(`/practice/${task.id}/submit`, {
+        method: "POST",
+        body: JSON.stringify(payload)
       });
-    } else {
-      await queueRetryTask(task);
+      if (task.task_type === "reading_choice") {
+        setSubmittedAnswersByTask((prev) => ({ ...prev, [task.id]: payload.user_answer ?? "" }));
+      }
+      setResultsByTask((prev) => ({ ...prev, [task.id]: data }));
+      if (data.is_correct) {
+        setCompletedGoals((prev) => {
+          const next = new Set(prev);
+          next.add(goalKey(task));
+          return next;
+        });
+      } else if (data.retry_required) {
+        queueRetryTask(task, data);
+      }
+      if (task.task_type !== "speaking_self_check" && !(task.task_type === "spelling_input" && !data.is_correct)) {
+        showTaskWordCard(task, data);
+      }
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "提交失败，请重试");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-    if (task.task_type !== "speaking_self_check" && !(task.task_type === "spelling_input" && !data.is_correct)) {
-      showTaskWordCard(task);
-    }
-  }
-
-  function needsRememberConfirmation() {
-    return Boolean(result && !result.is_correct && result.self_rating !== "almost");
   }
 
   function closeWordCard() {
-    setWordCardItem(null);
+    if (submittingRef.current) {
+      pendingWordCardClose.current = true;
+      return;
+    }
+    pendingWordCardClose.current = false;
+    setWordCardForTask(null);
+    if (!result) {
+      setRevealed(false);
+      return;
+    }
     if (needsForcedRetype && !retypeCompleted) return;
     next();
   }
 
   function next() {
+    if (!result || submittingRef.current) return;
+    if (index + 1 >= tasks.length && completedGoalCount < goalCount) {
+      setIncompleteRoundError("本轮还有未完成的练习，请返回今日任务继续。");
+      return;
+    }
+    setIncompleteRoundError("");
+    setSubmitError("");
     clearAutoNext();
+    wordCardRequestSeq.current += 1;
     retypeCardShown.current = null;
     setAnswer("");
     setRevealed(false);
     setRetypeAnswer("");
     setShowSpellingHint(false);
-    setWordCardItem(null);
+    setWordCardForTask(null);
     setTaskAudio(null);
     setAudioError("");
     setAudioLoading(false);
     if (index + 1 >= tasks.length) {
-      flash("本轮练习完成");
-      setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" });
+      setRoundComplete(true);
     } else {
       setIndex((value) => value + 1);
     }
@@ -405,118 +540,119 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
 
   function previous() {
     clearAutoNext();
+    wordCardRequestSeq.current += 1;
     retypeCardShown.current = null;
     if (index === 0) return;
     setAnswer("");
     setRevealed(false);
     setRetypeAnswer("");
     setShowSpellingHint(false);
-    setWordCardItem(null);
+    setWordCardForTask(null);
     setTaskAudio(null);
     setAudioError("");
     setAudioLoading(false);
     setIndex((value) => Math.max(0, value - 1));
   }
 
+  useEffect(() => {
+    if (!submitting && pendingWordCardClose.current) closeWordCard();
+  }, [submitting]);
+
+  if (roundComplete) return <section ref={practiceRef} className="practice-page studio-round-complete mx-auto max-w-3xl px-4 py-8">
+    <BackButton onClick={() => setView({ name: "dashboard" })} />
+    <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6">
+    <PracticeProgressFrame value={completedGoalCount} max={goalCount}>
+    <p className="studio-section-kicker">本轮完成 · {completedGoalCount} / {goalCount} 项</p>
+    <div className="studio-completion-type" aria-label="YOURS.">{Array.from("YOURS.").map((letter, i) => <motion.span key={i} aria-hidden="true"
+      initial={reduce ? false : { y: i % 2 ? -100 : 100, rotate: i % 2 ? -12 : 12, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }}
+      transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, delay: reduce ? 0 : i * motionTokens.stagger.content / 1000, ease: motionTokens.easing.out }}>{letter}</motion.span>)}</div>
+    <h1 className="text-3xl font-medium">这一轮，完成了。</h1>
+    <UiButton className="mt-8" onClick={() => setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" })}>返回{view.itemId ? "学习项" : "今日任务"}</UiButton>
+    </PracticeProgressFrame>
+    </div>
+  </section>;
+
   if (!task) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-8">
         <BackButton onClick={() => setView({ name: "dashboard" })} />
-        <div className="border-4 border-neo-black bg-white p-8 text-center font-black text-neo-black/60 shadow-neo">当前没有到期练习</div>
+        <div className="border border-ui-black bg-white p-8 text-center font-black text-ui-black/60 shadow-soft">当前没有到期练习</div>
       </section>
     );
   }
 
+  const submittedAnswer = submittedAnswersByTask[task.id];
+
   return (
-    <section className="mx-auto max-w-3xl px-4 py-8">
+    <section ref={practiceRef} className="practice-page mx-auto max-w-3xl px-4 py-8">
       <BackButton onClick={() => setView({ name: "dashboard" })} />
-      <div className="border-4 border-neo-black bg-white p-4 shadow-neo md:p-6">
-        <div className="mb-4 h-4 border-4 border-neo-black bg-white">
-          <div className="h-full bg-neo-accent transition-all" style={{ width: `${progress}%` }} />
-        </div>
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <p className="font-black text-neo-black/70">{skillLabels[task.skill]} · 已记住 {completedGoalCount} / {goalCount}</p>
+      <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6" aria-busy={submitting}>
+        <PracticeProgressFrame value={completedGoalCount} max={goalCount} paused={submitting || Boolean(wordCardItem)}>
+        <div className="practice-topline mb-6 flex justify-end">
           <div className="flex items-center gap-2">
-            {taskItem && (taskItem.skills?.[task.skill] ?? 0) < 60 && (
-              <NeoButton
-                variant="outline"
-                size="sm"
-                onClick={boostCurrentTaskSkill}
-                disabled={boostingSkill !== null}
-                title={`将${skillLabels[task.skill]}提升到 60 分`}
-              >
-                <Sparkles size={15} />
-                {boostingSkill === task.skill ? "处理中" : "当前维度到 60"}
-              </NeoButton>
-            )}
-            <NeoButton variant="outline" size="sm" onClick={previous} disabled={index === 0}>
+            <UiButton variant="outline" size="sm" onClick={previous} disabled={index === 0 || submitting}>
               <ArrowLeft size={17} />
-              上一个
-            </NeoButton>
+              {isReadingChoice ? "上一题" : "上一个"}
+            </UiButton>
           </div>
         </div>
 
+        {submitting && <p className="practice-submit-status" role="status">正在提交…</p>}
+        {submitError && <div className="practice-submit-error" role="alert"><span>{submitError}</span>
+          <UiButton size="sm" onClick={() => {
+            const last = lastSubmission.current;
+            if (last?.taskId === task.id) void submit(last.payload);
+        }}>重试提交</UiButton>
+        </div>}
+        {incompleteRoundError && <p className="practice-submit-error" role="alert">{incompleteRoundError}</p>}
+
         {task.task_type === "reading_choice" && (
-          <div className="flex flex-col gap-5">
-            <h1 className="text-2xl font-black md:text-3xl">{task.prompt}</h1>
-            <div className="flex flex-wrap items-center gap-3">
-              <NeoButton
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (taskAudio) playAudioUrl(taskAudio.audio_url).catch(() => setAudioError("小米 TTS 音频播放失败"));
-                  else loadTaskAudio(task);
-                }}
-                disabled={Boolean(result) || audioLoading}
-              >
-                <Volume2 size={18} />
-                {audioLoading ? "生成小米 TTS 中..." : taskAudio ? "重播" : "重试生成"}
-              </NeoButton>
-              <NeoButton variant="outline" size="sm" onClick={regenerateTaskAudio} disabled={audioLoading}>
-                <RotateCcw size={18} />
-                重新生成
-              </NeoButton>
-              <span className="text-sm font-bold text-neo-black/60">
-                {taskAudio
-                  ? taskAudio.cached
-                    ? "已使用小米 TTS 保存音频"
-                    : "已生成并保存小米 TTS 音频"
-                  : audioError || "正在检查小米 TTS 音频"}
-              </span>
+          <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col gap-5">
+            <PronunciationWord word={task.prompt} playing={audioPlaying} loading={audioLoading}
+              disabled={Boolean(result) || submitting} onPlay={replayTaskAudio} />
+            <p className="text-sm text-ui-black/70" role={audioError ? "status" : undefined}>{audioError || "\u00a0"}</p>
+            <div className="practice-options flex flex-col gap-3">
+              {task.options?.map((option, optionIndex) => {
+                const isCorrectOption = Boolean(result && option === result.correct_answer);
+                const isSelectedWrongOption = Boolean(result && !result.is_correct && option === submittedAnswer);
+                const isMutedOption = Boolean(result && !isCorrectOption && !isSelectedWrongOption);
+                const stateClass = isCorrectOption ? "is-correct" : isSelectedWrongOption ? "is-incorrect" : isMutedOption ? "is-muted" : "";
+                const stateLabel = isCorrectOption ? "正确答案" : isSelectedWrongOption ? "你选的错误答案" : "未选";
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={Boolean(result) || submitting}
+                    aria-label={result ? `${option}，${stateLabel}` : option}
+                    onClick={() => submit({ user_answer: option })}
+                    className={`practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50 ${stateClass}`}
+                  >
+                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{optionIndex + 1}</kbd>
+                    <span className="practice-answer-meaning">{option}</span>
+                    {isCorrectOption && <Check size={18} className="ml-auto shrink-0" aria-hidden="true" />}
+                    {isSelectedWrongOption && <X size={18} className="ml-auto shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex flex-col gap-3">
-              {task.options?.map((option, i) => (
-                <button
-                  key={option}
-                  disabled={Boolean(result)}
-                  onClick={() => submit({ user_answer: option })}
-                  className="flex items-center gap-3 border-4 border-neo-black bg-white px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50"
-                >
-                  <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">{i + 1}</kbd>
-                  {option}
-                </button>
-              ))}
-              <button
-                className="unknown-choice flex items-center gap-3 border-4 border-neo-black bg-neo-muted px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50"
-                disabled={Boolean(result)}
-                onClick={() => submit({ user_answer: "__unknown__" })}
-              >
-                <kbd className="border-2 border-neo-black/20 bg-white px-2 py-0.5 text-xs">Enter / Space</kbd>
-                <CircleAlert size={18} />
-                不知道
-              </button>
-            </div>
+            <button
+              className={`practice-answer-option unknown-choice flex items-center gap-3 border border-ui-black bg-ui-muted px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50 ${result ? submittedAnswer === "__unknown__" ? result.is_correct ? "is-correct" : "is-incorrect" : "is-muted" : ""}`}
+              type="button"
+              disabled={Boolean(result) || submitting}
+              aria-label={result ? submittedAnswer === "__unknown__" ? "不知道，你选择了不会" : "不知道" : "不知道"}
+              onClick={() => submit({ user_answer: "__unknown__" })}
+            >
+              <kbd className="border border-ui-black/20 px-2 py-0.5 text-xs">Enter / Space</kbd>
+              <CircleAlert size={18} />
+              不知道
+            </button>
           </div>
         )}
 
         {task.task_type === "listening_choice" && (
-          <div className="flex flex-col items-center gap-5 text-center">
-            <div className="flex h-20 w-20 items-center justify-center border-4 border-neo-black bg-neo-secondary shadow-neo-sm">
-              <Volume2 size={34} />
-            </div>
-            <h1 className="text-2xl font-black md:text-3xl">请选择你听到内容的中文意思</h1>
-            {task.source_audio_url ? <div className="w-full border-4 border-neo-black bg-neo-cream p-4 text-left shadow-neo-sm">
-              <p className="mb-2 font-black text-neo-black/70">播客原声{task.source_sentence ? " · 当前句" : ""}</p>
+          <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col items-center gap-5 text-center">
+            {task.source_audio_url ? <div className="w-full border border-ui-black bg-ui-cream p-4 text-left shadow-soft-sm">
+              <p className="mb-2 font-black text-ui-black/70">播客原声{task.source_sentence ? " · 当前句" : ""}</p>
               <audio
                 ref={sourceAudioRef}
                 className="w-full"
@@ -528,54 +664,41 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                   if (event.currentTarget.duration && startRatio) event.currentTarget.currentTime = event.currentTarget.duration * startRatio;
                 }}
               />
-              {result && task.source_sentence ? <div className="mt-3 border-t-2 border-neo-black/10 pt-3">
-                <p className="font-bold text-neo-black/70">原句：{task.source_sentence}</p>
-                {task.source_translation ? <p className="mt-1 font-bold text-neo-black/55">{task.source_translation}</p> : null}
+              {result && task.source_sentence ? <div className="mt-3 border-t border-ui-black/10 pt-3">
+                <p className="font-bold text-ui-black/70">原句：{task.source_sentence}</p>
+                {task.source_translation ? <p className="mt-1 font-bold text-ui-black/55">{task.source_translation}</p> : null}
               </div> : null}
-              <NeoButton className="mt-3" size="sm" onClick={playSourceTaskAudio} disabled={Boolean(result)}><Volume2 size={17}/>从当前句播放</NeoButton>
+              <UiButton className="mt-3" size="sm" onClick={playSourceTaskAudio} disabled={Boolean(result) || submitting}><Volume2 size={17}/>从当前句播放</UiButton>
             </div> : <>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <NeoButton
-                  onClick={() => {
-                    if (taskAudio) playAudioUrl(taskAudio.audio_url).catch(() => setAudioError("小米 TTS 音频播放失败"));
-                    else loadTaskAudio(task);
-                  }}
-                  disabled={Boolean(result) || audioLoading}
+              <div className="practice-audio-row flex flex-wrap items-center justify-center gap-3">
+                <UiButton
+                  size="sm"
+                  onClick={replayTaskAudio}
+                  disabled={Boolean(result) || audioLoading || submitting}
                 >
-                  <Volume2 size={18} />
-                  {audioLoading ? "生成音频中..." : taskAudio ? "播放" : "重试生成"}
-                </NeoButton>
-                <NeoButton variant="outline" onClick={regenerateTaskAudio} disabled={audioLoading}>
-                  <RotateCcw size={18} />
-                  重新生成
-                </NeoButton>
+                  <Volume2 size={16} />
+                  {audioLoading ? "查找中…" : "播放"}
+                </UiButton>
               </div>
-              <p className="text-sm font-bold text-neo-black/60">
-                {taskAudio
-                  ? taskAudio.cached
-                    ? "已使用保存音频"
-                    : "已生成并保存音频"
-                  : audioError || "正在检查小米 TTS 音频缓存"}
-              </p>
             </>}
-            <div className="flex w-full flex-col gap-3">
+            <div className="practice-options flex w-full flex-col gap-3">
               {task.options?.map((option, i) => (
                 <button
                   key={option}
-                  disabled={Boolean(result)}
+                  disabled={Boolean(result) || submitting}
                   onClick={() => submit({ user_answer: option })}
-                  className="flex items-center gap-3 border-4 border-neo-black bg-white px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50"
+                  className="practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50"
                 >
-                  <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">{i + 1}</kbd>
-                  {option}
+                  <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{i + 1}</kbd>
+                  <span className="practice-answer-meaning">{option}</span>
                 </button>
               ))}
               <button
-                className="unknown-choice flex items-center gap-3 border-4 border-neo-black bg-neo-muted px-4 py-3 text-left font-black shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50"
-                disabled={Boolean(result)}
+                className="practice-answer-option unknown-choice flex items-center gap-3 border border-ui-black bg-ui-muted px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50"
+                disabled={Boolean(result) || submitting}
                 onClick={() => submit({ user_answer: "__unknown__" })}
               >
-                <kbd className="border-2 border-neo-black/20 bg-white px-2 py-0.5 text-xs">Enter / Space</kbd>
+                <kbd className="border border-ui-black/20 bg-white px-2 py-0.5 text-xs">Enter / Space</kbd>
                 <CircleAlert size={18} />
                 不知道
               </button>
@@ -584,15 +707,16 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         )}
 
         {task.task_type === "spelling_input" && (
-          <div className="flex flex-col items-center gap-6">
+          <div key={task.id} className="practice-task-content studio-focus-stage practice-spelling-task flex flex-col items-center gap-6">
             <div className="spelling-prompt text-center">
-              <span className="mb-2 block font-black uppercase tracking-widest text-neo-black/70">{spellingPromptLabel}</span>
-              <h1 className="text-2xl font-black md:text-3xl">{spellingPrompt}</h1>
+              <h1 className="text-2xl font-black md:text-3xl">{renderMeaningOrigins(spellingPrompt,
+                task.item_meaning_zh ?? task.word_card_item?.meaning_zh ?? task.prompt)}</h1>
             </div>
             <div className="cloze-sentence" aria-label="英文句子填空">
               {renderSentencePart(spellingCloze?.before ?? "")}
-              <span className="cloze-answer-slot">
+              <span className="cloze-answer-slot cloze-answer-field">
                 <span
+                  aria-hidden="true"
                   className={
                     needsForcedRetype
                       ? retypeCompleted
@@ -605,7 +729,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                         : "cloze-display"
                   }
                 >
-                  <span>{spellingInputValue}</span>
+                  <span>{spellingInputValue || "\u00a0"}</span>
                   {spellingHintSuffix && <span className="cloze-ghost">{spellingHintSuffix}</span>}
                 </span>
                 <input
@@ -615,10 +739,6 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                     if (needsForcedRetype) {
                       const value = event.target.value;
                       setRetypeAnswer(value);
-                      if (answersMatch(value, result?.correct_answer ?? "") && retypeCardShown.current !== task.id) {
-                        retypeCardShown.current = task.id;
-                        showTaskWordCard(task);
-                      }
                     } else {
                       setAnswer(event.target.value);
                     }
@@ -642,9 +762,9 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                     }
                   }}
                   onBlur={() => setShowSpellingHint(false)}
-                  disabled={Boolean(result) && !needsForcedRetype}
+                  disabled={submitting || (Boolean(result) && !needsForcedRetype)}
                   autoFocus
-                  size={Math.max(6, spellingCloze?.target.length ?? task.correct_answer.length)}
+                  size={8}
                   aria-label="请输入缺失的英文"
                   placeholder=""
                   className={
@@ -665,138 +785,119 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
             <div className="grid w-full max-w-xl grid-cols-2 gap-3">
               {!result ? (
                 <>
-                  <NeoButton onClick={() => submit({ user_answer: answer })} disabled={!answer.trim()}>
+                  <UiButton onClick={() => submit({ user_answer: answer })} disabled={!answer.trim() || submitting}>
                     <Check size={18} />
                     提交
-                  </NeoButton>
-                  <NeoButton variant="outline" onClick={() => submit({ user_answer: "" })}>
+                  </UiButton>
+                  <UiButton variant="outline" onClick={() => submit({ user_answer: "" })}>
                     <CircleAlert size={18} />
                     不会
-                  </NeoButton>
+                  </UiButton>
                 </>
               ) : (
-                <NeoButton className="col-span-2" onClick={next} disabled={needsForcedRetype && !retypeCompleted}>
+                <UiButton className="col-span-2" onClick={next} disabled={needsForcedRetype && !retypeCompleted}>
                   <RotateCcw size={18} />
                   {needsForcedRetype ? (retypeCompleted ? "下一题" : "在原位置打一遍正确答案") : "下一题"}
-                </NeoButton>
+                </UiButton>
               )}
             </div>
           </div>
         )}
 
         {task.task_type === "speaking_self_check" && (
-          <div className="flex flex-col items-center gap-5 text-center">
-            <div className="flex h-20 w-20 items-center justify-center border-4 border-neo-black bg-neo-secondary shadow-neo-sm">
+          <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col items-center gap-5 text-center">
+            <div className="flex h-20 w-20 items-center justify-center border border-ui-black bg-ui-secondary shadow-soft-sm">
               <Mic size={34} />
             </div>
-            <h1 className="text-2xl font-black md:text-3xl">{task.prompt}</h1>
-            <p className="font-bold text-neo-black/60">请先说出英文</p>
+            <h1 className="practice-speaking-prompt text-2xl font-black md:text-3xl">{renderMeaningOrigins(task.prompt,
+              task.item_meaning_zh ?? task.word_card_item?.meaning_zh ?? task.prompt)}</h1>
+            <p className="font-bold text-ui-black/60">请先说出英文</p>
             {!revealed ? (
-              <NeoButton onClick={() => {
+              <UiButton onClick={() => {
                 setRevealed(true);
-                request<Item>(`/items/${task.item_id}`).then((item) => setWordCardItem(item)).catch(() => {});
-              }}>显示答案</NeoButton>
+              }}>显示答案</UiButton>
             ) : (
-              <div className="border-4 border-neo-black bg-neo-secondary p-4 text-2xl font-black shadow-neo-sm">{task.correct_answer}</div>
+              <div className="practice-speaking-answer border border-ui-black bg-ui-secondary p-4 text-2xl font-black shadow-soft-sm"><span>{task.correct_answer}</span></div>
             )}
           </div>
         )}
 
         {task.task_type === "usage_self_check" && (
-          <div className="flex flex-col gap-5">
+          <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col gap-5">
             <h1 className="text-2xl font-black md:text-3xl">{task.prompt}</h1>
             <label className="answer-input usage-input flex flex-col gap-2">
-              <span className="font-black uppercase tracking-widest text-neo-black/70">请造一个英文句子</span>
+              <span className="font-black uppercase tracking-widest text-ui-black/70">请造一个英文句子</span>
               <textarea
                 ref={usageInputRef}
                 value={answer}
                 onChange={(event) => setAnswer(event.target.value)}
-                disabled={Boolean(result)}
+                disabled={Boolean(result) || submitting}
                 autoFocus
-                className="min-h-[120px] w-full border-4 border-neo-black bg-white px-4 py-3 font-bold text-neo-black outline-none focus:bg-neo-secondary focus:shadow-neo-sm"
+                className="min-h-[120px] w-full border border-ui-black bg-white px-4 py-3 font-bold text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm"
               />
             </label>
             {!revealed ? (
-              <NeoButton onClick={() => setRevealed(true)} disabled={!answer.trim()}>
+              <UiButton onClick={() => setRevealed(true)} disabled={!answer.trim() || submitting}>
                 <Check size={18} />
                 完成造句
-              </NeoButton>
+              </UiButton>
             ) : (
               <>
-                <div className="border-4 border-neo-black bg-neo-secondary p-4 font-black shadow-neo-sm">目标表达：{task.correct_answer}</div>
+                <div className="border border-ui-black bg-ui-secondary p-4 font-black shadow-soft-sm">目标表达：{task.correct_answer}</div>
                 <div className="grid grid-cols-3 gap-3">
-                  <NeoButton disabled={Boolean(result)} onClick={() => submit({ user_answer: answer, self_rating: "success" })}>
-                    <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">1</kbd>用得自然
-                  </NeoButton>
-                  <NeoButton variant="outline" disabled={Boolean(result)} onClick={() => submit({ user_answer: answer, self_rating: "almost" })}>
-                    <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">2</kbd>基本可用
-                  </NeoButton>
-                  <NeoButton variant="outline" disabled={Boolean(result)} onClick={() => submit({ user_answer: answer, self_rating: "failed" })}>
-                    <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">3</kbd>不会使用
-                  </NeoButton>
+                  <UiButton disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "success" })}>
+                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">1</kbd>用得自然
+                  </UiButton>
+                  <UiButton variant="outline" disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "almost" })}>
+                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">2</kbd>基本可用
+                  </UiButton>
+                  <UiButton variant="outline" disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "failed" })}>
+                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">3</kbd>不会使用
+                  </UiButton>
                 </div>
               </>
             )}
           </div>
         )}
 
-        {result && task.task_type !== "spelling_input" && (
-          <div className={`mt-4 border-4 border-neo-black p-4 shadow-neo-sm ${needsRememberConfirmation() ? "bg-neo-secondary" : "bg-neo-cream"}`}>
-            <div className="mb-4 grid gap-4 md:grid-cols-2">
-              <div>
-                <strong className="mb-1 block text-lg font-black">{result.feedback}</strong>
-                <span className="block font-bold text-neo-black/70">答案：{result.correct_answer}</span>
-                {needsRememberConfirmation() && !needsForcedRetype && <small className="block font-bold text-neo-black/60">请先看一遍答案，确认这次已经记住，再继续下一题。</small>}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="border-4 border-neo-black bg-white p-2 text-center">
-                  <span className="block text-xs font-black uppercase tracking-widest text-neo-black/60">表现分</span>
-                  <strong className="text-xl font-black">{result.score_change > 0 ? "+" : ""}{result.score_change}</strong>
-                </div>
-                <div className="border-4 border-neo-black bg-white p-2 text-center">
-                  <span className="block text-xs font-black uppercase tracking-widest text-neo-black/60">稳定度</span>
-                  <strong className="text-xl font-black">{result.stability_change > 0 ? "+" : ""}{result.stability_change}</strong>
-                </div>
-                <div className="border-4 border-neo-black bg-white p-2 text-center">
-                  <span className="block text-xs font-black uppercase tracking-widest text-neo-black/60">间隔</span>
-                  <strong className="text-xl font-black">{result.interval_qualified ? "有效" : "未到期"}</strong>
-                </div>
-              </div>
-            </div>
-            <NeoButton onClick={next} disabled={needsForcedRetype && !retypeCompleted}>
-              <RotateCcw size={18} />
-              {needsForcedRetype ? (retypeCompleted ? "下一题" : "请先输入正确答案") : needsRememberConfirmation() ? "我记住了，再继续" : "下一题"}
-            </NeoButton>
-          </div>
-        )}
-
-        {task.word_book && !["listening_choice", "spelling_input", "speaking_self_check"].includes(task.task_type) && (
-          <div className="mt-5 flex items-center gap-3 border-4 border-neo-black bg-neo-cream p-4 shadow-neo-sm">
-            <BookOpenCheck size={18} />
-            <div>
-              <strong className="block">{task.item_text ?? task.correct_answer}</strong>
-              <span className="text-sm font-bold text-neo-black/70">来自 {task.word_book.name}{task.word_book.is_active ? " · 当前词书学习中" : ""}</span>
-            </div>
-          </div>
-        )}
+        </PracticeProgressFrame>
       </div>
 
       {wordCardItem && <WordCardModal
         item={wordCardItem}
+        setView={setView}
+        learningSkill={task.skill}
+        originElement={wordCardForTask?.originElement}
+        originMeaningElement={wordCardForTask?.originMeaningElement}
+        scoreChanges={result ? [
+          { id: task.id, skill: result.skill, from: result.new_skill_score - result.score_change, to: result.new_skill_score },
+          ...(result.linked_skill && result.new_linked_skill_score != null ? [{
+            id: `${task.id}-linked`, skill: result.linked_skill,
+            from: result.new_linked_skill_score - (result.linked_score_change ?? 0),
+            to: result.new_linked_skill_score,
+          }] : []),
+        ] : undefined}
         onClose={closeWordCard}
+        autoPlayAudio
         onItemChange={(nextItem) => {
-          setWordCardItem(nextItem);
+          setWordCardForTask((current) => (
+            current?.taskId === task.id && current.item.id === nextItem.id
+              ? { ...current, item: alignWordCardWithTask(nextItem, task) }
+              : current
+          ));
           setTaskItem((current) => current?.id === nextItem.id ? nextItem : current);
         }}
-        autoPlayAudio
+        onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
         closeLabel="我记住了，继续"
         footer={task?.task_type === "speaking_self_check" && !result ? <div className="grid grid-cols-2 gap-3">
-          <NeoButton onClick={() => submit({ self_rating: "success" })}>
-            <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">1</kbd>会
-          </NeoButton>
-          <NeoButton variant="outline" onClick={() => submit({ self_rating: "failed" })}>
-            <kbd className="border-2 border-neo-black/20 bg-neo-cream px-2 py-0.5 text-xs">2</kbd>不会
-          </NeoButton>
+          {submitting && <p className="practice-submit-status col-span-2" role="status">正在提交…</p>}
+          {submitError && <p className="practice-submit-error col-span-2" role="alert">{submitError}，可再次选择重试。</p>}
+          <UiButton className="gap-2" disabled={submitting} onClick={() => submit({ self_rating: "success" })}>
+            <kbd className="word-card-shortcut-key word-card-shortcut-key--primary">1</kbd>会
+          </UiButton>
+          <UiButton className="gap-2" variant="outline" disabled={submitting} onClick={() => submit({ self_rating: "failed" })}>
+            <kbd className="word-card-shortcut-key word-card-shortcut-key--outline">2</kbd>不会
+          </UiButton>
         </div> : undefined}
       />}
     </section>

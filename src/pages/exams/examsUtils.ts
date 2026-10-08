@@ -22,11 +22,11 @@ export const annotationColors: Array<{ key: ExamAnnotationColor; label: string }
 ];
 export const questionBindColors: ExamAnnotationColor[] = ["yellow", "teal", "coral", "blue", "purple"];
 export const questionBindPalette: Record<ExamAnnotationColor, { background: string; border: string }> = {
-  yellow: { background: "#f5dea1", border: "#d3ad54" },
-  teal: { background: "#d8f0ea", border: "#77bdae" },
-  coral: { background: "#ffe2dd", border: "#d9897d" },
-  blue: { background: "#dceafa", border: "#7ba3d0" },
-  purple: { background: "#e9ddf7", border: "#a88acb" },
+  yellow: { background: "var(--studio-warning-soft)", border: "var(--studio-warning)" },
+  teal: { background: "var(--studio-success-soft)", border: "var(--studio-success)" },
+  coral: { background: "var(--studio-danger-soft)", border: "var(--studio-danger)" },
+  blue: { background: "var(--studio-soft-green)", border: "var(--studio-green)" },
+  purple: { background: "var(--studio-purple-soft)", border: "var(--studio-purple)" },
 };
 export function questionBindColor(position: number): ExamAnnotationColor {
   return questionBindColors[position % questionBindColors.length];
@@ -184,7 +184,7 @@ export function needsExamMeaning(item?: Pick<Item, "meaning_zh"> | null) {
   return EXAM_MEANING_PLACEHOLDERS.has((item?.meaning_zh || "").trim());
 }
 export function examLearningState(item?: Item): ExamLearningState {
-  return item && (item.skills?.reading ?? 0) >= 60 ? "known" : item ? "learning" : "unfamiliar";
+  return item && (item.skills?.reading ?? 0) >= 8 ? "known" : item ? "learning" : "unfamiliar";
 }
 export function tokenizeExamLearningText(content: string): ExamLearningToken[] {
   const tokens: ExamLearningToken[] = [];

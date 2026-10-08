@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from api import deps
@@ -13,9 +14,13 @@ from api.routers import auth
 from api.schemas import ItemCreate, ItemUpdate, LookupRequest, Skill
 from api.services import agent as agent_service
 from api.services import items as items_service
+from api.services import learning_progress as learning_progress_service
+from api.services import learning_sets as learning_sets_service
+from api.services.learning_item_intake import intake_learning_item
 from api.services import pronunciation as pronunciation_service
-from api.services import tts as tts_service
 from api.services import wordbook as wordbook_service
+from api.services.progression import is_skill_unlocked
+from api.services.study_calendar import study_day
 from api.utils import normalize_term, row_to_dict, parse_item_phonetic_parts
 
 router = APIRouter()
@@ -45,10 +50,53 @@ def saved_pronunciation(text: str) -> dict[str, Any]:
         )
 
 
+@router.post("/api/pronunciation/cache")
+def cache_browser_pronunciation(
+    text: str = Form(...),
+    provider: str = Form(...),
+    source_url: str = Form(""),
+    accent: str = Form("真人录音"),
+    speaker: str = Form(""),
+    phonetic: str = Form(""),
+    license_name: str = Form(""),
+    license_url: str = Form(""),
+    audio: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Cache audio that the browser fetched from the human-pronunciation source."""
+    file_name = Path(audio.filename or "recording").name
+    audio_bytes = audio.file.read(pronunciation_service.MAX_UPLOADED_PRONUNCIATION_BYTES + 1)
+    with deps.connect() as conn:
+        return pronunciation_service.save_uploaded_pronunciation(
+            conn,
+            text=text,
+            provider=provider,
+            audio_bytes=audio_bytes,
+            file_name=file_name,
+            content_type=audio.content_type,
+            accent=accent,
+            speaker=speaker or None,
+            phonetic=phonetic or None,
+            license_name=license_name or None,
+            license_url=license_url or None,
+            source_url=source_url or None,
+            audio_dir=deps.PRONUNCIATION_AUDIO_DIR,
+        )
+
+
 @router.post("/api/items", status_code=201)
 def create_item(payload: ItemCreate, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    item = intake_learning_item(
+        payload,
+        user_id=user_id,
+        source_type="manual",
+        explicit_priority="priority" in payload.model_fields_set,
+        explicit_import=True,
+        allow_new_sense=not items_service.meaning_is_missing(payload.meaning_zh),
+    )["item"]
     with deps.connect() as conn:
-        return items_service.create_learning_item(conn, payload, user_id)
+        set_id = learning_sets_service.ensure_personal_set(conn, user_id)
+        learning_sets_service.add_item_to_set(conn, set_id=set_id, user_id=user_id, item=item)
+    return item
 
 
 @router.post("/api/lookup")
@@ -59,9 +107,21 @@ def lookup_word(payload: LookupRequest, user_id: str | None = Depends(auth.optio
     existing = None
     with deps.connect() as conn:
         existing = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE lower(text) = lower(?) AND user_id IS ? LIMIT 1", (term, user_id)).fetchone())
+        if existing:
+            parse_item_phonetic_parts(existing)
         if existing and not payload.force_ai:
-            existing["skills"] = items_service.get_skill_scores(conn, existing["id"])
+            items_service.decorate_skill_progress(conn, existing)
+            learning_sets_service.decorate_item_video_contexts(conn, existing, user_id)
             existing["word_book"] = wordbook_service.word_book_match(conn, existing["text"])
+            existing["examples"] = [
+                dict(row)
+                for row in conn.execute(
+                    """SELECT id, item_id, sentence, translation, source_type, source_id,
+                              source_article_id, source_url, created_at
+                       FROM item_examples WHERE item_id = ? ORDER BY created_at, id""",
+                    (existing["id"],),
+                )
+            ]
             return {
                 "source": "local",
                 "exists": True,
@@ -143,8 +203,8 @@ def list_items(
     if filter == "mistakes":
         where.append("(SELECT COUNT(*) FROM mistakes WHERE item_id = learning_items.id) > 0")
     order_by = {
-        "next_review": "(SELECT MIN(next_review_at) FROM item_skill_states WHERE item_id = learning_items.id) ASC",
-        "lowest_score": "(SELECT AVG(score) FROM item_skill_states WHERE item_id = learning_items.id) ASC",
+        "next_review": "(SELECT MIN(next_review_at) FROM item_skill_states WHERE item_id = learning_items.id AND (review_count > 0 OR linked_review_count > 0) AND skill IN (SELECT value FROM json_each(learning_items.practice_skills))) ASC",
+        "lowest_score": "(SELECT score FROM item_skill_states WHERE item_id = learning_items.id AND skill = 'reading') ASC",
         "mistakes": "(SELECT COUNT(*) FROM mistakes WHERE item_id = learning_items.id) DESC",
         "recent": "created_at DESC",
     }.get(sort, "created_at DESC")
@@ -152,11 +212,9 @@ def list_items(
     with deps.connect() as conn:
         items = [dict(row) for row in conn.execute(sql, params).fetchall()]
         for item in items:
-            item["skills"] = items_service.get_skill_scores(conn, item["id"])
+            items_service.decorate_skill_progress(conn, item)
+            learning_sets_service.decorate_item_video_contexts(conn, item, user_id)
             item["word_book"] = wordbook_service.word_book_match(conn, item["text"])
-            item["next_review_at"] = conn.execute(
-                "SELECT MIN(next_review_at) AS next_review_at FROM item_skill_states WHERE item_id = ?", (item["id"],)
-            ).fetchone()["next_review_at"]
             item["mistake_count"] = conn.execute("SELECT COUNT(*) AS count FROM mistakes WHERE item_id = ?", (item["id"],)).fetchone()["count"]
             parse_item_phonetic_parts(item)
         return {"items": items}
@@ -168,9 +226,20 @@ def get_item(item_id: str, user_id: str | None = Depends(auth.optional_user)) ->
         item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ? AND user_id IS ?", (item_id, user_id)).fetchone())
         if not item:
             raise HTTPException(status_code=404, detail="学习项不存在")
-        states = [dict(row) for row in conn.execute("SELECT * FROM item_skill_states WHERE item_id = ? ORDER BY skill", (item_id,))]
-        item["skills"] = {state["skill"]: state["score"] for state in states}
-        item["skill_states"] = states
+        items_service.decorate_skill_progress(conn, item)
+        learning_sets_service.decorate_item_video_contexts(conn, item, user_id)
+        scores = items_service.get_skill_scores(conn, item_id)
+        enabled_skills = set(deps.mixed_practice_skills())
+        progressive_settings = deps.progressive_practice_settings()
+        item["unlocked_practice_skills"] = [
+            skill for skill in item["practice_skills"]
+            if skill in enabled_skills and is_skill_unlocked(skill, scores, progressive_settings)
+        ]
+        item["practiced_today"] = bool(conn.execute(
+            """SELECT 1 FROM practice_results
+               WHERE item_id = ? AND date(created_at, '+4 hours') = ? LIMIT 1""",
+            (item_id, study_day().isoformat()),
+        ).fetchone())
         item["word_book"] = wordbook_service.word_book_match(conn, item["text"])
         item["mistakes"] = [
             dict(row) for row in conn.execute("SELECT * FROM mistakes WHERE item_id = ? ORDER BY created_at DESC LIMIT 20", (item_id,))
@@ -185,7 +254,8 @@ def get_item(item_id: str, user_id: str | None = Depends(auth.optional_user)) ->
         item["examples"] = [
             dict(row)
             for row in conn.execute(
-                """SELECT id, item_id, sentence, translation, source_article_id, source_url, created_at
+                """SELECT id, item_id, sentence, translation, source_type, source_id,
+                          source_article_id, source_url, created_at
                    FROM item_examples
                    WHERE item_id = ?
                    ORDER BY created_at ASC, id ASC""",
@@ -197,28 +267,14 @@ def get_item(item_id: str, user_id: str | None = Depends(auth.optional_user)) ->
 
 
 @router.post("/api/items/{item_id}/skills/{skill}/boost")
-def boost_skill_to_60(item_id: str, skill: Skill, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
-    """Manually bring one ability dimension up to the progressive-unlock threshold."""
+def record_skill_self_report(item_id: str, skill: Skill, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    """Record one successful self-report for a practice form."""
     with deps.connect() as conn:
-        state = conn.execute(
-            "SELECT id, score FROM item_skill_states WHERE item_id = ? AND skill = ? AND user_id IS ?",
-            (item_id, skill, user_id),
-        ).fetchone()
-        if not state:
+        if skill == "reading":
+            items_service.ensure_practice_skill(conn, item_id, skill, user_id)
+        result = learning_progress_service.record_self_report(conn, item_id, skill, user_id)
+        if result is None:
             raise HTTPException(status_code=404, detail="能力维度不存在")
-
-        current_score = int(state["score"] or 0)
-        next_score = max(current_score, 60)
-        if next_score != current_score:
-            conn.execute(
-                """
-                UPDATE item_skill_states
-                SET score = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """,
-                (next_score, state["id"]),
-            )
-            items_service.refresh_item_status(conn, item_id)
 
     return get_item(item_id, user_id)
 
@@ -228,16 +284,9 @@ def update_item(item_id: str, payload: ItemUpdate, user_id: str | None = Depends
     data = payload.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(status_code=400, detail="没有可更新字段")
-    if "phonetic_parts" in data and data["phonetic_parts"] is not None:
-        data["phonetic_parts"] = json.dumps(data["phonetic_parts"])
-    assignments = ", ".join([f"{key} = ?" for key in data])
     with deps.connect() as conn:
-        conn.execute(f"UPDATE learning_items SET {assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id IS ?", [*data.values(), item_id, user_id])
-        if conn.total_changes == 0:
+        if not items_service.update_learning_item_fields(conn, item_id, data, user_id):
             raise HTTPException(status_code=404, detail="学习项不存在")
-        if "priority" in data:
-            items_service.create_skill_states(conn, item_id, data["priority"], user_id)
-        items_service.refresh_item_status(conn, item_id)
     return get_item(item_id, user_id)
 
 
@@ -249,18 +298,6 @@ def delete_item(item_id: str, user_id: str | None = Depends(auth.optional_user))
 
 
 @router.post("/api/items/{item_id}/audio/listening")
-def get_or_create_listening_audio(item_id: str, force: bool = False, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
-    with deps.connect() as conn:
-        item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ? AND user_id IS ?", (item_id, user_id)).fetchone())
-        if not item:
-            raise HTTPException(status_code=404, detail="学习项不存在")
-        asset = tts_service.ensure_listening_audio(conn, item, deps.AUDIO_DIR, deps.generate_mimo_tts, force=force)
-        return {
-            "id": asset["id"],
-            "audio_url": asset["audio_url"],
-            "cached": asset["cached"],
-            "provider": asset["provider"],
-            "model": asset["model"],
-            "voice": asset["voice"],
-            "format": asset["format"],
-        }
+def get_or_create_listening_audio(item_id: str) -> dict[str, Any]:
+    del item_id
+    raise HTTPException(status_code=410, detail="练习音频已切换为真人发音，MiMo TTS 已暂停")

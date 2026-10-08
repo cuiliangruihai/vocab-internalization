@@ -17,8 +17,7 @@ __pycache__/
 node_modules/
 dist/
 
-# ---- 本机 Flutter 工作区（当前开源主线为 Web + API） ----
-app/
+# ---- 本机发布产物 ----
 release/
 
 # ---- Xcode 本机用户状态 ----

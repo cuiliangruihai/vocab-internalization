@@ -7,6 +7,7 @@ from api import deps
 from api.routers import auth
 from api.schemas import DeckCreate, DeckPathRequest, DeckStudyRequest, DeckTreeEnrichRequest, DeckTreeRandomAddRequest, DeckTreeRecognizeRequest, DeckTreeRequest, DeckTreeReviewRequest, DeckTreeReviewUndoRequest
 from api.services import decks as decks_service
+from api.services import learning_sets as learning_sets_service
 from api.services import practice as practice_service
 from api.services import wordbook as wordbook_service
 
@@ -46,7 +47,9 @@ def list_decks(book_id: str | None = None, user_id: str | None = Depends(auth.op
 @router.post("/api/decks", status_code=201)
 def create_deck(payload: DeckCreate, user_id: str | None = Depends(auth.optional_user)):
     with deps.connect() as conn:
-        return {"deck": decks_service.create_deck(conn, payload, user_id)}
+        deck = decks_service.create_deck(conn, payload, user_id)
+        learning_sets_service.sync_legacy_learning_sets(conn)
+        return {"deck": deck}
 
 
 @router.delete("/api/decks/{deck_id}", status_code=204)
@@ -61,6 +64,7 @@ def delete_deck(deck_id: str, user_id: str | None = Depends(auth.optional_user))
         if deck["is_system"]:
             raise HTTPException(status_code=403, detail="系统卡组不能删除")
         conn.execute("DELETE FROM decks WHERE id = ? AND user_id IS ?", (deck_id, user_id))
+        learning_sets_service.sync_legacy_learning_sets(conn)
     return Response(status_code=204)
 
 
@@ -149,6 +153,7 @@ def recognize_tree_words(payload: DeckTreeRecognizeRequest, user_id: str | None 
                 payload.entry_texts,
                 user_id,
                 payload.target_score,
+                deps.load_env_file,
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

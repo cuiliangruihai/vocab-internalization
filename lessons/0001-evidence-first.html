@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>从 AI 生成代码到全栈工程证据</title>
+  <link rel="stylesheet" href="../assets/course.css">
+  <script src="../assets/lesson-interactions.js" defer></script>
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Lesson · 01</span><span>简历项目工作坊</span></div>
+    <header class="hero">
+      <p class="eyebrow">不抢领 AI 写的代码；开始建立自己的工程证据</p>
+      <h1>从 AI 生成代码到全栈工程证据</h1>
+      <p class="dek">把现有项目当作学习现场：选一个纵向功能，亲自理解、修改和验证。简历价值来自你能负责的工程判断，不来自代码行数。</p>
+      <div class="meta"><span class="tag">约 7 分钟</span><span class="tag">全栈实践</span><span class="tag">目标：选定一条可负责的功能链路</span></div>
+    </header>
+    <main>
+      <nav class="toc"><strong>本课路线</strong><a href="#idea">核心区分</a><a href="#evidence">项目证据</a><a href="#draft">练习改写</a><a href="#check">快速自测</a><a href="../reference/resume-evidence.html">证据速查卡 ↗</a></nav>
+      <article>
+        <section id="idea">
+          <h2>简历句子不是功能清单</h2>
+          <p class="lede">今天这份代码可以是学习材料，但按你的说明，不能把它写成你独立实现的经历。下一步是用真实行动形成可讲、可验的个人贡献。</p>
+          <div class="callout">
+            <p><strong>全栈项目证据链：</strong>需求判断 → 界面 → API → 业务规则 → 数据存储 → 验证。</p>
+            <p class="small">不要求每段代码都由你手写；关键是你能说明它为什么这样工作、检查 AI 的方案、作出决定，并对验证结果负责。</p>
+          </div>
+          <div class="grid">
+            <div class="card"><div class="label">理解链路</div><p>能从页面交互追到 API、业务逻辑和数据库，指出每一层的责任。</p></div>
+            <div class="card"><div class="label">作出决定</div><p>能讲清需求、边界情况和方案取舍，而不是只复述 AI 的解释。</p></div>
+            <div class="card"><div class="label">审查改动</div><p>能发现生成代码不符合需求的地方，并通过代码或设计修改它。</p></div>
+            <div class="card"><div class="label">验证结果</div><p>能运行测试或手动验收关键行为，并解释结果与剩余风险。</p></div>
+          </div>
+          <p>GitHub 的 AI 代码审查指南也强调检查功能、项目上下文、代码质量和 AI 常见错误。把 AI 当成实现工具，审查和验证仍然是开发者需要承担的工作。<a href="https://docs.github.com/en/copilot/tutorials/review-ai-generated-code">阅读原始指南</a>。</p>
+        </section>
+        <section id="evidence">
+          <h2>现在能写什么，还不能写什么</h2>
+          <p>可以把项目放进作品集作为<strong>AI 辅助完成的项目</strong>，但目前不能写成你独立设计或实现了这些功能。从仓库文档能核实项目使用：</p>
+          <ul class="steps">
+            <li>产品围绕英语词汇学习，支持阅读、听力、拼写、口语和使用五类练习。</li>
+            <li>前端使用 React/TypeScript，后端使用 FastAPI，学习状态保存在本地 SQLite。</li>
+            <li>学习进度按能力分别记录；阅读、听力等维度不是合并成一个总分。</li>
+          </ul>
+          <p class="small">核对入口：<a href="../README.md">README</a>、<a href="../docs/ARCHITECTURE.md">架构说明</a>。这些证明的是项目现状，不证明个人贡献或代码质量。</p>
+          <div class="callout">
+            <p><strong>当前简历状态：</strong>如果简历今天就要投，只能准确标注“AI 辅助个人项目”，并明确你实际负责的部分。若目前确实没有自己的需求决策、审查或验证工作，先别把它当成全栈能力证明。</p>
+          </div>
+        </section>
+        <section id="draft">
+          <h2>怎样从这里走向自己的项目经历</h2>
+          <ol class="steps">
+            <li><strong>选一条小链路：</strong>例如一个页面如何提交数据、API 如何处理、服务如何更新状态、SQLite 如何保存。</li>
+            <li><strong>先自己讲流程：</strong>不让 AI 总结；遇到不懂的点，回到代码和文档查证。</li>
+            <li><strong>提出一个小改动：</strong>先写清用户行为和验收条件，再请 AI 提供方案供你审查。</li>
+            <li><strong>亲自判断并验证：</strong>指出接受/拒绝了哪项方案，运行相关测试或手动验收。</li>
+            <li><strong>记录贡献：</strong>保存改动、验证结果和设计理由。之后简历只写这段你真正负责的工作。</li>
+          </ol>
+          <p>AI 可以继续参与；你的新证据是需求定义、代码理解、方案判断、修改和验证，而不是假装所有代码都是手写的。</p>
+          <div class="exercise">
+            <h3>轮到你：选一条全栈链路</h3>
+            <p>从“今日任务、五维练习、词书/卡组、阅读导入、试卷”里挑一个你最想弄懂的功能。先只选一条，不需要会写代码。</p>
+            <p class="small">告诉我功能名称和你目前最不懂的一层（页面、API、业务规则、数据库或测试）。我会带你沿代码走一遍，然后由你决定一个小改动。</p>
+          </div>
+        </section>
+        <section id="check">
+          <h2>凭记忆回答</h2>
+          <div class="quiz" data-answer="b" data-correct-feedback="对。你要通过理解、判断和验证形成新的个人工程证据。" data-incorrect-feedback="项目现在是 AI 生成的；下一步要留下你能负责的理解、修改和验证记录。">
+            <p><strong>项目主要由 AI 生成。要形成你自己的全栈证据，下一步最有效的是什么？</strong></p>
+            <div class="quiz-options">
+              <button type="button" data-choice="a" aria-pressed="false">继续补充功能</button>
+              <button type="button" data-choice="b" aria-pressed="false">独立改动验证</button>
+              <button type="button" data-choice="c" aria-pressed="false">立即宣称精通</button>
+            </div>
+            <p class="feedback" data-feedback aria-live="polite"></p>
+          </div>
+        </section>
+        <section>
+          <h2>一手阅读</h2>
+          <div class="source-card">
+            <div><h3>GitHub Docs：Review AI-generated code</h3><p>看功能检查、上下文核对、代码质量和 AI 常见错误。重点想想：当 AI 写了实现，开发者还要亲自负责哪些判断？</p></div>
+            <a href="https://docs.github.com/en/copilot/tutorials/review-ai-generated-code">打开 ↗</a>
+          </div>
+          <p class="small">下一课练习如何把你新形成的证据排到全栈岗位最看重的位置：<a href="0002-role-fit.html">课程 02：按目标岗位排序证据 →</a></p>
+        </section>
+        <div class="lesson-nav"><span><a href="../MISSION.md">学习使命</a> · <a href="../reference/resume-evidence.html">简历项目证据速查卡</a></span><a href="0002-role-fit.html">下一课：岗位匹配 →</a></div>
+        <footer>不确定一段 AI 生成的代码在做什么？随时发文件路径或功能名称给老师，我们一起追踪，再由你做判断和练习。</footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

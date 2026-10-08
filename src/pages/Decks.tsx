@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { GitBranch, Plus, Trash2, X } from "lucide-react";
 import { request } from "../api/client";
-import { NeoButton, NeoInput, NeoLabel, NeoTextarea } from "../components/neo";
+import { UiButton, UiInput, UiLabel, UiTextarea } from "../components/primitives";
 import type { Deck, DeckColor, DeckTree, View } from "../types";
 
 const colors: Array<{ value: DeckColor; label: string; borderClass: string; bgClass: string; textClass: string }> = [
@@ -129,11 +129,11 @@ function DeckCard({ node, draggingNodeId, dropTarget, onStartDrag, onRemove, onD
   const active = dropTarget?.id === node.id;
   return <div
     data-deck-node-id={node.id}
-    className={`deck-expression-leaf relative w-[138px] cursor-grab border-4 ${colorMeta.borderClass} bg-white p-3 shadow-neo-sm active:cursor-grabbing ${draggingNodeId === node.id ? "opacity-50" : ""} ${active && dropTarget?.operator === "union" ? "deck-expression-leaf--drop-target" : ""}`}
+    className={`deck-expression-leaf relative w-[138px] cursor-grab border ${colorMeta.borderClass} bg-white p-3 shadow-soft-sm active:cursor-grabbing ${draggingNodeId === node.id ? "opacity-50" : ""} ${active && dropTarget?.operator === "union" ? "deck-expression-leaf--drop-target" : ""}`}
     onPointerDown={(event) => onStartDrag(event, node.id)}
   >
-    {removable && <button type="button" title={`移除 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onRemove(node.id); }} className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center border-2 border-neo-black bg-white shadow-neo-sm"><X size={13} /></button>}
-    {deletable && onDelete && <button type="button" title={`删除卡组 ${deck.name}`} aria-label={`删除卡组 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete(deck.id, deck.name); }} className="absolute bottom-2 right-2 z-10 flex h-6 w-6 items-center justify-center border-2 border-neo-black bg-white text-neo-accent shadow-neo-sm"><Trash2 size={13} /></button>}
+    {removable && <button type="button" title={`移除 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onRemove(node.id); }} className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center border border-ui-black bg-white shadow-soft-sm"><X size={13} /></button>}
+    {deletable && onDelete && <button type="button" title={`删除卡组 ${deck.name}`} aria-label={`删除卡组 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete(deck.id, deck.name); }} className="absolute bottom-2 right-2 z-10 flex h-6 w-6 items-center justify-center border border-ui-black bg-white text-ui-accent shadow-soft-sm"><Trash2 size={13} /></button>}
     <strong className="block pr-7 text-base leading-tight">{deck.name}</strong>
     <button
       data-intersection-port-for={node.id}
@@ -176,11 +176,23 @@ function TreeNode({ node, draggingNodeId, dropTarget, onStartDrag, onRemove, onD
   </div>;
 }
 
+function MobileTreeNode({ node, onRemove }: { node: DeckTree; onRemove: (nodeId: string) => void }): ReactElement {
+  if (node.kind === "deck") return <li className="studio-deck-tree-leaf">
+    <span>{node.deck?.name ?? "卡组"}</span>
+    <button type="button" onClick={() => onRemove(node.id)} aria-label={`从组合移出 ${node.deck?.name ?? "卡组"}`}>移出</button>
+  </li>;
+  return <li className="studio-deck-tree-group">
+    <strong>{node.operator === "union" ? "合并" : "共同词"}</strong>
+    <ul>{node.children.map((child) => <MobileTreeNode key={child.id} node={child} onRemove={onRemove} />)}</ul>
+  </li>;
+}
+
 export function DecksPage({ setView, flash }: { setView: (view: View) => void; flash: (message: string) => void }) {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [tree, setTree] = useState<DeckTree | null>(null);
   const [layoutReady, setLayoutReady] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [deckError, setDeckError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [deletingDeckId, setDeletingDeckId] = useState<string | null>(null);
@@ -193,11 +205,14 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
 
   async function loadDecks() {
     setLoading(true);
+    setDeckError("");
     try {
       const loadedDecks = (await request<{ decks: Deck[] }>("/decks")).decks;
       setDecks(loadedDecks);
       setTree(restoreDeckTree(readPersistedDeckTree(), loadedDecks));
       setLayoutReady(true);
+    } catch (error) {
+      setDeckError(error instanceof Error ? error.message : "卡组加载失败");
     } finally {
       setLoading(false);
     }
@@ -280,6 +295,9 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
     handlePointerUp(event);
   }
   function removeFromTree(nodeId: string) { setTree((current) => removeNode(current, nodeId)); }
+  function addToMobileTree(deck: Deck, operator: Operator) {
+    setTree((current) => current ? createGroup(operator, current, leaf(deck), nextGroupId()) : leaf(deck));
+  }
   function deleteDeck(deckId: string, deckName: string) {
     const deck = decks.find((candidate) => candidate.id === deckId);
     if (!deck || deck.is_system) return;
@@ -307,11 +325,13 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
     try { const response = await request<{ deck: Deck }>("/decks", { method: "POST", body: JSON.stringify({ name: form.name, description: form.description, color: form.color, entries }) }); setDecks((current) => [...current, response.deck]); setForm({ name: "", description: "", color: "teal", entries: "" }); setShowCreate(false); flash("卡组已创建，已放入画布"); } catch (error) { flash(error instanceof Error ? error.message : "创建卡组失败"); }
   }
 
-  return <section className="mx-auto max-w-6xl px-4 py-8">
-    <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><NeoLabel className="mb-1 block text-neo-accent">学习系统</NeoLabel><h1 className="text-3xl font-black uppercase tracking-tight">卡组工作台</h1><p className="mt-1 max-w-xl font-bold text-neo-black/70">拖入卡组形成合并框，拖到连接端保留共同词。组合框也能继续参与下一次编排。</p></div><NeoButton onClick={() => setShowCreate(true)}><Plus size={18} />新建卡组</NeoButton></header>
-    <div className="border-4 border-neo-black bg-white p-5 shadow-neo"><div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between"><div><NeoLabel className="mb-1 block text-neo-accent">集合画布</NeoLabel><h2 className="text-xl font-black">{tree ? "正在编排你的学习路径" : "从游离卡组开始"}</h2></div><span className="text-sm font-bold text-neo-black/60">按住卡面拖动 · 拖到连接端取共同词 · 点击右下角删除</span></div>
-      <div className="deck-graph-stage"><div className="deck-path-canvas bg-neo-cream" onPointerMove={handlePointerMove} onPointerUp={handleCanvasPointerUp} onPointerCancel={endDrag}>
+  return <section className="studio-decks-page mx-auto max-w-6xl px-4 py-8">
+    <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><UiLabel className="mb-1 block text-ui-accent">学习系统</UiLabel><h1 className="text-3xl font-black uppercase tracking-tight">卡组工作台</h1><p className="studio-deck-desktop-hint mt-1 max-w-xl font-bold text-ui-black/70">拖入卡组形成合并框，拖到连接端保留共同词。组合框也能继续参与下一次编排。</p><p className="studio-deck-mobile-hint mt-1 max-w-xl font-bold text-ui-black/70">把卡组加入组合，选择合并全部词或只保留共同词。</p></div><UiButton onClick={() => setShowCreate(true)}><Plus size={18} />新建卡组</UiButton></header>
+    {deckError && <div className="studio-items-message" role="alert">{deckError}<button type="button" onClick={() => void loadDecks()}>重试</button></div>}
+    {!deckError && <>
+    <div className="studio-decks-canvas border border-ui-black bg-white p-5 shadow-soft"><div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between"><div><UiLabel className="mb-1 block text-ui-accent">集合画布</UiLabel><h2 className="text-xl font-black">{tree ? "正在编排你的学习路径" : "从游离卡组开始"}</h2></div><span className="text-sm font-bold text-ui-black/60">按住卡面拖动 · 拖到连接端取共同词 · 点击右下角删除</span></div>
+      <div className="deck-graph-stage"><div className="deck-path-canvas bg-ui-cream" onPointerMove={handlePointerMove} onPointerUp={handleCanvasPointerUp} onPointerCancel={endDrag}>
         <div data-loose-canvas className="deck-floating-decks" aria-label={loading ? "卡组加载中" : "游离卡组"}>
           {looseDecks.map((deck, index) => <div key={deck.id} className={`deck-loose-node deck-loose-node--${index % 4}`}><DeckCard node={leaf(deck)} draggingNodeId={draggingNodeId} dropTarget={dropTarget} onStartDrag={startDrag} onRemove={() => undefined} onDelete={deleteDeck} deletable={!deck.is_system} removable={false} /></div>)}
           {!looseDecks.length && <span className="deck-loose-empty">所有卡组都已进入编排</span>}
@@ -321,7 +341,25 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
         {dragGhost && <div className="deck-pointer-ghost" style={{ left: dragGhost.x, top: dragGhost.y }}>{dragGhost.name}</div>}
       </div></div>
     </div></div>
-    {pendingDelete && <div className="fixed inset-0 z-40 flex items-center justify-center bg-neo-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-deck-title" onPointerDown={() => { if (!deletingDeckId) setPendingDelete(null); }}><div className="w-full max-w-md border-4 border-neo-black bg-white p-6 shadow-neo-lg" onPointerDown={(event) => event.stopPropagation()}><NeoLabel className="mb-1 block text-rose-700">删除卡组</NeoLabel><h2 id="delete-deck-title" className="text-xl font-black">确定删除“{pendingDelete.name}”？</h2><p className="mt-3 font-bold text-neo-black/70">卡组中的词条也会被删除，此操作无法撤销。</p><div className="mt-5 flex justify-end gap-3"><NeoButton variant="outline" onClick={() => setPendingDelete(null)} disabled={Boolean(deletingDeckId)}>取消</NeoButton><NeoButton onClick={confirmDeleteDeck} disabled={Boolean(deletingDeckId)}>{deletingDeckId ? "删除中..." : "确认删除"}</NeoButton></div></div></div>}
-    {showCreate && <div className="fixed inset-0 z-30 flex items-center justify-center bg-neo-black/60 p-4" onMouseDown={() => setShowCreate(false)}><div className="w-full max-w-lg border-4 border-neo-black bg-white p-6 shadow-neo-lg" onMouseDown={(event) => event.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div><NeoLabel className="mb-1 block text-neo-accent">新卡组</NeoLabel><h2 className="text-xl font-black">把一组词变成可组合的学习材料</h2></div><button onClick={() => setShowCreate(false)} className="flex h-10 w-10 items-center justify-center border-4 border-neo-black bg-white shadow-neo-sm"><X size={18} /></button></div><div className="flex flex-col gap-4"><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-neo-black/70">卡组名称</span><NeoInput autoFocus value={form.name} placeholder="例如：商务英语会议" onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-neo-black/70">说明</span><NeoInput value={form.description} placeholder="这组词适合什么场景？" onChange={(event) => setForm({ ...form, description: event.target.value })} /></label><fieldset><legend className="text-xs font-black uppercase tracking-widest text-neo-black/70">卡组颜色</legend><div className="mt-2 flex flex-wrap gap-3">{colors.map((color) => <button key={color.value} onClick={() => setForm({ ...form, color: color.value })} className={`flex items-center gap-2 border-4 px-3 py-2 font-black shadow-neo-sm ${form.color === color.value ? `border-neo-black ${color.bgClass}` : "border-neo-black/20 bg-white"}`}><span className={`h-3 w-3 rounded-full ${color.borderClass.replace("border-", "bg-")}`} />{color.label}</button>)}</div></fieldset><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-neo-black/70">词条</span><NeoTextarea value={form.entries} placeholder={"每行一个词。可选：apple - 苹果"} onChange={(event) => setForm({ ...form, entries: event.target.value })} /></label><div className="flex gap-3"><NeoButton variant="outline" onClick={() => setShowCreate(false)}>取消</NeoButton><NeoButton onClick={createDeck} disabled={!form.name.trim()}><Plus size={18} />创建卡组</NeoButton></div></div></div></div>}
+    <div className="studio-decks-mobile">
+      <section className="studio-deck-composition" aria-labelledby="studio-deck-composition-title">
+        <div className="studio-deck-mobile-heading"><div><span>当前组合</span><h2 id="studio-deck-composition-title">{tree ? "正在编排学习路径" : "从一张卡组开始"}</h2></div>{tree && <button type="button" onClick={() => setTree(null)}>清空</button>}</div>
+        {tree ? <ul className="studio-deck-tree"><MobileTreeNode node={tree} onRemove={removeFromTree} /></ul> : <p>选择下方卡组开始编排。加入后可以继续合并，或只保留共同词。</p>}
+      </section>
+      <section className="studio-deck-library-mobile" aria-labelledby="studio-deck-library-title">
+        <div className="studio-deck-mobile-heading"><div><span>卡组库</span><h2 id="studio-deck-library-title">可加入的卡组</h2></div><small>{looseDecks.length} 组</small></div>
+        {loading ? <p className="studio-deck-mobile-empty">正在加载卡组…</p> : looseDecks.length ? <div className="studio-deck-mobile-list">{looseDecks.map((deck) => <article key={deck.id} className="studio-deck-mobile-card">
+          <div className="studio-deck-mobile-card-top"><div><strong>{deck.name}</strong><p>{deck.description || (deck.is_system ? "系统词书" : "自建卡组")}</p></div><span>{deck.entry_count} 词</span></div>
+          <div className="studio-deck-mobile-actions">
+            <button type="button" onClick={() => addToMobileTree(deck, "union")}>{tree ? "合并进来" : "放入编排"}</button>
+            {tree && <button type="button" onClick={() => addToMobileTree(deck, "intersection")}>取共同词</button>}
+            {!deck.is_system && <button type="button" className="studio-deck-mobile-delete" onClick={() => deleteDeck(deck.id, deck.name)} aria-label={`删除卡组 ${deck.name}`}><Trash2 size={16} /></button>}
+          </div>
+        </article>)}</div> : <p className="studio-deck-mobile-empty">所有卡组都已进入当前组合。</p>}
+      </section>
+    </div>
+    </>}
+    {pendingDelete && <div className="fixed inset-0 z-40 flex items-center justify-center bg-ui-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-deck-title" onPointerDown={() => { if (!deletingDeckId) setPendingDelete(null); }}><div className="w-full max-w-md border border-ui-black bg-white p-6 shadow-soft-lg" onPointerDown={(event) => event.stopPropagation()}><UiLabel className="mb-1 block text-rose-700">删除卡组</UiLabel><h2 id="delete-deck-title" className="text-xl font-black">确定删除“{pendingDelete.name}”？</h2><p className="mt-3 font-bold text-ui-black/70">卡组中的词条也会被删除，此操作无法撤销。</p><div className="mt-5 flex justify-end gap-3"><UiButton variant="outline" onClick={() => setPendingDelete(null)} disabled={Boolean(deletingDeckId)}>取消</UiButton><UiButton onClick={confirmDeleteDeck} disabled={Boolean(deletingDeckId)}>{deletingDeckId ? "删除中..." : "确认删除"}</UiButton></div></div></div>}
+    {showCreate && <div className="fixed inset-0 z-30 flex items-center justify-center bg-ui-black/60 p-4" onMouseDown={() => setShowCreate(false)}><div className="w-full max-w-lg border border-ui-black bg-white p-6 shadow-soft-lg" onMouseDown={(event) => event.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div><UiLabel className="mb-1 block text-ui-accent">新卡组</UiLabel><h2 className="text-xl font-black">把一组词变成可组合的学习材料</h2></div><button onClick={() => setShowCreate(false)} className="flex h-10 w-10 items-center justify-center border border-ui-black bg-white shadow-soft-sm"><X size={18} /></button></div><div className="flex flex-col gap-4"><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">卡组名称</span><UiInput autoFocus value={form.name} placeholder="例如：商务英语会议" onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">说明</span><UiInput value={form.description} placeholder="这组词适合什么场景？" onChange={(event) => setForm({ ...form, description: event.target.value })} /></label><fieldset><legend className="text-xs font-black uppercase tracking-widest text-ui-black/70">卡组颜色</legend><div className="mt-2 flex flex-wrap gap-3">{colors.map((color) => <button key={color.value} onClick={() => setForm({ ...form, color: color.value })} className={`flex items-center gap-2 border px-3 py-2 font-black shadow-soft-sm ${form.color === color.value ? `border-ui-black ${color.bgClass}` : "border-ui-black/20 bg-white"}`}><span className={`h-3 w-3 rounded-full ${color.borderClass.replace("border-", "bg-")}`} />{color.label}</button>)}</div></fieldset><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">词条</span><UiTextarea value={form.entries} placeholder={"每行一个词。可选：apple - 苹果"} onChange={(event) => setForm({ ...form, entries: event.target.value })} /></label><div className="flex gap-3"><UiButton variant="outline" onClick={() => setShowCreate(false)}>取消</UiButton><UiButton onClick={createDeck} disabled={!form.name.trim()}><Plus size={18} />创建卡组</UiButton></div></div></div></div>}
   </section>;
 }

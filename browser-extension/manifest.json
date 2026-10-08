@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "词汇内化 · 混合阅读",
+  "version": "0.1.0",
+  "description": "按你的阅读掌握度，将网页可见文字呈现为中英混合阅读。",
+  "permissions": ["storage", "tabs", "scripting"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "混合阅读",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mixed-reading@learn-english.local",
+      "strict_min_version": "120.0"
+    }
+  }
+}

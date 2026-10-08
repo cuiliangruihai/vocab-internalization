@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from api import config
 from api.tests.helpers import fresh_app
 
 
@@ -77,3 +78,25 @@ def test_settings_update_persists_agent_key_pool(tmp_path, monkeypatch):
     ]
     settings_file = tmp_path / "settings.env"
     assert "SENSENOVA_API_KEYS=key-one-123456,key-two-abcdef" in settings_file.read_text(encoding="utf-8")
+
+
+def test_progressive_settings_cache_refreshes_after_env_update(tmp_path, monkeypatch):
+    settings_file = tmp_path / "settings.env"
+    settings_file.write_text("PROGRESSIVE_SPELLING_READING_MIN=55\n", encoding="utf-8")
+    monkeypatch.delenv("PROGRESSIVE_SPELLING_READING_MIN", raising=False)
+
+    def settings_path():
+        return settings_file
+
+    @config.cache_env_file_reads
+    def read_and_update_settings():
+        before = config.progressive_practice_settings(settings_path)
+        config.write_env_values({"PROGRESSIVE_SPELLING_READING_MIN": "65"}, settings_path)
+        after = config.progressive_practice_settings(settings_path)
+        return before, after
+
+    before, after = read_and_update_settings()
+
+    assert before["spelling_reading_min"] == 55
+    assert after["spelling_reading_min"] == 65
+    assert config.progressive_practice_settings(settings_path)["spelling_reading_min"] == 65

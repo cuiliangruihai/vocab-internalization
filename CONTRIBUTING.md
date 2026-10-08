@@ -8,7 +8,7 @@
 cp .env.example .env
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 npm ci
 npm run dev
 ```
@@ -16,6 +16,7 @@ npm run dev
 ## 提交前检查
 
 ```bash
+python -m ruff check api
 python -m pytest -q
 npm run build
 ```

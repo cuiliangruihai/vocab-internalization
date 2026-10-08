@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import os
 import sqlite3
@@ -8,10 +7,9 @@ from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
 
-import httpx
 from fastapi import HTTPException
 
-from api.config import MIMO_API_BASE_URL, MIMO_TTS_MODEL, MIMO_TTS_VOICE
+from api.config import MIMO_TTS_MODEL, MIMO_TTS_VOICE
 from api.utils import normalize_term, row_to_dict
 
 
@@ -200,58 +198,9 @@ def ensure_word_book_audio(
     return asset
 
 
-def extract_audio_data(message: dict[str, Any]) -> str | None:
-    audio = message.get("audio")
-    if isinstance(audio, dict):
-        data = audio.get("data")
-        if isinstance(data, str):
-            return data
-    return None
-
-
 def generate_mimo_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
-    load_env()
-    if os.environ.get("MIMO_TTS_ENABLED", "true").lower() == "false":
-        raise HTTPException(status_code=503, detail="MiMo TTS 已关闭")
-    api_key = os.environ.get("MIMO_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="MiMo TTS 未配置")
-    base_url = os.environ.get("MIMO_API_BASE_URL", MIMO_API_BASE_URL).rstrip("/")
-    model = os.environ.get("MIMO_TTS_MODEL", MIMO_TTS_MODEL)
-    voice = os.environ.get("MIMO_TTS_VOICE", MIMO_TTS_VOICE)
-    try:
-        response = httpx.post(
-            f"{base_url}/chat/completions",
-            headers={"api-key": api_key, "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": "Clear standard English pronunciation for a vocabulary listening exercise. Natural pace, neutral tone.",
-                    },
-                    {"role": "assistant", "content": text},
-                ],
-                "audio": {"format": "wav", "voice": voice},
-            },
-            timeout=60,
-        )
-    except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail=f"MiMo TTS 请求失败：{exc.__class__.__name__}") from exc
-    try:
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        detail = response.text[:180] if response.text else str(exc)
-        raise HTTPException(status_code=502, detail=f"MiMo TTS 生成失败：{detail}") from exc
-    try:
-        data = response.json()
-        message = data["choices"][0]["message"]
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise HTTPException(status_code=502, detail="MiMo TTS 返回格式异常") from exc
-    audio_data = extract_audio_data(message)
-    if not audio_data:
-        raise HTTPException(status_code=502, detail="MiMo TTS 未返回音频")
-    return base64.b64decode(audio_data), model, voice
+    del text, load_env
+    raise HTTPException(status_code=410, detail="MiMo TTS 已暂停，请使用 pronunciation-audio 真人发音")
 
 
 def ensure_listening_audio(

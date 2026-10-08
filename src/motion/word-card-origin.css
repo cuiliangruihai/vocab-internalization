@@ -1,0 +1,10 @@
+/* The animated surface takes the modal's computed theme, without changing its layout. */
+.word-card-modal.word-card-modal--from-word {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  isolation: isolate;
+}
+.word-card-modal--from-word > :not(.word-card-origin-surface):not(.word-card-origin-word):not(.word-card-origin-meaning) { position: relative; }
+.word-card-origin-surface { position: absolute; inset: -1px; z-index: -1; pointer-events: none; transform-origin: 0 0; }
+.word-card-origin-word, .word-card-origin-meaning { position: absolute; pointer-events: none; white-space: nowrap; transform-origin: 0 0; }

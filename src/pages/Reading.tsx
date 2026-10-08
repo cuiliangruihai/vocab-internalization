@@ -1,9 +1,10 @@
+import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, AudioLines, BookOpenText, Check, FileUp, Headphones, Link2, Loader2, Pause, Play, Plus, Repeat2, Save, Sparkles, X } from "lucide-react";
 import { request, upload } from "../api/client";
 import { WordCardModal, createWordCardPreview } from "../components/WordCardModal";
 import { senseToneFor } from "../lib/senses";
-import { NeoButton } from "../components/neo";
+import { UiButton } from "../components/primitives";
 import type { Item, ReadingArticle, ReadingEnrichmentJob, ReadingSegment, ReadingTranscriptionJob, View } from "../types";
 
 type Setter = (view: View) => void;
@@ -78,7 +79,7 @@ export function ReadingPage({ setView, flash }: { setView: Setter; flash: (messa
     setAudioPreviewUrl(URL.createObjectURL(file));
   }
 
-  return <section className="reading-shell">
+  return <section className="reading-shell studio-enter-sequence">
     <div className="reading-heading">
       <div><p className="reading-kicker">语境阅读</p><h1>从文章里积累真实用法</h1></div>
       <div className="reading-legend"><span className="known">已掌握</span><span className="learning">学习中</span><span className="unfamiliar">可能陌生</span></div>
@@ -124,7 +125,7 @@ export function ReadingPage({ setView, flash }: { setView: Setter; flash: (messa
       >
         <div className="article-tile-top"><span>{article.source_type === "url" ? article.source_name : article.source_type === "audio" ? "播客音频" : article.source_type === "pdf" ? "PDF 材料" : "自建材料"}</span><b>{article.transcription_status && article.transcription_status !== "completed" ? "转录中" : article.difficulty}</b></div>
         <h3>{article.title}</h3>
-        <div className="article-coverage"><i style={{ width: `${article.known_percent}%` }}/></div>
+        <ProgressMeter label={`${article.title}词汇覆盖`} value={article.known_percent} compact />
         <div className="article-meta"><span>覆盖 {article.known_percent}%</span><span>{article.word_count} 词</span></div>
       </article>)}</div>
       {!articles.length && <div className="reading-empty">导入第一篇文章，建立你的语境知识库。</div>}
@@ -388,12 +389,11 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
       if (!itemId) throw new Error("无法创建学习项");
       const updated = await request<Item>(`/items/${itemId}/skills/reading/boost`, {
         method: "POST",
-        body: JSON.stringify({ target_score: 60 }),
       });
       setItem(updated);
       await event("known", {}, { ...target, segment: { ...target.segment, item_id: itemId } }, true);
       setSelected(null);
-      flash("已标记为认识，阅读识别提升到 60 分");
+      flash("已标记为认识，阅读分已更新");
     } catch (error) {
       flash(error instanceof Error ? error.message : "标记失败");
     }
@@ -497,10 +497,10 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
         {sentence.word_count >= 22 && !cleanMode ? <button className="sentence-help" title="拆解长句" onClick={() => request<any>("/reading/explain", { method: "POST", body: JSON.stringify({ sentence: sentence.text }) }).then(setExplanation)}><Sparkles size={13}/></button> : null}
       </span>)}</p>)}
     </article></main>
-    {selected && item && <WordCardModal item={item} onClose={() => setSelected(null)} onItemChange={setItem} context={{ meaning: selected.segment.context_meaning_zh || undefined, sentence: selected.sentence, translation: selected.translation || translation || undefined, targetText: selected.segment.text, state: selected.segment.state, senseTone: senseToneFor(selected.segment.context_meaning_zh) }} footer={<div className="grid grid-cols-2 gap-3">
-      <NeoButton variant="outline" onClick={markKnown}><Check size={17}/>认识并到 60</NeoButton>
-      {selected.segment.item_id ? <NeoButton disabled={lookupLoading} onClick={saveCurrentExample}><Save size={17}/>{lookupLoading ? "义项解析中" : "保存当前例句"}</NeoButton> : <NeoButton disabled={lookupLoading} onClick={addToLearning}><Plus size={17}/>{lookupLoading ? "释义补全中" : "加入学习"}</NeoButton>}
-      <NeoButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</NeoButton>
+    {selected && item && <WordCardModal item={item} setView={setView} onClose={() => setSelected(null)} onItemChange={setItem} onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })} context={{ meaning: selected.segment.context_meaning_zh || undefined, sentence: selected.sentence, translation: selected.translation || translation || undefined, targetText: selected.segment.text, state: selected.segment.state, sourceType: "article", sourceId: article.id, senseTone: senseToneFor(selected.segment.context_meaning_zh) }} footer={<div className="grid grid-cols-2 gap-3">
+      <UiButton variant="outline" onClick={markKnown}><Check size={17}/>我认识</UiButton>
+      {selected.segment.item_id ? <UiButton disabled={lookupLoading} onClick={saveCurrentExample}><Save size={17}/>{lookupLoading ? "义项解析中" : "保存当前例句"}</UiButton> : <UiButton disabled={lookupLoading} onClick={addToLearning}><Plus size={17}/>{lookupLoading ? "释义补全中" : "加入学习"}</UiButton>}
+      <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</UiButton>
     </div>}/>} 
     {explanation && <div className="reader-popover"><button onClick={() => setExplanation(null)}><X/></button><b>{explanation.structure}</b>{explanation.clauses.map((clause, index) => <p key={index}><span>{index + 1}</span>{clause}</p>)}</div>}
     {summary && <div className="reader-summary"><div><button onClick={() => setSummary(null)}><X/></button><p>本次阅读</p><h2>语境已经留下来了</h2><div><span><b>{summary.lookup || 0}</b>查词</span><span><b>{summary.unknown_word || 0}</b>新词</span><span><b>{summary.save_sense || 0}</b>词义</span><span><b>{summary.save_example || 0}</b>例句</span></div><button className="reading-primary" onClick={() => setView({ name: "reading" })}>返回阅读库</button></div></div>}

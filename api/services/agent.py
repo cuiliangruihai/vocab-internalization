@@ -622,3 +622,88 @@ def sensenova_article_contexts(entries: list[dict[str, str]], load_env: Callable
         parse_response=parse_response,
     )
     return (values or []), provider
+
+
+def sensenova_mixed_sentence(
+    sentence: str,
+    source_language: Literal["en", "zh"],
+    candidates: list[dict[str, str]],
+    load_env: Callable[[], None],
+    links: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any] | None, str]:
+    """Return one sentence as English-grammar and vocabulary segments."""
+    prompt = """你为中文母语者把一条网页句子整理成英语句法框架。输入只有一个纯文本句子，不是网页 HTML。只返回 JSON：{"segments":[{"kind":"grammar","text":"..."},{"kind":"vocabulary","source":"原句词项","text":"显示词项","term_key":null,"term":"English term"}]}。
+
+source_language=en：grammar 段必须逐字保留原句的英语语法词、介词、连词、标点和词序；内容词放入 vocabulary 段。未匹配词项的 text 是简洁中文释义，source 是原句中的精确词项，term 是英文词项。匹配到候选表时，term_key 填候选 key，source 仍须精确复制原文词项。
+
+source_language=zh：把整句译成自然的英语语法框架；grammar 段写英语语法结构。内容词放入 vocabulary 段，source 必须是原句中的精确中文词项，text 暂时写对应英文词项。匹配候选表时填 term_key。未匹配候选时仍保留 source 中文词项，并把 term 填为简洁英文对应词。
+
+候选表只用于精确词项匹配；优先完整短语，不把不同屈折形式当成同一词项。links 是句子中链接文字的位置元数据，不包含 URL 或 HTML。若 links 非空，必须让每个链接的所有目标文字作为连续段输出，并给这些段附上对应 link_id；可翻译链接文字，但保留其语义。所有段按阅读顺序排列，不得漏掉词句或返回 HTML。"""
+
+    def parse_response(data: dict[str, Any]) -> dict[str, Any] | None:
+        content = data["choices"][0]["message"]["content"]
+        parsed = extract_json_object(str(content or ""))
+        raw_segments = parsed.get("segments") if parsed else None
+        if not isinstance(raw_segments, list) or not raw_segments:
+            return None
+        allowed_link_ids = {str(link["id"]) for link in links or []}
+        seen_link_ids: set[str] = set()
+        closed_link_ids: set[str] = set()
+        active_link_id: str | None = None
+        segments: list[dict[str, str]] = []
+        for raw in raw_segments[:100]:
+            if not isinstance(raw, dict) or raw.get("kind") not in {"grammar", "vocabulary"}:
+                return None
+            text = str(raw.get("text") or "")
+            if len(text) > 1000 or (raw["kind"] == "vocabulary" and not text.strip()):
+                return None
+            if raw["kind"] == "grammar" and not text:
+                continue
+            segment = {"kind": raw["kind"], "text": text}
+            raw_link_id = str(raw.get("link_id") or "").strip()
+            if active_link_id and raw_link_id != active_link_id:
+                closed_link_ids.add(active_link_id)
+                active_link_id = None
+            if raw_link_id:
+                if raw_link_id in closed_link_ids:
+                    return None
+                active_link_id = raw_link_id
+            for field in ("source", "term_key", "term", "link_id"):
+                value = str(raw.get(field) or "").strip()
+                if value:
+                    if field == "link_id":
+                        if value not in allowed_link_ids:
+                            return None
+                        seen_link_ids.add(value)
+                    segment[field] = value[:255]
+            segments.append(segment)
+        if seen_link_ids != allowed_link_ids:
+            return None
+        return {"segments": segments}
+
+    result, provider = _sensenova_post(
+        {
+            "model": os.environ.get("SENSENOVA_MODEL", SENSENOVA_MODEL),
+            "messages": [
+                {"role": "system", "content": prompt},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "source_language": source_language,
+                            "sentence": sentence,
+                            "candidates": candidates,
+                            "links": links or [],
+                        },
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+            "temperature": 0.1,
+            "max_tokens": 1800,
+        },
+        load_env,
+        timeout=45,
+        parse_response=parse_response,
+    )
+    return result, provider

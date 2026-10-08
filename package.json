@@ -3,12 +3,29 @@
   "version": "0.2.0",
   "private": true,
   "description": "本地优先的英语词汇内化学习工作台",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "Eng": "./bin/eng.mjs",
+    "eng": "./bin/eng.mjs"
+  },
   "scripts": {
     "dev": "concurrently \"npm:dev:api\" \"npm:dev:client\"",
-    "dev:api": "python -m uvicorn api.main:app --host 127.0.0.1 --port 5174 --reload",
+    "dev:api": "python -m uvicorn api.main:app --host 127.0.0.1 --port 5174 --reload --reload-dir api --reload-exclude '**/tests/**'",
     "dev:client": "vite --host 127.0.0.1",
-    "build": "tsc && vite build",
+    "build": "npm run check:motion && npm run check:morphology && tsc && vite build",
+    "check:motion": "node scripts/check-motion-tokens.mjs",
+    "check:morphology": "node scripts/check-morphology-lessons.mjs",
     "test": "python -m pytest api/tests",
+    "test:ui": "playwright test",
+    "check:ui": "tsc -p tsconfig.ui.json && node scripts/check-ui-assets.mjs && node scripts/check-vite-work-watch-ignore.mjs",
+    "preverify:web": "node scripts/check-node-version.mjs",
+    "verify:web": "npm run build && npm run check:ui && npm run test:ui",
+    "qa": "concurrently --kill-others \"npm:qa:api\" \"npm:qa:web\"",
+    "qa:api": "python -m scripts.ui_qa",
+    "qa:web": "node scripts/ui-qa-web.mjs",
+    "verify:extension": "node scripts/browser-extension-report.mjs",
     "start:api": "python -m uvicorn api.main:app --host 127.0.0.1 --port 5174"
   },
   "dependencies": {
@@ -16,12 +33,18 @@
     "concurrently": "^9.1.2",
     "framer-motion": "^12.42.2",
     "lucide-react": "^0.468.0",
+    "mermaid": "^12.1.0",
+    "ogl": "^1.0.11",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",

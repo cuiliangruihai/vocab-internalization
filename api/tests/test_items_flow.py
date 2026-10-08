@@ -3,7 +3,7 @@ from __future__ import annotations
 from api.tests.helpers import fresh_app
 
 
-def test_create_item_creates_five_skill_states(tmp_path, monkeypatch):
+def test_create_item_defaults_to_primary_reading_form(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
 
     response = client.post(
@@ -12,6 +12,8 @@ def test_create_item_creates_five_skill_states(tmp_path, monkeypatch):
             "text": "approach",
             "item_type": "word",
             "meaning_zh": "方法；接近",
+            "example_sentence": "We need a different approach.",
+            "example_translation": "我们需要一种不同的方法。",
             "priority": "core",
         },
     )
@@ -19,7 +21,33 @@ def test_create_item_creates_five_skill_states(tmp_path, monkeypatch):
     assert response.status_code == 201
     item_id = response.json()["id"]
     detail = client.get(f"/api/items/{item_id}").json()
-    assert detail["skills"] == {"listening": 0, "reading": 0, "speaking": 0, "spelling": 0, "usage": 0}
+    assert detail["skills"] == {"reading": 0, "listening": 0, "spelling": 0, "speaking": 0, "usage": 0}
+    assert detail["practice_skills"] == ["reading"]
+    assert detail["example_source_type"] == "ai"
+    assert detail["example_source_id"] is None
+
+
+def test_item_example_video_and_exam_sources_round_trip(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+
+    for source_type, source_id in (("video", "video-source-123"), ("exam", "paper-source-123")):
+        created = client.post(
+            "/api/items",
+            json={
+                "text": f"{source_type}source",
+                "item_type": "word",
+                "meaning_zh": "来源回归测试",
+                "example_sentence": f"This {source_type} source is preserved.",
+                "example_translation": "这个来源会被保存。",
+                "example_source_type": source_type,
+                "example_source_id": source_id,
+            },
+        )
+
+        assert created.status_code == 201
+        detail = client.get(f"/api/items/{created.json()['id']}").json()
+        assert detail["example_source_type"] == source_type
+        assert detail["example_source_id"] == source_id
 
 
 def test_authenticated_learning_items_are_isolated_by_account(tmp_path, monkeypatch):
@@ -45,7 +73,7 @@ def test_authenticated_learning_items_are_isolated_by_account(tmp_path, monkeypa
     assert client.get(f"/api/items/{item_id}", headers=bob).status_code == 404
     alice_today = client.get("/api/practice/today", headers=alice)
     assert alice_today.status_code == 200
-    assert alice_today.json()["review_count"] == 5
+    assert alice_today.json()["review_count"] == 1
     assert client.get("/api/practice/today", headers=bob).json()["review_count"] == 0
     assert client.post(f"/api/items/{item_id}/practice", headers=bob).status_code == 404
     task_id = alice_today.json()["tasks"][0]["id"]
@@ -131,20 +159,15 @@ def test_lookup_force_ai_bypasses_existing_placeholder(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     from api.services import agent as agent_service
 
-    monkeypatch.setattr(
-        agent_service,
-        "sensenova_lookup",
-        lambda term, load_env=None: (
-            {
-                "text": term,
-                "item_type": "word",
-                "meaning_zh": "挥发；使挥发",
-                "example_sentence": "Heat can volatilize the liquid.",
-                "example_translation": "加热会使这种液体挥发。",
-            },
-            "sensenova",
-        ),
-    )
+    available_lookup = None
+
+    def lookup(term, load_env=None):
+        return (
+            {"text": term, **available_lookup} if available_lookup else None,
+            "sensenova" if available_lookup else "not_configured",
+        )
+
+    monkeypatch.setattr(agent_service, "sensenova_lookup", lookup)
     client.post(
         "/api/items",
         json={
@@ -154,6 +177,13 @@ def test_lookup_force_ai_bypasses_existing_placeholder(tmp_path, monkeypatch):
         },
     )
 
+    available_lookup = {
+        "item_type": "word",
+        "meaning_zh": "挥发；使挥发",
+        "example_sentence": "Heat can volatilize the liquid.",
+        "example_translation": "加热会使这种液体挥发。",
+    }
+
     normal = client.post("/api/lookup", json={"text": "volatilize"}).json()
     forced = client.post("/api/lookup", json={"text": "volatilize", "force_ai": True}).json()
 
@@ -161,3 +191,26 @@ def test_lookup_force_ai_bypasses_existing_placeholder(tmp_path, monkeypatch):
     assert forced["exists"] is True
     assert forced["source"] == "sensenova"
     assert forced["lookup"]["meaning_zh"] == "挥发；使挥发"
+
+
+def test_lookup_decodes_phonetic_parts_for_existing_item(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    phonetic_parts = [
+        {"syllable": "hel", "phonetic": "/hə/"},
+        {"syllable": "lo", "phonetic": "/ˈloʊ/"},
+    ]
+    created = client.post(
+        "/api/items",
+        json={
+            "text": "hello",
+            "item_type": "word",
+            "meaning_zh": "你好",
+            "phonetic_parts": phonetic_parts,
+        },
+    )
+    assert created.status_code == 201
+
+    response = client.post("/api/lookup", json={"text": "Hello"})
+
+    assert response.status_code == 200
+    assert response.json()["item"]["phonetic_parts"] == phonetic_parts

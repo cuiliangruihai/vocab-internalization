@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>混合阅读</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="eyebrow">LEARN ENGLISH</span>
+        <h1>网页混合阅读</h1>
+      </header>
+
+      <section id="connection" aria-live="polite">
+        <p id="connectionStatus" class="muted">使用本机学习系统中的现有学习项和阅读进度。</p>
+        <label for="apiBase">本机学习 API 地址</label>
+        <div class="api-row">
+          <input id="apiBase" type="url" autocomplete="url" spellcheck="false">
+          <button id="saveApi" class="subtle" type="button">保存</button>
+        </div>
+        <p class="hint">首版只连接本机 API，不需要另建账号。未登录时，扩展和本机应用共用匿名学习数据；同一应用实例若被多人使用，数据也会共用。默认地址为 127.0.0.1:5174。</p>
+        <button id="connectLocal" class="connect-local" type="button">连接本机现有学习数据</button>
+      </section>
+
+      <section id="siteControl" class="site-control" hidden>
+        <p class="eyebrow">当前网站</p>
+        <p id="siteHost" class="site-host"></p>
+        <button id="toggleSite" class="toggle" type="button">开启混合阅读</button>
+        <p class="hint">按句处理可见文字。翻译使用 macOS Apple 本机服务，不把句子发给云端 AI。已填写的表单和可编辑内容保持不变。</p>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+    </main>
+  </body>
+</html>

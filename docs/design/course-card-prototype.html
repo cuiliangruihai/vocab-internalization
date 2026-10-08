@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>构词法单面教程卡 · 原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #202522;
+      background: #f5f6f4;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --ink: #202522;
+      --muted: #6d746f;
+      --line: #dfe3df;
+      --paper: #fff;
+      --soft: #f5f6f4;
+      --accent: #485b50;
+      --motion: 180ms ease;
+    }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; margin: 0; }
+    button { font: inherit; }
+    .app-frame { min-height: 100vh; }
+    .app-sidebar { display: none; }
+    .app-main { min-width: 0; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 58px;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,.96);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 13px; font-weight: 750; }
+    .brand-mark { display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid var(--line); border-radius: 8px; font-family: Georgia, serif; font-size: 18px; font-style: italic; }
+    .breadcrumbs { display: none; }
+    .prototype-page { width: min(100%, 1120px); margin: 0 auto; padding: 38px 20px 132px; }
+    .page-intro { margin-bottom: 28px; }
+    .page-kicker { margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+    .page-intro h1 { margin: 0; font-size: clamp(26px, 3vw, 34px); font-weight: 740; letter-spacing: -.045em; line-height: 1.2; }
+    .page-intro p:last-child { margin: 9px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .card-stage { display: grid; justify-items: center; }
+    .tutorial-card { width: min(100%, 760px); border: 1px solid var(--line); border-radius: 20px; background: var(--paper); box-shadow: 0 18px 50px rgba(24, 34, 28, .065); }
+    .tutorial-card[hidden] { display: none !important; }
+    .card-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+    .card-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+    .card-dot { width: 5px; height: 5px; border-radius: 50%; background: #7d8b80; }
+    .card-mode { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; background: #fff; letter-spacing: 0; }
+    .card-title { margin: 8px 0 0; color: var(--ink); font-size: 29px; font-weight: 750; letter-spacing: -.055em; line-height: 1.2; }
+    .term { font-family: Georgia, "Times New Roman", serif; font-weight: 700; letter-spacing: -.045em; }
+    .definition { color: var(--muted); font-size: 14px; line-height: 1.8; }
+    .definition strong { color: var(--ink); font-weight: 700; }
+    .section-label { margin: 0 0 12px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .example-list { display: grid; gap: 10px; }
+    .example { min-width: 0; padding: 15px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fafbfa; }
+    .example-form { margin: 0; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+    .example-meaning { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .example-meaning b { color: var(--ink); font-weight: 700; }
+    .card-note { color: var(--muted); font-size: 11px; line-height: 1.65; }
+
+    /* A — explanation first: one quiet card with a clear reading order. */
+    .variant-a { padding: 27px 30px 24px; }
+    .variant-a .a-main { display: grid; grid-template-columns: minmax(132px, .55fr) minmax(0, 1.45fr); align-items: center; gap: 28px; padding: 24px 0 25px; }
+    .variant-a .a-term { color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 68px; font-weight: 700; letter-spacing: -.075em; line-height: .95; }
+    .variant-a .a-gloss { margin: 11px 0 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .variant-a .a-definition { margin: 0; color: var(--ink); font-size: 19px; font-weight: 660; letter-spacing: -.025em; line-height: 1.5; }
+    .variant-a .a-definition small { display: block; margin-top: 9px; color: var(--muted); font-size: 13px; font-weight: 450; letter-spacing: 0; line-height: 1.8; }
+    .variant-a .a-rule { margin: 0 0 20px; padding: 10px 13px; border-radius: 9px; background: var(--soft); color: var(--muted); font-size: 12px; }
+    .variant-a .a-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .variant-a .card-note { margin: 17px 0 0; }
+
+    /* B — word anatomy first: examples lead and the morphemes are visibly separated. */
+    .variant-b { overflow: hidden; }
+    .variant-b .b-heading { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 24px; padding: 27px 30px 23px; border-bottom: 1px solid var(--line); }
+    .variant-b .b-term-block { display: grid; min-height: 108px; align-content: center; justify-items: center; border-radius: 14px; background: var(--soft); }
+    .variant-b .b-term-block .term { font-size: 46px; }
+    .variant-b .b-term-block small { margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .09em; }
+    .variant-b .card-title { margin-top: 0; font-size: 24px; }
+    .variant-b .b-heading .definition { margin: 8px 0 0; font-size: 13px; }
+    .variant-b .b-examples { display: grid; gap: 0; padding: 0 30px; }
+    .variant-b .b-example { display: grid; grid-template-columns: minmax(0, 1fr) 170px; align-items: center; gap: 20px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+    .variant-b .b-example:last-child { border-bottom: 0; }
+    .morpheme-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .morpheme-part { min-width: 40px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 16px; font-weight: 700; text-align: center; }
+    .morpheme-part--prefix { border-color: #c6cec8; background: #f0f3f0; color: var(--accent); }
+    .morpheme-part--root { background: #fff; }
+    .breakdown-plus { color: #99a19b; font-size: 13px; }
+    .breakdown-arrow { margin: 0 3px; color: #89918c; }
+    .derived-word { width: 100%; margin-top: 2px; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 20px; font-weight: 700; }
+    .variant-b .b-example .example-meaning { margin: 0; }
+    .variant-b .b-note { margin: 0 30px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+    /* C — editorial note: an asymmetric teaching sheet with the explanation beside the term. */
+    .variant-c { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 33px; padding: 31px 34px 30px; }
+    .variant-c .c-margin { display: flex; flex-direction: column; align-items: flex-start; padding-top: 2px; }
+    .variant-c .c-number { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font-family: Georgia, serif; font-size: 12px; }
+    .variant-c .c-term { margin: 30px 0 8px; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 78px; font-weight: 700; letter-spacing: -.09em; line-height: .9; }
+    .variant-c .c-kind { margin: 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .variant-c .c-divider { width: 100%; height: 1px; margin: 25px 0 15px; background: var(--line); }
+    .variant-c .c-side-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.8; }
+    .variant-c .c-content { min-width: 0; }
+    .variant-c .card-title { margin-top: 3px; font-size: 27px; }
+    .variant-c .definition { margin: 12px 0 24px; color: var(--ink); font-size: 14px; }
+    .variant-c .c-example { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: baseline; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+    .variant-c .c-example .example-form { font-size: 17px; }
+    .variant-c .c-example .example-meaning { margin: 0; }
+    .variant-c .card-note { margin: 20px 0 0; padding-top: 13px; border-top: 1px solid var(--line); }
+
+    .prototype-switcher {
+      position: fixed;
+      z-index: 5;
+      right: 50%;
+      bottom: 22px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 54px;
+      padding: 6px 8px;
+      transform: translateX(50%);
+      border: 1px solid #29322c;
+      border-radius: 999px;
+      background: #252c27;
+      color: #fff;
+      box-shadow: 0 12px 34px rgba(20, 28, 23, .23);
+    }
+    .switch-arrow { display: grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; font-size: 20px; line-height: 1; }
+    .switch-arrow:hover { background: rgba(255,255,255,.13); }
+    .switch-label { min-width: 150px; padding: 0 7px; color: #fff; text-align: center; }
+    .switch-label strong { display: block; font-size: 11px; font-weight: 750; letter-spacing: .04em; }
+    .switch-label small { display: block; margin-top: 2px; color: #c8cec9; font-size: 10px; }
+    .switch-key { display: none; }
+    button:focus-visible { outline: 3px solid #a8b5ab; outline-offset: 3px; }
+
+    @media (min-width: 1000px) {
+      .app-frame { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+      .app-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 30px; height: 100vh; padding: 27px 16px; border-right: 1px solid var(--line); background: #fff; }
+      .sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 0 9px; color: var(--ink); font-size: 13px; font-weight: 750; }
+      .sidebar-brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 10px; font-family: Georgia, serif; font-size: 22px; font-style: italic; }
+      .sidebar-group { display: grid; gap: 7px; }
+      .sidebar-group-label { margin: 0 10px 4px; color: #8b928d; font-size: 10px; font-weight: 750; letter-spacing: .09em; }
+      .sidebar-link { padding: 11px 12px; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 620; }
+      .sidebar-link--active { background: #f0f2f0; color: var(--ink); }
+      .topbar { min-height: 62px; padding: 0 30px; }
+      .brand { display: none; }
+      .breadcrumbs { display: block; }
+      .prototype-page { padding: 43px 34px 135px; }
+    }
+    @media (max-width: 700px) {
+      .prototype-page { padding: 28px 16px 122px; }
+      .page-intro { margin-bottom: 21px; }
+      .tutorial-card { border-radius: 16px; }
+      .variant-a { padding: 21px 19px; }
+      .variant-a .a-main { grid-template-columns: 82px minmax(0, 1fr); align-items: start; gap: 13px; padding: 16px 0; }
+      .variant-a .a-term { font-size: 47px; }
+      .variant-a .a-gloss { margin-top: 8px; font-size: 10px; }
+      .variant-a .a-definition { font-size: 15px; line-height: 1.5; }
+      .variant-a .a-definition small { margin-top: 6px; font-size: 12px; line-height: 1.65; }
+      .variant-a .a-examples { grid-template-columns: 1fr; }
+      .variant-a .a-rule { margin-bottom: 14px; padding: 8px 11px; }
+      .variant-a .a-examples { gap: 7px; }
+      .variant-a .example { padding: 11px 13px; }
+      .variant-a .example-form { font-size: 16px; }
+      .variant-a .card-note { margin: 12px 0 0; font-size: 10px; }
+      .variant-b .b-heading { grid-template-columns: 91px minmax(0, 1fr); gap: 14px; padding: 19px; }
+      .variant-b .b-term-block { min-height: 94px; }
+      .variant-b .b-term-block .term { font-size: 38px; }
+      .variant-b .card-title { font-size: 20px; }
+      .variant-b .b-heading .definition { font-size: 11px; line-height: 1.65; }
+      .variant-b .b-examples { padding: 0 19px; }
+      .variant-b .b-example { grid-template-columns: 1fr; gap: 9px; padding: 16px 0; }
+      .variant-b .b-note { margin: 0 19px 20px; }
+      .variant-c { grid-template-columns: 1fr; gap: 22px; padding: 22px 20px; }
+      .variant-c .c-margin { display: grid; grid-template-columns: 31px auto 1fr; align-items: center; gap: 11px; }
+      .variant-c .c-term { margin: 0; font-size: 51px; }
+      .variant-c .c-kind { align-self: end; padding-bottom: 5px; }
+      .variant-c .c-divider, .variant-c .c-side-note { display: none; }
+      .variant-c .card-title { font-size: 22px; }
+      .variant-c .c-example { grid-template-columns: 1fr; gap: 3px; }
+      .prototype-switcher { bottom: 14px; min-height: 51px; }
+      .switch-label { min-width: 130px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-frame">
+    <aside class="app-sidebar" aria-label="主导航原型">
+      <div class="sidebar-brand"><span class="sidebar-brand-mark" aria-hidden="true">a</span><span>词汇内化</span></div>
+      <div class="sidebar-group">
+        <p class="sidebar-group-label">日常学习</p>
+        <div class="sidebar-link">今日任务</div>
+        <div class="sidebar-link">学习计划</div>
+        <div class="sidebar-link">学习进度</div>
+      </div>
+      <div class="sidebar-group">
+        <p class="sidebar-group-label">学习资料</p>
+        <div class="sidebar-link">学习项</div>
+        <div class="sidebar-link">卡组</div>
+        <div class="sidebar-link sidebar-link--active">课程</div>
+        <div class="sidebar-link">视频学习</div>
+      </div>
+    </aside>
+
+    <main class="app-main">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">a</span><span>课程</span></div>
+        <div class="breadcrumbs">学习工作台　/　课程　/　构词法</div>
+        <span>单面教程卡 · 原型</span>
+      </header>
+      <div class="prototype-page">
+        <header class="page-intro">
+          <p class="page-kicker">MORPHOLOGY · PREFIX</p>
+          <h1>构词法</h1>
+          <p>一个构词点，一张单面教程卡。</p>
+        </header>
+
+        <section class="card-stage" aria-label="构词法单面教程卡">
+          <article class="tutorial-card variant-a" id="variant-a" aria-labelledby="title-a">
+            <div class="card-meta"><span class="card-eyebrow"><i class="card-dot" aria-hidden="true"></i>前缀 · PREFIX</span><span class="card-mode">单面教程卡</span></div>
+            <div class="a-main">
+              <div><div class="a-term term">un-</div><p class="a-gloss">常见构词部件</p></div>
+              <div><h2 class="a-definition" id="title-a">表示否定，也能表示反向</h2><p class="definition">前缀 <strong>un-</strong> 放在词根或词干前，常表示“非、相反”，或“反向做某动作”。具体意思要结合单词判断。</p></div>
+            </div>
+            <p class="a-rule">构词提示　前缀 + 词根 / 词干 → 新词</p>
+            <p class="section-label">例词</p>
+            <div class="example-list a-examples">
+              <div class="example"><p class="example-form">un- + happy → unhappy</p><p class="example-meaning"><b>不快乐的</b> · un- 表示否定</p></div>
+              <div class="example"><p class="example-form">un- + lock → unlock</p><p class="example-meaning"><b>解锁</b> · un- 表示反向操作</p></div>
+            </div>
+            <p class="card-note">记住常见用法即可；un- 不能机械地加在每个单词前。</p>
+          </article>
+
+          <article class="tutorial-card variant-b" id="variant-b" aria-labelledby="title-b" hidden>
+            <header class="b-heading">
+              <div class="b-term-block"><span class="term">un-</span><small>PREFIX · 前缀</small></div>
+              <div><h2 class="card-title" id="title-b">前缀 un- 的两种常见作用</h2><p class="definition">加在词根或词干前，常表示“不、相反”，也可表示“反向做某动作”。</p></div>
+            </header>
+            <div class="b-examples" aria-label="构词拆解例子">
+              <div class="b-example"><div class="morpheme-breakdown"><span class="morpheme-part morpheme-part--prefix">un-</span><span class="breakdown-plus">+</span><span class="morpheme-part morpheme-part--root">happy</span><span class="breakdown-arrow">→</span><span class="derived-word">unhappy</span></div><p class="example-meaning"><b>不快乐的</b><br>un- 表示“非、相反”。</p></div>
+              <div class="b-example"><div class="morpheme-breakdown"><span class="morpheme-part morpheme-part--prefix">un-</span><span class="breakdown-plus">+</span><span class="morpheme-part morpheme-part--root">lock</span><span class="breakdown-arrow">→</span><span class="derived-word">unlock</span></div><p class="example-meaning"><b>解锁</b><br>un- 表示“反向做某动作”。</p></div>
+            </div>
+            <p class="card-note b-note">同一个前缀可能有相近但不完全相同的用法；用具体例词来记更稳妥。</p>
+          </article>
+
+          <article class="tutorial-card variant-c" id="variant-c" aria-labelledby="title-c" hidden>
+            <aside class="c-margin">
+              <span class="c-number">01</span>
+              <span class="c-term term">un-</span>
+              <p class="c-kind">前缀 / PREFIX</p>
+              <div class="c-divider"></div>
+              <p class="c-side-note">构词部件<br>放在词根或词干之前</p>
+            </aside>
+            <div class="c-content">
+              <p class="section-label">一张知识卡</p>
+              <h2 class="card-title" id="title-c">否定，或把动作反过来</h2>
+              <p class="definition">前缀 <strong>un-</strong> 常见的作用有两种：表达“非、相反”，或表示“反向做某动作”。遇到新词时，仍要结合具体词义判断。</p>
+              <div class="c-example"><p class="example-form">unhappy</p><p class="example-meaning">un- + happy　→　不快乐的</p></div>
+              <div class="c-example"><p class="example-form">unlock</p><p class="example-meaning">un- + lock　→　解锁、打开</p></div>
+              <p class="card-note">小提醒　学常见词族，不要把词缀当成可以随意拼接的公式。</p>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <nav class="prototype-switcher" aria-label="切换卡片原型方案">
+    <button class="switch-arrow" type="button" aria-label="上一个方案" id="previous-variant">‹</button>
+    <div class="switch-label" aria-live="polite"><strong id="variant-name">A · 解释优先</strong><small>原型切换 · 方向键 ← / →</small></div>
+    <button class="switch-arrow" type="button" aria-label="下一个方案" id="next-variant">›</button>
+  </nav>
+
+  <script>
+    const variants = [
+      { key: "A", name: "解释优先", element: document.querySelector("#variant-a") },
+      { key: "B", name: "推荐 · 拆词 + 简释", element: document.querySelector("#variant-b") },
+      { key: "C", name: "编辑式讲义", element: document.querySelector("#variant-c") },
+    ];
+    const label = document.querySelector("#variant-name");
+    let current = Math.max(0, variants.findIndex((variant) => variant.key === new URLSearchParams(location.search).get("variant")));
+
+    function renderVariant(next, updateUrl = false) {
+      current = (next + variants.length) % variants.length;
+      variants.forEach((variant, index) => {
+        variant.element.hidden = index !== current;
+        variant.element.setAttribute("aria-hidden", String(index !== current));
+      });
+      const variant = variants[current];
+      document.body.dataset.variant = variant.key;
+      label.textContent = `${variant.key} · ${variant.name}`;
+      document.title = `${variant.key} · ${variant.name} · 构词法单面教程卡原型`;
+      if (updateUrl) {
+        const url = new URL(location.href);
+        url.searchParams.set("variant", variant.key);
+        history.replaceState({ variant: variant.key }, "", url);
+      }
+    }
+
+    document.querySelector("#previous-variant").addEventListener("click", () => renderVariant(current - 1, true));
+    document.querySelector("#next-variant").addEventListener("click", () => renderVariant(current + 1, true));
+    window.addEventListener("keydown", (event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); renderVariant(current - 1, true); }
+      if (event.key === "ArrowRight") { event.preventDefault(); renderVariant(current + 1, true); }
+    });
+    window.addEventListener("popstate", () => {
+      const key = new URLSearchParams(location.search).get("variant");
+      renderVariant(Math.max(0, variants.findIndex((variant) => variant.key === key)));
+    });
+    renderVariant(current);
+  </script>
+</body>
+</html>

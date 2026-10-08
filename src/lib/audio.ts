@@ -1,34 +1,32 @@
 let activeAudio: HTMLAudioElement | null = null;
 
-export async function playAudioUrl(url: string) {
+export async function playAudioUrl(url: string, options: {
+  signal?: AbortSignal;
+  onPlayingChange?: (playing: boolean) => void;
+  onError?: () => void;
+} = {}) {
+  if (options.signal?.aborted) return;
   activeAudio?.pause();
   if (activeAudio) activeAudio.currentTime = 0;
 
   const audio = new Audio(url);
   activeAudio = audio;
-  audio.onended = () => {
+  const finish = () => {
+    options.onPlayingChange?.(false);
+    options.signal?.removeEventListener("abort", stop);
     if (activeAudio === audio) activeAudio = null;
   };
+  const stop = () => { audio.pause(); finish(); };
+  options.signal?.addEventListener("abort", stop, { once: true });
+  audio.onplaying = () => options.onPlayingChange?.(true);
+  audio.onpause = finish;
+  audio.onended = finish;
+  audio.onerror = () => { finish(); options.onError?.(); };
   try {
     await audio.play();
   } catch (error) {
-    if (activeAudio === audio) activeAudio = null;
+    finish();
+    if (error instanceof DOMException && error.name === "AbortError") return;
     throw error;
   }
-}
-
-export function speakText(text: string): Promise<void> {
-  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-    return Promise.reject(new Error("当前浏览器不支持系统发音"));
-  }
-
-  return new Promise((resolve, reject) => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-US";
-    utterance.rate = 0.86;
-    utterance.onend = () => resolve();
-    utterance.onerror = () => reject(new Error("系统发音播放失败，请检查浏览器音频权限"));
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-  });
 }

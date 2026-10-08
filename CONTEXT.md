@@ -1,99 +1,186 @@
-# Learning
+# 学习
 
-This context describes how vocabulary enters a learner's study set and how the learner's progress is understood.
+本上下文记录已确认的学习集和学习进度目标模型。现有表结构和 API 名称可能仍体现旧有的词书与卡组分离方式；这些属于待迁移的实现细节，不代表目标领域模型中的不同领域概念。
 
-## Language
+## 术语
 
-**Learning item**:
-A word, phrase, collocation, or sentence pattern that the learner intends to learn. Word books, reading, exams, and external tools can provide learning items.
+**目标学习者**：
+首发目标学习者是通过自己选择的英语文章或视频学习、希望把遇到的词汇纳入长期学习并持续复习的中文母语者。
 
-**Learning item intake**:
-The entry of a source expression into the learner's study set, either by the learner's action or by a daily draw from the selected word book. It creates a learning item or reuses the learner's existing item for the same normalized expression.
+**自选学习内容**：
+学习者自己选择并带入应用、作为词汇学习语境的英语材料。首发支持文章和视频。
 
-**Learning item origin**:
-The source through which a learning item first entered the learner's study set. A later learner-directed import can change its queue order without replacing that origin.
+**跨端同步**：
+同一学习者在不同设备上继续使用相同的词汇、学习集、练习进度和每日计划。
 
-**Word book**:
-A fixed, ordered vocabulary source that tracks the learner's progress through its entries. It provides words for learning, while a deck defines the scope of a chosen study set.
+**学习者账户**：
+用于关联同一学习者在不同设备上的个人词汇、学习集、练习进度和每日计划。
 
-**Deck**:
-A learner-defined set of learning items that determines the scope of a study set. A deck is separate from a word book and may combine items from different sources.
+**访客体验**：
+用户可用示例内容完整体验一轮；此流程不保存个人数据。保存个人词汇和进度前必须注册。
 
-**Common word list**:
-A saved combination of decks treated as one vocabulary set for progress and review.
+**词汇候选项**：
+系统从自选学习内容中整理、供学习者确认是否纳入学习的单词或短语。候选范围及与已有学习项的匹配规则待确认。
 
-**Word card**:
-A focused view of one word or other learning item, opened for an immediate lookup or after a practice question to review its pronunciation and meaning. Viewing the card itself does not change the item's learning state.
+**学习项**：
+学习者打算学习的单词、短语、搭配或句型。对同一规范化表达，学习者只有一个学习项和一份进度记录，即使该项同时属于多个学习集。
 
-**Contextual sense**:
-The meaning a learning item has in the sentence or passage where the learner encountered it. It can be saved alongside the item's primary meaning without replacing it.
+**学习项纳入**：
+将某个表达从学习集或其他来源加入学习者学习内容的过程。系统会为该表达创建学习项，或复用学习者已有的同一规范化表达对应的学习项，并保留其进度和最初来源。如果来源是学习集，纳入过程还会将该学习项加入该集合。
 
-**Batch input**:
-Adding several words, phrases, collocations, or sentence patterns in one action. Items may come from this app or an external tool such as a browser extension. A batch defaults to the core mastery goal, which may be changed for the batch or for individual items.
+**学习项来源**：
+某个学习项最初进入学习者学习内容的来源。从其他学习集或视频再次添加同一学习项，不会替换其最初来源。
 
-**Waiting queue**:
-Learning items the learner has decided to study but has not yet scheduled into a day's study tasks. Valid imported items enter this queue automatically.
+**学习项备注**：
+附属于某个学习项的一段补充文本，不是独立的学习笔记。
 
-**Daily study load**:
-The learner sets one daily target and hard cap for new learning and due reviews. Defaults are 30 and 40 learning units. The plan reserves one third of the target, rounded up, for new items. Due reviews use the other capacity first. A review at least three study days overdue may replace a reserved new item and may use capacity above the target, up to the hard cap. Reviews are randomized within the plan. The count refreshes daily at 04:00 in the learner's local time zone, defaulting to Asia/Shanghai. The system may recommend a different total but does not change it automatically.
+**学习笔记**：
+学习者作为学习材料阅读的独立文档，不依附于某个学习项、文章或视频。首版从单个 Markdown 文件载入为只读预览，不保存个人数据。
 
-**One-day study-load increase**:
-A learner-chosen increase of five or ten learning units to one study day's plan. It applies only to that study day, does not change the recurring daily study load, and may exceed its hard cap.
+**例句**：
+用于展示某个学习项用法的句子。
 
-**Queue order**:
-Explicitly imported items are scheduled before items automatically drawn from a selected word book, including when an import reuses an item already waiting from that book. Marking an item as known or boosting a skill does not change its queue order. Word-book items follow the book's order.
+**例句来源**：
+单条例句的来源。同一个学习项可以包含来自不同来源的例句；例句来源与学习项最初来源是两个独立概念。
 
-**Learning progress**:
-The progress view reports counts by learning status, waiting-queue size, and today's plan completion measured in both learning items and practice prompts. A learning item is “学习中” after it first starts and becomes “阅读掌握” when its reading score reaches 80.
+**学习集**：
+用于整理内容和选择新学来源的有序学习项集合。词书、卡组和视频创建的集合都使用这一领域概念。同一个学习项可以属于多个集合；加入集合不会复制学习项或其进度。学习集可以被选作今日计划的新学来源。
 
-**Practice round progress**:
-The count of distinct learning-item skill goals answered correctly in the current practice round, divided by the number of goals in that round. It measures round completion, not mastery.
-_Avoid_: Remembered words, mastered words
+**课程**：
+由应用提供、围绕英语语言知识主题组织的一组教程；当前先做构词法，音系学后续再做。教程按建议路径分组，目录标出必要前置和并行积累项；前置关系用于解释理解依赖，不限制直接打开。
 
-**Recognition goal**:
-A learning goal focused on recognizing a word's meaning in reading and listening.
+**教程**：
+课程中的教学内容单元。基础概念和构词规律可以整合为包含多个关联知识点的综合教程；需要反复积累的前缀、后缀、词根和结合形式仍分别作为独立教程。
+
+**词卡**：
+用于集中查看一个单词或其他学习项的界面，可在即时查词时打开，也可在练习题后打开以查看发音和释义。仅查看词卡不会改变学习项的学习状态。
+
+**词根**：
+在当前共时分析中承载词义核心、不能继续拆分的词素；词根可以独立成词，也可以只以结合形式出现。
+
+**词基**：
+词缀附着的形式，可以是词根，也可以是已经包含词缀的更复杂形式。
+
+**词缀**：
+附着在词基上、通常不能独立成词的词素；前缀和后缀可以参与派生或屈折。
+
+**构词分析**：
+对单词内部词根、词基、词缀或多个词根的结构说明。只有能依据现代英语用法自然、可靠地分析时才显示；无法确认时不强行拆分。
+
+**构词关联词**：
+与当前单词存在派生、屈折或复合关系的其他词形。它们可以作为词卡参考显示，但本身不会因此成为学习项或获得学习进度。
+
+**派生关系**：
+通过派生过程从一个词基形成另一词形的关系，通常会改变词义或词类；派生词可以继续成为后续构词步骤的词基。
+
+**屈折形式**：
+表达数、时态等语法信息的同一词的形式；规则或不规则变化都可以建立关系。不同屈折形式仍是不同学习项，不合并其学习进度。
+
+**复合词**：
+由两个或更多词根组合形成的单词；复合词也可以继续接受词缀。
+
+**语境义**：
+学习者在某个句子或文章中遇到学习项时，该学习项在此处表达的含义。语境义可以与学习项的主要释义一同保存，而不替换主要释义。
+
+**视频**：
+作为语境学习材料保存的本地视频文件。每个视频关联一个学习集；该集合中的学习项也可以属于其他学习集。
+
+**字幕**：
+视频中语音内容的文字记录，并按句子和时间点与视频对应。
+
+**视频语境**：
+某个学习项在特定视频中最早出现的字幕句子和时间点。一个学习项在每个视频中最多保留一条这样的语境。即使删除本地视频，字幕句仍保留在学习项上；视频不可用后，会移除无法使用的回放链接。
+
+**视频导入**：
+系统从视频的完整字幕中提取所有不重复的英文单词，包括常见词；不会自动把相邻单词组合成短语。系统会预览全部结果并默认全选，学习者可以移除不需要的条目，再将其一次性批量加入该视频对应的学习集。导入字幕和自动生成的字幕都遵循此规则。重复出现的单词保留最早出现的字幕句和时间点。
+
+**批量输入**：
+通过一次操作添加多个单词、短语、搭配或句型。内容可以来自本应用，也可以来自浏览器扩展等外部工具。批量输入默认采用核心掌握目标；学习者可以为整批内容或单个学习项更改目标。
+
+**每日学习量**：
+学习者分别设置新学和复习单元的全局定期数量上限，默认值分别为 10 和 200。新学数量适用于所有已选学习集，不按学习集单独设定配额。常规计划分别按各自上限安排新学和复习。如果到期复习单元少于复习上限，计划不会用新学单元填补未用完的数量。学习者可以一次性将当前计划之外所有到期复习（包括今天到期的复习）加入当天计划。此操作不会更改定期上限，但可能使当天复习数超过定期复习上限。更改任一数量会更新当天尚未完成的计划，并影响之后的学习日。计划每天在学习者本地时区的 04:00 刷新，默认时区为 Asia/Shanghai。
+
+**每日计划的学习集选择**：
+学习者可以选择一个或多个学习集作为新学来源；选择会持续生效，直到学习者更改。新学候选项是所选学习集的去重并集：先按学习集的选择顺序，再按各集合中的条目顺序提取，并跳过已加入候选列表的重复项。到期复习从全局安排，不受所选学习集影响。
+
+**未排入计划的到期复习**：
+到期日为今天或更早，但尚未加入当前学习日计划的复习单元。学习者可以一次性将这些单元加入今日计划。
+
+**学习进度**：
+进度页面按学习状态统计数量，并以学习项和练习提示两种口径展示今日计划完成情况。学习项首次开始后状态为“学习中”；阅读分数达到 80 后状态变为“阅读掌握”。
+
+**练习轮次进度**：
+当前练习轮次中已正确作答的不同“学习项－能力目标”数量，除以该轮次的目标总数。它衡量轮次完成情况，不代表掌握程度。
+_避免使用_：记住的单词、掌握的单词
+
+**识别目标**：
+以通过阅读和听力识别单词含义为重点的学习目标。
 
 **词义选择题**：
-给出一个英文词和多个中文释义，由学习者选择相符的释义；选择“不知道”按答错处理。
+给出一个非空英文词和至少两个非空中文释义，其中一个是正确答案；学习者从中选择相符释义，选择“不知道”按答错处理。
 
-**Standalone self-report**:
-Marking a practice form as known outside a practice unit adds self-report evidence before the time multiplier. The “我认识” action while reading changes only reading score; it does not establish ability in another form.
+**独立自评**：
+在学习单位之外，将某种练习形式标记为“认识”，会在应用时间系数前增加一条自评证据。这是计入能力分数的证据，不是单独持久保存的“认识／未认识”标记。阅读时的“我认识”操作只增加阅读分数，不证明其他练习形式的能力。
 
-**Reading self-report**:
-Marking a word as known while reading outside a practice unit adds 8 points to its reading score before the time multiplier. It does not change listening, spelling, speaking, or usage scores.
+**阅读自评**：
+学习者自述能够通过书面英语识别某个学习项。这只为阅读能力提供证据，不代表听力、拼写、口语或使用能力。
 
-**Core mastery goal**:
-A learning goal that includes reading, listening, spelling, speaking, and using the word.
+**网页混合阅读**：
+用户开启网站后，网页可见文字按英语句法框架呈现；已达到阅读掌握的英语学习项保留英文，未掌握的目标词项显示中文，介词、连词和英语语法结构保持不变。
 
-**Per-word practice focus**:
-The learner chooses one primary practice form for each learning item and may add other forms, such as reading, listening, or spelling. New learning uses the primary form. A review includes every selected form that is due; when multiple forms are due for one item, they are combined into one learning unit. A wrong answer returns the same item and form to today's practice queue until it is answered correctly. Each selected form has its own 0–100 score and review date.
+**页面词汇状态**：
+网页中的表达根据现有学习数据显示为未收录、已收录但阅读未掌握或阅读掌握；阅读分数达到 80 即为阅读掌握。扩展不另存一套掌握度。
 
-**Practice-form evidence**:
-The system keeps practice records and an independent 0–100 score for each selected form. A system-checked correct answer changes that form's score by +12, an incorrect answer by -12; a self-rating success changes it by +8, almost by +2, and failure by -8. A result before the review due date has half effect; a result on time or up to two study days late has full effect; a result at least three study days late has 1.5 times the effect. Values stay between 0 and 100. For the same item, form, and study day, incorrect retries deduct points at most once; a correct retry still adds points.
+**站点混合阅读设置**：
+学习者分别决定是否对某个网站启用混合阅读的偏好。
 
-**Reading mastery milestone**:
-An item becomes “阅读掌握” when its reading score reaches 80. This status does not end reviews, and it returns to “学习中” if the reading score later falls below 80.
+**网页词汇纳入**：
+学习者从网页点开单词或短语查看释义和原句，再明确确认加入学习；已有学习项可通过阅读自评标记为已认识。
 
-**Ability review interval**:
-Each ability has an independent due date. Its first completed practice schedules the next review one study day later. Later practice updates the ability score, then selects an interval from that score: 0–39→1, 40–49→2, 50–59→4, 60–69→7, 70–79→14, 80–84→30, 85–89→60, 90–94→120, 95–97→240, and 98–100→365 study days. Intervals use the daily 04:00 boundary.
+**核心掌握目标**：
+包含阅读、听力、拼写、口语和单词使用的学习目标。
 
-**Study day**:
-A calendar day that starts at 04:00 in the learner's local time zone. Review intervals and overdue time use whole study days, not elapsed 24-hour periods.
+**逐项练习设置**：
+学习者为每个学习项选择一种主要练习形式，也可以添加阅读、听力或拼写等其他形式。新学使用主要练习形式。复习包含所有已选且到期的形式；同一学习项有多个到期形式时，会合并在一个学习单位中。答错后，同一学习项和练习形式会重新进入当天练习队列，直到答对。练习形式选择决定实际练习哪些能力；五项能力各自保留分数和复习日期。
 
-**Learning unit**:
-One new learning item or one review of an item that is due. Each counts once toward the daily study load, regardless of the number of prompts or practice forms included. Multiple prompts for one form are averaged before its evidence value is updated.
+**视频学习流程**：
+从视频添加的学习项从第一个学习单位起即可练习听力和口语。学习者先听并作答，再口头说出答案，并按现有口语流程进行自评。口语不使用语音识别评分。其他能力仍按原有进度规则开放。视频导入复用已有学习项时，会保留其进度和最初来源，将其目标升级为核心掌握目标，并添加视频语境。
 
-**Ability score**:
-Each selected ability has its own 0–100 score, rather than one aggregate score for the word. Results after longer review gaps have more effect, while time passing alone does not change the score. Handling additional meanings is out of scope for the current design.
+**拼写能力**：
+正确写出学习项英文形式的能力。在本分数模型中，“写作”指这一单词层面的技能。
 
-**Reading-score learning status**:
-The item is “新建” until learning starts, “学习中” after it starts while reading score is below 80, and “阅读掌握” at reading score 80 or above. Queue membership and due-review timing are scheduling properties, not additional statuses.
+**练习形式证据**：
+每个学习项都保存练习记录，并为五项能力分别保存 0–100 分，不论对应练习形式是否已被选中。系统判定答对时，直接练习的能力增加 12 分；答错时减少 12 分。自评“会”增加 8 分，“差一点”增加 2 分，“不会”减少 8 分。结果发生在该能力复习日期之前时，效果减半；按期或晚不超过两个学习日时，效果正常；晚至少三个学习日时，效果乘以 1.5。分数限制在 0–100 之间。同一学习项、来源能力和学习日内，答错重试最多扣分一次；答对重试仍会加分。
 
-**Duplicate input**:
-An input that matches an existing learning item after case and whitespace normalization, with straight and curly apostrophes treated alike, reuses that item and preserves its learning progress. Inflected forms remain separate learning items.
+**跨能力证据迁移**：
+同一学习项的听力证据会影响口语分数，拼写证据会影响阅读分数。每次关联变化等于来源结果原始分数变化的 25%，使用来源能力的时间系数，并对称地四舍五入到最接近的整数。即使来源能力分数已达到 0 或 100，迁移仍会应用。迁移会改变目标能力分数和复习日期，但不会启用该能力的练习形式。此规则只适用于新产生的练习结果，不追溯历史结果。
 
-**Canonical learning item**:
-The oldest learning-item row retained when historical duplicates are physically consolidated. Its ID remains the stable reference for the merged item.
+**能力分数迁移设置**：
+设置中的个人全局选项，用于控制是否迁移跨能力证据。此选项默认开启；关闭后会保留已有的关联分数和日期，但停止之后的迁移。
 
-**Practice-ready item**:
-A learning item needs a Chinese meaning before it can be scheduled for practice. If import lookup cannot supply one, the item remains in the waiting queue marked as needing a definition.
+**阅读掌握节点**：
+阅读分数达到 80 时，学习项变为“阅读掌握”。此状态不会结束复习；如果阅读分数之后降到 80 以下，状态会恢复为“学习中”。
+
+**能力复习间隔**：
+每项能力都有独立的到期日期。首次直接练习或首次获得跨能力证据后，会安排在一个学习日后复习；间接证据不算直接练习。后续分数变化会按更新后的能力分数选择复习间隔：0–39 分为 1 天，40–49 分为 2 天，50–59 分为 4 天，60–69 分为 7 天，70–79 分为 14 天，80–84 分为 30 天，85–89 分为 60 天，90–94 分为 120 天，95–97 分为 240 天，98–100 分为 365 天。跨能力更新会依据来源结果的时间重新计算目标能力到期日期，即使这会使原本逾期的日期向后移动。间隔按每天 04:00 的边界计算。
+
+**学习日**：
+按学习者本地时区计算、从 04:00 开始的日历日。复习间隔和逾期时间按完整学习日计算，而不是按经过的 24 小时计算。
+
+**学习单位**：
+一个新学学习项，或一个到期学习项的一次复习。无论包含多少提示或练习形式，每个学习单位都只计入每日学习量一次。同一练习形式包含多个提示时，会先对提示结果取平均，再更新该形式的证据分数。
+
+**能力分数**：
+每个学习项的五项能力分别有一个 0–100 分数，不合并为总分。复习间隔较长时，结果的影响更大；仅随时间经过不会改变分数。当前设计暂不处理额外释义。
+
+**基于阅读分数的学习状态**：
+学习开始前，学习项状态为“新建”；开始学习且阅读分数低于 80 时，状态为“学习中”；阅读分数达到 80 或以上时，状态为“阅读掌握”。学习集归属和到期复习时间属于分组与排程属性，不是额外的学习状态。
+
+**重复输入**：
+按大小写和空白规范化后，与现有学习项匹配的输入；直撇号和弯撇号视为相同。匹配时会复用已有学习项并保留其学习进度。不同屈折形式仍视为不同学习项；构词关联不会合并它们的进度。
+
+**规范学习项**：
+历史重复项经物理合并后保留的最早一条学习项记录。合并后的学习项继续使用该记录的 ID 作为稳定引用。
+
+**可练习学习项**：
+学习项必须有中文释义，才能进入练习计划。如果导入查询无法提供释义，该学习项仍保留在学习集中，并标记为待补充释义；补全释义前不会进入练习计划。

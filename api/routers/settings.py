@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from api import config
 from api import deps
+from api.routers import auth
 from api.schemas import AppSettingsUpdate
+from api.services import daily_plan as daily_plan_service
 
 router = APIRouter()
 
@@ -19,13 +21,15 @@ MIMO_TTS_VOICE = config.MIMO_TTS_VOICE
 
 
 @router.get("/api/settings")
-def get_settings() -> dict[str, Any]:
+def get_settings(user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     progressive = deps.progressive_practice_settings()
     agent_keys = config.sensenova_api_keys(deps.env_path)
     agent_key_statuses = [
         {"configured": True, "preview": f"...{key[-6:]}" if len(key) >= 6 else ""}
         for key in agent_keys
     ]
+    with deps.connect() as conn:
+        cross_skill_enabled = daily_plan_service.cross_skill_scoring_enabled(conn, user_id)
     return {
         "agent": {
             "enabled": deps.setting_value("SENSENOVA_AGENT_ENABLED", "false").lower() == "true",
@@ -36,7 +40,7 @@ def get_settings() -> dict[str, Any]:
             "api_keys": agent_key_statuses,
         },
         "tts": {
-            "enabled": deps.setting_value("MIMO_TTS_ENABLED", "false").lower() == "true",
+            "enabled": False,
             "base_url": deps.setting_value("MIMO_API_BASE_URL", MIMO_API_BASE_URL),
             "model": deps.setting_value("MIMO_TTS_MODEL", MIMO_TTS_MODEL),
             "voice": deps.setting_value("MIMO_TTS_VOICE", MIMO_TTS_VOICE),
@@ -45,18 +49,22 @@ def get_settings() -> dict[str, Any]:
         "practice": {
             "mixed_skills": deps.mixed_practice_skills(),
             "item_scope": deps.practice_item_scope(),
+            "cross_skill_scoring_enabled": cross_skill_enabled,
             **progressive,
         },
     }
 
 
 @router.put("/api/settings")
-def update_settings(payload: AppSettingsUpdate) -> dict[str, Any]:
+def update_settings(
+    payload: AppSettingsUpdate,
+    user_id: str | None = Depends(auth.optional_user),
+) -> dict[str, Any]:
     updates = {
         "SENSENOVA_AGENT_ENABLED": "true" if payload.agent.enabled else "false",
         "SENSENOVA_API_URL": (payload.agent.api_url or SENSENOVA_API_URL).strip(),
         "SENSENOVA_MODEL": (payload.agent.model or SENSENOVA_MODEL).strip(),
-        "MIMO_TTS_ENABLED": "true" if payload.tts.enabled else "false",
+        "MIMO_TTS_ENABLED": "false",
         "MIMO_API_BASE_URL": (payload.tts.base_url or MIMO_API_BASE_URL).strip().rstrip("/"),
         "MIMO_TTS_MODEL": (payload.tts.model or MIMO_TTS_MODEL).strip(),
         "MIMO_TTS_VOICE": (payload.tts.voice or MIMO_TTS_VOICE).strip(),
@@ -78,4 +86,11 @@ def update_settings(payload: AppSettingsUpdate) -> dict[str, Any]:
     if payload.tts.api_key is not None and payload.tts.api_key.strip():
         updates["MIMO_API_KEY"] = payload.tts.api_key.strip()
     deps.write_env_values(updates)
-    return get_settings()
+    if "cross_skill_scoring_enabled" in payload.practice.model_fields_set:
+        with deps.connect() as conn:
+            daily_plan_service.set_cross_skill_scoring_enabled(
+                conn,
+                user_id,
+                payload.practice.cross_skill_scoring_enabled,
+            )
+    return get_settings(user_id)

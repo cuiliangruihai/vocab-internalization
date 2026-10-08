@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>深模块设计速查卡</title>
+  <link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+  <div class="page">
+    <div class="masthead"><span class="eyebrow">Reference · 03</span><span>全栈学习工作台</span></div>
+    <header class="hero">
+      <p class="eyebrow">设计判断 / 打印速查</p>
+      <h1>深模块速查卡</h1>
+      <p class="dek">判断一个模块是否把重要规则藏在简洁、稳定的接口后面。</p>
+    </header>
+    <main>
+      <nav class="toc">
+        <strong>本页</strong>
+        <a href="#terms">三个概念</a>
+        <a href="#questions">检查问题</a>
+        <a href="#example">本项目示例</a>
+        <a href="../lessons/0005-deep-modules.html">课程 05</a>
+      </nav>
+      <article>
+        <section id="terms">
+          <h2>三个概念</h2>
+          <div class="grid">
+            <div class="card"><div class="label">模块</div><p>一组由同一个重要设计决策统一起来的实现。调用方通过接口使用它。</p></div>
+            <div class="card"><div class="label">接口</div><p>调用方需要知道的能力和约定。它说明能做什么、结果是什么，以及需要留意的副作用。</p></div>
+            <div class="card"><div class="label">深度</div><p>接口保持简单，而模块替调用方处理了多少真实领域复杂度。文件行数不能说明深度。</p></div>
+          </div>
+          <p>Parnas 建议按难以决定或可能变化的设计决策来划分模块，而不是机械地把流程图的每一步变成一个模块。Ousterhout 把“通用模块更深”作为软件设计中的专门主题。<a href="https://doi.org/10.1145/361598.361623">Parnas 原论文</a> · <a href="https://web.stanford.edu/~ouster/cgi-bin/aposd.php">Ousterhout 作者页面</a></p>
+        </section>
+        <section id="questions">
+          <h2>检查一个候选模块</h2>
+          <ol class="steps">
+            <li><strong>它负责什么决策？</strong>用领域语言回答，例如“决定今天安排哪些学习项并生成对应练习”。</li>
+            <li><strong>调用方还要协调什么？</strong>若调用方必须自己查规则、拼步骤、绑定状态，接口可能太浅。</li>
+            <li><strong>规则变化会改哪里？</strong>若同一规则散落在路由和多个服务中，模块没有形成足够的 locality。</li>
+            <li><strong>复杂度隐藏后，行为仍可观察吗？</strong>调用结果、错误和写入副作用应有清楚约定，并在高层测试中验证。</li>
+          </ol>
+          <div class="callout"><p><strong>关键区别：</strong>隐藏实现步骤，不等于隐藏用户可见行为。一个 GET 请求若会初始化持久计划，这项副作用仍然需要说明和测试。</p><p class="small"><a href="../reference/full-stack-trace.html">全栈追踪卡：沿请求检查副作用</a></p></div>
+        </section>
+        <section id="example">
+          <h2>用今日练习看边界</h2>
+          <div class="formula"><span>HTTP 参数与身份</span><b>→</b><span>计划用例</span><b>→</b><span>练习生成与词书匹配</span><b>→</b><span>SQLite 状态</span></div>
+          <div class="grid">
+            <div class="card"><div class="label">路由</div><p>接收查询参数、建立连接，并把响应交回 HTTP 层。</p></div>
+            <div class="card"><div class="label">daily_plan</div><p>决定计划项如何变成今日练习，汇总计数，并绑定生成的任务。</p></div>
+            <div class="card"><div class="label">practice</div><p>根据单词和能力生成练习形式与任务内容。</p></div>
+            <div class="card"><div class="label">测试边界</div><p>从 FastAPI 端点观察返回任务、计数和计划变化，不锁定私有辅助函数。</p></div>
+          </div>
+          <p><a href="../lessons/0003-trace-today-tasks.html">课程 03：追踪今日任务</a> 展示改动前调用链；<a href="../lessons/0004-one-request.html">课程 04</a> 先补前置知识；<a href="../lessons/0005-deep-modules.html">课程 05</a> 再用这次抽取练习判断模块深度。</p>
+        </section>
+        <footer>读模块时记住：找出它负责隐藏的决策，再检查调用方是否只表达意图。<br><a href="../MISSION.md">学习使命</a> · <a href="../RESOURCES.md">全部学习资源</a></footer>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

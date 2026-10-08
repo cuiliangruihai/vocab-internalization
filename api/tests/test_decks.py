@@ -184,8 +184,8 @@ def test_composition_recognize_bulk_uses_selected_words_and_local_data(tmp_path,
     item = client.get("/api/items").json()["items"][0]
     assert item["text"] == "apple"
     assert item["priority"] == "recognize"
-    assert item["skills"]["reading"] == 60
-    assert set(item["skills"]) == {"reading", "listening"}
+    assert item["skills"]["reading"] == 8
+    assert set(item["skills"]) == {"reading", "listening", "spelling", "speaking", "usage"}
 
 
 def test_composition_review_returns_ten_and_skips_words_marked_known(tmp_path, monkeypatch):
@@ -238,7 +238,7 @@ def test_composition_review_returns_ten_and_skips_words_marked_known(tmp_path, m
     )
     assert known.status_code == 200
     assert known.json()["recognized_count"] == 1
-    assert known.json()["reading_score"] == 30
+    assert known.json()["reading_score"] == 8
     undo_action = known.json()["undo_actions"][0]
     assert undo_action["created"] is True
 
@@ -252,3 +252,37 @@ def test_composition_review_returns_ten_and_skips_words_marked_known(tmp_path, m
     next_response = client.post("/api/decks/tree/review", json={"tree": tree, "limit": 10})
     assert next_response.status_code == 200
     assert first_text in {word["text"] for word in next_response.json()["words"]}
+
+
+def test_tree_enrollment_keeps_terms_with_unavailable_meanings(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    from api import deps
+    from api.services import agent as agent_service
+
+    monkeypatch.setattr(agent_service, "sensenova_lookup", lambda *_args: (None, "disabled"))
+    custom = client.post(
+        "/api/decks",
+        json={"name": "无释义卡组", "entries": [{"text": "freshterm"}, {"text": "otherterm"}]},
+    ).json()["deck"]
+    tree = {"id": "root", "kind": "deck", "deck_id": custom["id"]}
+
+    added = client.post("/api/decks/tree/add-random", json={"tree": tree, "count": 1})
+    assert added.status_code == 200
+    assert added.json()["added_count"] == 1
+    added_text = added.json()["items"][0]["text"]
+    remaining_text = ({"freshterm", "otherterm"} - {added_text}).pop()
+
+    recognized = client.post(
+        "/api/decks/tree/recognize",
+        json={"tree": tree, "entry_texts": [remaining_text]},
+    )
+    assert recognized.status_code == 200
+    assert recognized.json()["recognized_count"] == 1
+    assert recognized.json()["incomplete_texts"] == [remaining_text]
+    with deps.connect() as conn:
+        item = conn.execute(
+            "SELECT meaning_zh, priority FROM learning_items WHERE text = ?",
+            (remaining_text,),
+        ).fetchone()
+        assert item["meaning_zh"] == "待补充释义"
+        assert item["priority"] == "recognize"

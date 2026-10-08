@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class AuthRequest(BaseModel):
@@ -26,6 +26,7 @@ SKILLS = ("reading", "listening", "spelling", "speaking", "usage")
 
 Skill = Literal["reading", "listening", "spelling", "speaking", "usage"]
 PracticeItemScope = Literal["all", "cet4_6_only"]
+ExampleSourceType = Literal["ai", "video", "exam", "article"]
 
 
 class ItemCreate(BaseModel):
@@ -36,8 +37,20 @@ class ItemCreate(BaseModel):
     phonetic_parts: list[dict[str, str]] | None = None
     example_sentence: str | None = None
     example_translation: str | None = None
+    example_source_type: ExampleSourceType = "ai"
+    example_source_id: str | None = Field(default=None, max_length=120)
     priority: Literal["core", "recognize", "skip"] = "core"
+    primary_skill: Skill | None = None
+    practice_skills: list[Skill] | None = Field(default=None, min_length=1, max_length=5)
     note: str | None = None
+
+    @model_validator(mode="after")
+    def validate_practice_focus(self):
+        if self.practice_skills is not None:
+            self.practice_skills = list(dict.fromkeys(self.practice_skills))
+            if self.primary_skill and self.primary_skill not in self.practice_skills:
+                raise ValueError("主练形式必须包含在已选练习形式中")
+        return self
 
 
 class BatchLearningItem(BaseModel):
@@ -66,15 +79,67 @@ class LearningBatchInput(BaseModel):
     source: Literal["manual", "external"] = "manual"
 
 
+class LearningSetEntryInput(BaseModel):
+    text: str = Field(min_length=1, max_length=255)
+    item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] = "word"
+    meaning_zh: str | None = Field(default=None, max_length=1000)
+    example_sentence: str | None = Field(default=None, max_length=2000)
+    example_translation: str | None = Field(default=None, max_length=2000)
+
+
+class LearningSetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    entries: list[LearningSetEntryInput] = Field(default_factory=list, max_length=5000)
+
+
+class LearningSetOrderUpdate(BaseModel):
+    ordered_terms: list[str] = Field(default_factory=list, max_length=5000)
+
+
+class VideoLearningImportEntry(BaseModel):
+    text: str = Field(min_length=1, max_length=255)
+    item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] = "word"
+    meaning_zh: str | None = Field(default=None, max_length=1000)
+    phonetic: str | None = None
+    phonetic_parts: list[dict[str, str]] | None = None
+    sentence: str = Field(min_length=1, max_length=2000)
+    example_translation: str | None = Field(default=None, max_length=2000)
+    start_seconds: float = Field(ge=0)
+
+    @field_validator("text", "sentence")
+    @classmethod
+    def strip_video_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("字幕学习项不能为空")
+        return value
+
+
+class VideoLearningImport(BaseModel):
+    video_id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=200)
+    items: list[VideoLearningImportEntry] = Field(min_length=1, max_length=5000)
+
+
 class LearningSettingsUpdate(BaseModel):
     daily_new_limit: int | None = Field(default=None, ge=0, le=200)
     daily_review_limit: int | None = Field(default=None, ge=0, le=500)
     selected_book_id: str | None = None
+    selected_learning_set_ids: list[str] | None = Field(default=None, min_length=0, max_length=50)
+
+    @field_validator("selected_learning_set_ids")
+    @classmethod
+    def unique_learning_set_ids(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return list(dict.fromkeys(value))
 
 
 class LearningPlanSelection(BaseModel):
-    new_item_ids: list[str] = Field(min_length=0, max_length=500)
+    new_item_ids: list[str] | None = Field(default=None, min_length=0, max_length=500)
     book_id: str | None = None
+    selected_learning_set_ids: list[str] | None = Field(default=None, min_length=0, max_length=50)
 
 
 class ItemUpdate(BaseModel):
@@ -85,8 +150,20 @@ class ItemUpdate(BaseModel):
     phonetic_parts: list[dict[str, str]] | None = None
     example_sentence: str | None = None
     example_translation: str | None = None
+    example_source_type: ExampleSourceType | None = None
+    example_source_id: str | None = Field(default=None, max_length=120)
     priority: Literal["core", "recognize", "skip"] | None = None
+    primary_skill: Skill | None = None
+    practice_skills: list[Skill] | None = Field(default=None, min_length=1, max_length=5)
     note: str | None = None
+
+    @model_validator(mode="after")
+    def validate_practice_focus(self):
+        if self.practice_skills is not None:
+            self.practice_skills = list(dict.fromkeys(self.practice_skills))
+            if self.primary_skill and self.primary_skill not in self.practice_skills:
+                raise ValueError("主练形式必须包含在已选练习形式中")
+        return self
 
 
 class SubmitPractice(BaseModel):
@@ -121,6 +198,12 @@ class WordBookBoost(BaseModel):
 
 
 class WordBookRecognize(BaseModel):
+    entry_texts: list[str] = Field(default_factory=list, max_length=5000)
+    not_known_texts: list[str] = Field(default_factory=list, max_length=5000)
+    book_id: str | None = None
+
+
+class WordBookQuickReviewRestore(BaseModel):
     entry_texts: list[str] = Field(min_length=1, max_length=5000)
     book_id: str | None = None
 
@@ -250,6 +333,7 @@ class PracticeSettingsUpdate(BaseModel):
     mixed_skills: list[Skill] = Field(default_factory=lambda: list(SKILLS))
     item_scope: PracticeItemScope = "all"
     progressive_enabled: bool = False
+    cross_skill_scoring_enabled: bool = True
     # Kept for compatibility with older clients; the flow editor is the source of truth.
     spelling_reading_min: int = Field(default=60, ge=0, le=100)
     listening_speaking_min: int = Field(default=60, ge=0, le=100)

@@ -1,42 +1,79 @@
-import { lazy, useEffect, useState } from "react";
-import { Layers3, Search } from "lucide-react";
-import { NeoButton, NeoCard, NeoInput, NeoLabel } from "../components/neo";
+import { ProgressMeter } from "../components/progress/ProgressMeter";
+import { lazy, useEffect, useRef, useState } from "react";
+import { ArrowRight, BookOpenCheck, Layers3, Search } from "lucide-react";
+import { AnimatedNumber } from "../motion/AnimatedNumber";
+import { StudyHero } from "../components/StudyHero";
+import { PracticeModeGraphic } from "../components/PracticeModeGraphic";
+import { UiButton } from "../components/primitives";
 import { WordCardModal, createWordCardPreview } from "../components/WordCardModal";
 import { request } from "../api/client";
 import type { AppSettings, Item, LookupResult, PracticeMode, Today, View } from "../types";
 
+type DashboardData = { today: Today; appSettings: AppSettings };
+
+let dashboardDataCache: DashboardData | null = null;
+let dashboardDataRequest: Promise<DashboardData> | null = null;
+
+function loadDashboardData(): Promise<DashboardData> {
+  dashboardDataRequest ??= Promise.all([
+    request<Today>("/practice/today?include_tasks=false", { timeoutMs: 60_000 }),
+    request<AppSettings>("/settings", { timeoutMs: 60_000 })
+  ]).then(([today, appSettings]) => {
+    dashboardDataCache = { today, appSettings };
+    return dashboardDataCache;
+  });
+  return dashboardDataRequest;
+}
 
 
 export const loadPracticePage = () => import("./Practice").then(({ Practice: component }) => ({ default: component }));
 
 export function Dashboard({ setView }: { setView: (view: View) => void }) {
-  const [today, setToday] = useState<Today | null>(null);
-  const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
+  const [today, setToday] = useState<Today | null>(() => dashboardDataCache?.today ?? null);
+  const [appSettings, setAppSettings] = useState<AppSettings | null>(() => dashboardDataCache?.appSettings ?? null);
   const [lookupText, setLookupText] = useState("");
   const [lookupResult, setLookupResult] = useState<LookupResult | null>(null);
   const [lookupCardItem, setLookupCardItem] = useState<Item | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => dashboardDataCache === null);
+  const [refreshing, setRefreshing] = useState(() => dashboardDataCache !== null);
   const [homeError, setHomeError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
   const [startingMode, setStartingMode] = useState<PracticeMode | null>(null);
+  const initialLoadStarted = useRef(false);
+  const homeRefreshSequence = useRef(0);
 
   async function refreshHomeData() {
+    const requestSequence = ++homeRefreshSequence.current;
+    const hasCachedData = dashboardDataCache !== null;
+    const pendingRequest = loadDashboardData();
+    setLoading(!hasCachedData);
+    setRefreshing(hasCachedData);
     try {
-      const [todayData, settingsData] = await Promise.all([
-        request<Today>("/practice/today?include_tasks=false"),
-        request<AppSettings>("/settings")
-      ]);
-      setToday(todayData);
-      setAppSettings(settingsData);
-      setHomeError("");
+      const data = await pendingRequest;
+      if (requestSequence === homeRefreshSequence.current) {
+        setToday(data.today);
+        setAppSettings(data.appSettings);
+        setHomeError("");
+      }
     } catch (error) {
-      setHomeError(error instanceof Error ? error.message : "首页数据加载失败");
+      const message = error instanceof Error ? error.message : "首页数据加载失败";
+      if (requestSequence === homeRefreshSequence.current) {
+        setHomeError(hasCachedData ? `${message}，当前显示上次数据` : message);
+      }
+    } finally {
+      if (dashboardDataRequest === pendingRequest) dashboardDataRequest = null;
+      if (requestSequence === homeRefreshSequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }
 
   useEffect(() => {
-    refreshHomeData()
-      .finally(() => setLoading(false));
+    if (initialLoadStarted.current) return;
+    initialLoadStarted.current = true;
+    void refreshHomeData();
   }, []);
 
   async function startPractice(mode: PracticeMode) {
@@ -47,18 +84,20 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
       const data = await request<Today>(path);
       await practicePage;
       setView({ name: "practice", tasks: data.tasks });
+    } catch (error) {
+      setHomeError(error instanceof Error ? error.message : "今日练习加载失败");
     } finally {
       setStartingMode(null);
     }
   }
 
   const modes: Array<{ key: PracticeMode; label: string; caption: string }> = [
-    { key: "reading", label: "阅读", caption: "英文识别中文" },
-    { key: "listening", label: "听力", caption: "听音识别意思" },
-    { key: "spelling", label: "拼写", caption: "中文写英文" },
-    { key: "speaking", label: "口语", caption: "中文说英文" },
-    { key: "usage", label: "使用", caption: "造句自评" },
-    { key: "mixed", label: "混合", caption: "已选一起练" }
+    { key: "reading", label: "阅读", caption: "读懂词义" },
+    { key: "listening", label: "听力", caption: "听音辨义" },
+    { key: "spelling", label: "拼写", caption: "中译英" },
+    { key: "speaking", label: "口语", caption: "开口表达" },
+    { key: "usage", label: "使用", caption: "用词造句" },
+    { key: "mixed", label: "混合", caption: "综合练习" }
   ];
   const visibleModes = modes.filter((mode) => mode.key === "mixed" || !appSettings || appSettings.practice.mixed_skills.includes(mode.key));
 
@@ -71,6 +110,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     const text = lookupText.trim();
     if (!text || lookupLoading) return;
     setLookupLoading(true);
+    setLookupError("");
     setLookupResult(null);
     setLookupCardItem(null);
     try {
@@ -88,6 +128,8 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
       } catch {
         setLookupCardItem(result.item || createWordCardPreview(result.lookup));
       }
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : "查询失败，请稍后重试");
     } finally {
       setLookupLoading(false);
     }
@@ -113,89 +155,103 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     setLookupCardItem(item);
   }
 
+  const dueCount = today?.review_count ?? 0;
+  const skillCounts = visibleModes.filter((mode) => mode.key !== "mixed").map((mode) => countForMode(mode.key));
+  const planProgress = today?.plan_progress?.today_prompts;
+  const completedPrompts = planProgress?.completed ?? 0;
+  const totalPrompts = planProgress?.total ?? 0;
+  const hasTodayData = today !== null && !loading;
+  const homeUnavailable = Boolean(homeError && !today);
+  const homeActionsDisabled = loading || refreshing || Boolean(homeError) || startingMode !== null;
+  const todayActionDisabled = loading || refreshing || startingMode !== null || (Boolean(homeError) && dueCount > 0);
+
   return (
-    <section className="mx-auto flex min-h-[calc(100vh-80px)] max-w-3xl flex-col justify-center gap-6 px-4 py-8">
-      {/* Lookup Card */}
-      <NeoCard className="p-6">
-        <div className="mb-4">
-          <NeoLabel className="mb-1 block text-neo-accent">查词</NeoLabel>
-          <h1 className="text-2xl font-black uppercase tracking-tight">输入单词或短语</h1>
-        </div>
-        <div className="flex gap-3">
-          <NeoInput
-            value={lookupText}
-            placeholder="例如：approach / maintain motivation"
-            onChange={(event) => setLookupText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") lookupWord();
-            }}
-          />
-          <NeoButton onClick={lookupWord} disabled={!lookupText.trim() || lookupLoading} className="shrink-0">
-            <Search size={18} />
-            {lookupLoading ? "查询中" : "查询"}
-          </NeoButton>
-        </div>
-      </NeoCard>
+    <section className="studio-home studio-enter-sequence">
+      <StudyHero onPlan={() => setView({ name: "learning" })} />
 
-      {/* Semantic Training MVP */}
-      <NeoCard className="p-6" color="muted">
-        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <NeoLabel className="mb-1 block text-neo-accent">新学习方式 · MVP</NeoLabel>
-            <h2 className="text-2xl font-black uppercase tracking-tight">语意训练</h2>
-            <p className="mt-2 max-w-xl font-bold text-neo-black/70">
-              先确认句子里的语意块，再连续 Flash，最后用整句选择题检验理解。
-            </p>
+      <div className="studio-home-grid">
+        <section className="studio-today-panel" aria-label="今日学习" aria-busy={loading || refreshing}>
+          <div className="studio-today-overline"><span><span className="studio-live-dot" /> 今日学习</span><span>YOUR DAILY SESSION</span></div>
+          <div className="studio-today-main">
+            <div className="studio-today-copy">
+              <h2 id="studio-today-title" aria-label={loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? `还有 ${dueCount} 道练习提示` : "今日任务已完成"}>{loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? <span className="studio-due-number"><AnimatedNumber value={dueCount} /></span> : "今日任务已完成"}</h2>
+              <div className="studio-today-actions">
+                <button type="button" className="studio-primary-action" disabled={todayActionDisabled}
+                  onClick={() => dueCount ? void startPractice("mixed") : setView({ name: "learning" })}>
+                  <BookOpenCheck size={19} aria-hidden="true" />
+                  {startingMode === "mixed" ? "正在准备练习…" : dueCount ? "开始今日练习" : "安排学习计划"}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              </div>
+              {homeError && <div className="studio-home-error" role="alert">
+                <span>{homeError}</span>
+                <button type="button" disabled={loading || refreshing} onClick={() => void refreshHomeData()}>重试</button>
+              </div>}
+            </div>
+
           </div>
-          <NeoButton onClick={() => setView({ name: "semanticDemo" })} size="lg" className="shrink-0">
-            <Layers3 size={19} />
-            开始语意训练
-          </NeoButton>
-        </div>
-      </NeoCard>
+          <div className="studio-today-completion">
+            <div><span>今日练习提示</span><strong>{hasTodayData ? completedPrompts : "—"}<small> / {hasTodayData ? totalPrompts : "—"}</small></strong></div>
+            <ProgressMeter label="今日练习提示完成进度" value={completedPrompts} max={totalPrompts} scaleSegments={skillCounts} indeterminate={loading || refreshing} compact />
+          </div>
+          <div className="studio-today-metrics">
+            <div><span>今日新学</span><strong>{hasTodayData ? <AnimatedNumber value={today?.new_item_count ?? 0} /> : "—"}<small>项</small></strong></div>
+            <div><span>今日复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.review_item_count ?? 0} /> : "—"}<small>项</small></strong></div>
+            <div><span>逾期复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.overdue_review_count ?? 0} /> : "—"}<small>项</small></strong></div>
+          </div>
+        </section>
 
-      {/* Today Card */}
-      <NeoCard className="p-6 text-center" color="secondary">
-        <NeoLabel className="mb-2 block">今日待复习</NeoLabel>
-        <strong className="block text-7xl font-black leading-none">{loading ? "..." : homeError ? "—" : today?.review_count ?? 0}</strong>
-        {homeError && <p className="mt-3 font-bold text-neo-accent">数据暂时不可用，请稍后刷新</p>}
-        <div className="mt-6 grid grid-cols-2 gap-3">
+        <section className="studio-lookup-panel" aria-labelledby="studio-lookup-title">
+          <span className="studio-lookup-letter" aria-hidden="true">Aa<span>↗</span></span>
+          <div className="studio-lookup-icon"><Search size={23} aria-hidden="true" /></div>
+          <h2 id="studio-lookup-title">查词</h2>
+          <form className="studio-lookup-form" onSubmit={(event) => { event.preventDefault(); void lookupWord(); }}>
+            <label htmlFor="studio-lookup-input" className="sr-only">输入单词或短语</label>
+            <input id="studio-lookup-input" value={lookupText} placeholder="例如 approach"
+              onChange={(event) => setLookupText(event.target.value)} />
+            <button type="submit" aria-label="查询单词或短语" disabled={!lookupText.trim() || lookupLoading}>
+              {lookupLoading ? "…" : <ArrowRight size={20} aria-hidden="true" />}
+            </button>
+          </form>
+          {lookupError && <span className="studio-lookup-error" role="alert">{lookupError}</span>}
+          <span className="studio-lookup-hint">支持短语和句型</span>
+        </section>
+      </div>
+
+      <section className="studio-modes" aria-labelledby="studio-modes-title">
+        <div className="studio-section-heading"><div><h2 id="studio-modes-title">按技能练一练</h2></div></div>
+        <div className="studio-modes-grid">
           {visibleModes.map((mode) => {
             const count = countForMode(mode.key);
-            const isMixed = mode.key === "mixed";
-            return (
-              <button
-                key={mode.key}
-                onClick={() => startPractice(mode.key)}
-                disabled={loading || count === 0 || startingMode !== null}
-                className={`relative flex min-h-[92px] flex-col items-start border-4 border-neo-black p-4 text-left shadow-neo-sm transition-all active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50 ${
-                  isMixed ? "bg-neo-accent text-white" : "bg-white text-neo-black hover:bg-neo-muted"
-                }`}
-              >
-                <span className="text-lg font-black uppercase tracking-wide">{mode.label}</span>
-                <small className="text-sm font-bold opacity-80">{mode.caption}</small>
-                <b className={`absolute right-3 top-3 flex h-7 min-w-[34px] items-center justify-center border-2 border-neo-black px-2 text-sm font-black ${
-                  isMixed ? "bg-white text-neo-accent" : "bg-neo-secondary text-neo-black"
-                }`}>
-                  {startingMode === mode.key ? "..." : count}
-                </b>
-              </button>
-            );
+            return <button type="button" key={mode.key} className={`studio-mode-card${mode.key === "mixed" ? " studio-mode-card--mixed" : ""}`}
+              aria-label={`${mode.label}练习，${count} 道练习提示`} title={`${mode.label} · ${mode.caption}`} aria-busy={startingMode === mode.key}
+              onClick={() => void startPractice(mode.key)} disabled={homeActionsDisabled || count === 0}>
+              <PracticeModeGraphic mode={mode.key} />
+              <span className="studio-mode-count" aria-hidden="true">{startingMode === mode.key ? "…" : count}</span>
+            </button>;
           })}
         </div>
-      </NeoCard>
+      </section>
+
+      <section className="studio-explore-panel">
+        <div className="studio-explore-mark"><Layers3 size={25} aria-hidden="true" /></div>
+        <div><h2>在句子里理解词意</h2></div>
+        <button type="button" onClick={() => setView({ name: "semanticDemo" })}>进入训练 <ArrowRight size={18} aria-hidden="true" /></button>
+      </section>
       {lookupCardItem && <WordCardModal
         item={lookupCardItem}
+        setView={setView}
         onClose={() => setLookupCardItem(null)}
         onItemChange={(nextItem) => {
           setLookupCardItem(nextItem);
           setLookupResult((current) => current ? { ...current, exists: Boolean(nextItem.id), item: nextItem.id ? nextItem : current.item } : current);
         }}
         onOpenDetails={lookupCardItem.id ? () => setView({ name: "detail", id: lookupCardItem.id }) : undefined}
+        onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
         closeLabel="关闭单词卡"
         footer={!lookupCardItem.id ? <div className="grid grid-cols-2 gap-3">
-          <NeoButton onClick={() => void addLookupItem()} disabled={!lookupResult}>加入学习</NeoButton>
-          <NeoButton variant="outline" onClick={() => setLookupCardItem(null)}>关闭单词卡</NeoButton>
+          <UiButton onClick={() => void addLookupItem()} disabled={!lookupResult}>加入学习</UiButton>
+          <UiButton variant="outline" onClick={() => setLookupCardItem(null)}>关闭单词卡</UiButton>
         </div> : undefined}
       />}
     </section>

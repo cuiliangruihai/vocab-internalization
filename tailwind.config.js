@@ -7,13 +7,13 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        neo: {
-          cream: '#FFFDF5',
-          black: '#000000',
-          accent: '#FF6B6B',
-          secondary: '#FFD93D',
-          muted: '#C4B5FD',
-          ink: '#000000',
+        ui: {
+          cream: 'rgb(var(--ui-canvas-rgb) / <alpha-value>)',
+          black: 'rgb(var(--ui-ink-rgb) / <alpha-value>)',
+          accent: 'rgb(var(--ui-accent-rgb) / <alpha-value>)',
+          secondary: 'rgb(var(--ui-secondary-rgb) / <alpha-value>)',
+          muted: 'rgb(var(--ui-muted-rgb) / <alpha-value>)',
+          ink: 'rgb(var(--ui-ink-rgb) / <alpha-value>)',
         },
       },
       fontFamily: {
@@ -21,18 +21,18 @@ module.exports = {
         display: ['Space Grotesk', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        'neo-sm': '4px 4px 0px 0px #000',
-        'neo': '8px 8px 0px 0px #000',
-        'neo-md': '12px 12px 0px 0px #000',
-        'neo-lg': '16px 16px 0px 0px #000',
-        'neo-white': '4px 4px 0px 0px #fff',
-        'neo-white-md': '8px 8px 0px 0px #fff',
+        'soft-sm': '0 4px 12px rgba(32, 68, 48, 0.05)',
+        'soft': '0 12px 32px rgba(32, 68, 48, 0.05)',
+        'soft-md': '0 16px 36px rgba(32, 68, 48, 0.07)',
+        'soft-lg': '0 22px 48px rgba(32, 68, 48, 0.08)',
+        'soft-white': '0 8px 24px rgba(255, 255, 255, 0.5)',
+        'soft-white-md': '0 12px 32px rgba(255, 255, 255, 0.6)',
       },
       borderRadius: {
         'none': '0px',
       },
       animation: {
-        'spin-slow': 'spin 10s linear infinite',
+        'spin-slow': 'spin var(--studio-motion-spin-slow) var(--studio-ease-linear) infinite',
       },
     },
   },

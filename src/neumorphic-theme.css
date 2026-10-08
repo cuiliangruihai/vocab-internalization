@@ -1,0 +1,477 @@
+:root[data-theme="neumorphic"] {
+  color-scheme: light;
+  --neo-canvas: #eee7db;
+  --neo-surface: #f2ece2;
+  --neo-surface-soft: #e9e1d5;
+  --neo-ink: #493f37;
+  --neo-muted: #776c62;
+  --neo-line: #d8cdbf;
+  --neo-accent: #a8583f;
+  --neo-accent-dark: #7e402f;
+  --neo-accent-soft: #ead8ca;
+  --neo-shadow-light: #fffaf2;
+  --neo-shadow-dark: #d0c5b7;
+  --neo-shadow-raised: 5px 5px 12px var(--neo-shadow-dark), -5px -5px 12px var(--neo-shadow-light);
+  --neo-shadow-subtle: 3px 3px 8px var(--neo-shadow-dark), -3px -3px 8px var(--neo-shadow-light);
+  --neo-shadow-inset: inset 3px 3px 8px var(--neo-shadow-dark), inset -3px -3px 8px var(--neo-shadow-light);
+  --studio-canvas: var(--neo-canvas);
+  --studio-surface: var(--neo-surface);
+  --studio-soft-surface: var(--neo-surface-soft);
+  --studio-ink: var(--neo-ink);
+  --studio-muted: var(--neo-muted);
+  --studio-line: var(--neo-line);
+  --studio-green: var(--neo-accent);
+  --studio-green-dark: var(--neo-accent-dark);
+  --studio-soft-green: var(--neo-accent-soft);
+  --studio-accent-ink: #fffaf2;
+  --studio-danger: #a33b32;
+  --studio-danger-soft: #f4dfd9;
+  --studio-warning: #80521f;
+  --studio-warning-soft: #f2e5c9;
+  --studio-success: #246f61;
+  --studio-success-soft: #dff0ec;
+  --studio-purple: #63428d;
+  --studio-purple-soft: #e9ddf7;
+  --studio-chart-bar: #b9b2a8;
+  --studio-heatmap-0: #d9d0c2;
+  --studio-heatmap-1: #d2bbab;
+  --studio-heatmap-2: #c59b85;
+  --studio-heatmap-3: #b9765c;
+  --studio-heatmap-4: var(--neo-accent);
+  --ui-canvas-rgb: 238 231 219;
+  --ui-ink-rgb: 73 63 55;
+  --ui-accent-rgb: 168 88 63;
+  --ui-secondary-rgb: 234 216 202;
+  --ui-muted-rgb: 233 225 213;
+}
+
+:root[data-theme="neumorphic"] body {
+  background: var(--neo-canvas);
+  color: var(--neo-ink);
+}
+
+:root[data-theme="neumorphic"] :is(.bg-white, [class~="bg-ui-cream"], [class~="bg-ui-secondary"], [class~="bg-ui-muted"]) {
+  background-color: var(--neo-surface) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="bg-ui-cream"] {
+  background-color: var(--neo-canvas) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="bg-ui-secondary"] {
+  background-color: var(--neo-accent-soft) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="bg-ui-muted"] {
+  background-color: var(--neo-surface-soft) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="bg-ui-accent"] {
+  background-color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="bg-ui-black/60"] {
+  background-color: rgb(73 63 55 / .58) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="text-ui-black"] {
+  color: var(--neo-ink) !important;
+}
+
+:root[data-theme="neumorphic"] [class*="text-ui-black/"] {
+  color: var(--neo-muted) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="text-ui-accent"] {
+  color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] [class*="ring-ui-accent"] {
+  --tw-ring-color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="accent-ui-accent"] {
+  accent-color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] [class~="shadow-soft-sm"],
+:root[data-theme="neumorphic"] [class~="shadow-soft"],
+:root[data-theme="neumorphic"] [class~="shadow-soft-md"],
+:root[data-theme="neumorphic"] [class~="shadow-soft-lg"] {
+  box-shadow: var(--neo-shadow-subtle) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root {
+  --studio-canvas: var(--neo-canvas);
+  --studio-surface: var(--neo-surface);
+  --studio-ink: var(--neo-ink);
+  --studio-muted: var(--neo-muted);
+  --studio-line: var(--neo-line);
+  --studio-green: var(--neo-accent);
+  --studio-green-dark: var(--neo-accent-dark);
+  --studio-soft-green: var(--neo-accent-soft);
+  --studio-radius-control: 12px;
+  --studio-radius-card: 18px;
+  --studio-radius-feature: 22px;
+  --studio-shadow-card: var(--neo-shadow-raised);
+  background: var(--neo-canvas) !important;
+  color: var(--neo-ink) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.bg-white, .studio-sidebar, .studio-topbar, .studio-more-panel, .studio-mobile-nav) {
+  background-color: var(--neo-surface) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .bg-ui-muted {
+  background-color: var(--neo-surface-soft) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.bg-ui-secondary, .studio-learning-plan label:has(input:checked), .studio-mode-card--mixed, .studio-items-row:hover, .studio-nav-item--sidebar.is-active, .studio-nav-item--sidebar:hover) {
+  background-color: var(--neo-accent-soft) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.border, .border-ui-black, .border-ui-accent) {
+  border-color: var(--neo-line) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.shadow-soft-sm, .shadow-soft, .shadow-soft-md, .shadow-soft-lg) {
+  box-shadow: var(--neo-shadow-subtle) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(
+  .studio-lookup-panel,
+  .studio-mode-card,
+  .studio-explore-panel,
+  .studio-learning-overview,
+  .studio-learning-metrics,
+  .studio-learning-metric,
+  .stats-hero,
+  .studio-exam-library article,
+  .studio-items-row,
+  .agent-shell,
+  .detail-main,
+  .side-panel,
+  .wordcard,
+  .review-horizon > div,
+  .weak-item-row,
+  .result-list > div,
+  .studio-deck-composition,
+  .studio-deck-library-mobile,
+  .studio-deck-mobile-card,
+  .studio-deck-tree-leaf,
+  .studio-deck-tree-group,
+  .reading-import,
+  .reading-library,
+  .article-tile,
+  .reader-metrics,
+  .context-drawer,
+  .reader-popover,
+  .reader-audio-bar,
+  .practice-panel,
+  .practice-answer-option,
+  .practice-wordbook-note,
+  .deck-library,
+  .deck-composer,
+  .deck-row,
+  .deck-node,
+  .deck-preview,
+  .deck-create-modal,
+  .deck-path-canvas,
+  .deck-graph-stage,
+  .deck-loose-node,
+  .deck-tree-union,
+  .deck-tree-intersection,
+  .deck-expression-leaf,
+  .stats-insights > div,
+  .stats-grid > div,
+  .video-library-panel,
+  .video-player-card,
+  .video-transcript-panel,
+  .video-first-import,
+  .video-learning-stats > div,
+  .video-learning-next,
+  .video-transcript-sentence.is-active,
+  .video-sentence-transport button
+) {
+  border-color: var(--neo-line) !important;
+  background-color: var(--neo-surface) !important;
+  box-shadow: var(--neo-shadow-raised) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-brand-mark, .studio-progress-ring > div) {
+  background: var(--neo-accent-dark) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-today-panel, .studio-learning-progress, .stats-hero-panel) {
+  background: linear-gradient(145deg, #a95b43, #8d4934) !important;
+  box-shadow: var(--neo-shadow-raised) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .deck-result-node {
+  border-color: var(--neo-accent-dark) !important;
+  background: var(--neo-accent-dark) !important;
+  box-shadow: var(--neo-shadow-raised) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .stats-insights {
+  gap: 12px;
+  overflow: visible;
+  background: transparent !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .stats-insights > div {
+  border-radius: 16px;
+  color: var(--neo-ink);
+}
+
+:root[data-theme="neumorphic"] .studio-root .deck-graph-stage {
+  background:
+    linear-gradient(rgb(157 76 52 / .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(157 76 52 / .05) 1px, transparent 1px),
+    var(--neo-surface) !important;
+  background-size: 22px 22px !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .deck-node .node-index,
+:root[data-theme="neumorphic"] .studio-root .deck-path-node .node-index {
+  color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-primary-action {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-surface) !important;
+  color: var(--neo-accent-dark) !important;
+  box-shadow: var(--neo-shadow-subtle) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-sidebar-add, .studio-topbar-add, .studio-nav-item--more, .reading-primary, .video-upload-button, .video-first-import > button, .video-learning-next > button, .video-subtitle-import, .video-transcript-empty > button) {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-accent-soft) !important;
+  color: var(--neo-accent-dark) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-learning-progress-track--quiet span, .video-player-progress > i b) {
+  background: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-lookup-icon, .studio-explore-mark, .video-library-thumb, .video-next-icon, .video-first-icon) {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-accent-soft) !important;
+  color: var(--neo-accent-dark) !important;
+  box-shadow: var(--neo-shadow-subtle);
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(button, input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  border-color: var(--neo-line) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="neumorphic"] .studio-root select,
+:root[data-theme="neumorphic"] .studio-root textarea {
+  background-color: var(--neo-surface) !important;
+  color: var(--neo-ink) !important;
+  box-shadow: var(--neo-shadow-inset) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root input::placeholder,
+:root[data-theme="neumorphic"] .studio-root textarea::placeholder {
+  color: var(--neo-muted) !important;
+  opacity: .78;
+}
+
+:root[data-theme="neumorphic"] .studio-root .cloze-sentence input:not([type="radio"]):not([type="checkbox"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.studio-lookup-form input, .video-transcript-search input) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root button:not(:disabled):hover {
+  border-color: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-nav-item--sidebar.is-active::after {
+  background: var(--neo-accent) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-learning-metric {
+  background: var(--neo-accent-soft) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .video-library-item.is-active {
+  border-color: var(--neo-accent) !important;
+  background: var(--neo-accent-soft) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .video-sentence-transport .video-play-active {
+  border-color: var(--neo-accent) !important;
+  background: var(--neo-accent-soft) !important;
+  color: var(--neo-accent-dark) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .video-transcript-sentence.is-active {
+  background: var(--neo-accent-soft) !important;
+}
+
+:root[data-theme="neumorphic"] :is(.word-card-modal, .reader-summary > div) {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-surface) !important;
+  box-shadow: var(--neo-shadow-raised) !important;
+  color: var(--neo-ink);
+}
+
+:root[data-theme="neumorphic"] .word-card-modal-footer {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-surface) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root :is(.wordcard-audio-btn, .path-operator) {
+  border-color: var(--neo-line) !important;
+  background: var(--neo-accent-soft) !important;
+  color: var(--neo-accent-dark) !important;
+  box-shadow: var(--neo-shadow-subtle) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-theme-option {
+  border-color: var(--neo-line);
+  background: var(--neo-surface);
+  box-shadow: var(--neo-shadow-subtle);
+}
+
+:root[data-theme="neumorphic"] .studio-theme-option.is-selected {
+  border-color: var(--neo-accent);
+  box-shadow: inset 0 0 0 1px var(--neo-accent), var(--neo-shadow-subtle);
+}
+
+.studio-theme-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.studio-theme-option {
+  display: grid;
+  grid-template-columns: auto 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--studio-line);
+  border-radius: 16px;
+  background: var(--studio-surface);
+  cursor: pointer;
+  transition: border-color var(--studio-motion-fast) var(--studio-ease-standard), box-shadow var(--studio-motion-fast) var(--studio-ease-standard), transform var(--studio-motion-fast) var(--studio-ease-standard);
+}
+
+.studio-theme-option:hover {
+  transform: translateY(-1px);
+}
+
+.studio-theme-option.is-selected {
+  border-color: var(--studio-green);
+  box-shadow: inset 0 0 0 1px var(--studio-green), 0 4px 12px rgba(32, 68, 48, .05);
+}
+
+.studio-theme-option input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--studio-green);
+}
+
+.studio-theme-option-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.studio-theme-option-copy strong {
+  color: var(--studio-ink);
+  font-size: 14px;
+}
+
+.studio-theme-option-copy small {
+  color: var(--studio-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.studio-theme-preview {
+  display: grid;
+  grid-template-columns: 1fr 32px;
+  grid-template-rows: 6px 27px 5px;
+  gap: 4px;
+  width: 96px;
+  height: 54px;
+  padding: 7px;
+  border-radius: 9px;
+}
+
+.studio-theme-preview--classic {
+  background: #f5f7f3;
+  box-shadow: inset 0 0 0 1px #dce6dd;
+}
+
+.studio-theme-preview--neumorphic {
+  background: #eee7db;
+  box-shadow: 3px 3px 6px #d0c5b7, -3px -3px 6px #fffaf2;
+}
+
+.studio-theme-preview-heading {
+  grid-column: 1 / -1;
+  width: 42%;
+  border-radius: 5px;
+  background: #89998c;
+}
+
+.studio-theme-preview-card {
+  grid-column: 1 / 2;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.studio-theme-preview-card i,
+.studio-theme-preview-card b {
+  display: block;
+  height: 3px;
+  border-radius: 4px;
+  background: #dce6dd;
+}
+
+.studio-theme-preview-card b { width: 65%; }
+
+.studio-theme-preview-action {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  height: 10px;
+  border-radius: 5px;
+  background: #246a53;
+}
+
+.studio-theme-preview--neumorphic .studio-theme-preview-heading { background: #776c62; }
+.studio-theme-preview--neumorphic .studio-theme-preview-card {
+  background: #f2ece2;
+  box-shadow: 2px 2px 4px #d0c5b7, -2px -2px 4px #fffaf2;
+}
+.studio-theme-preview--neumorphic .studio-theme-preview-card i,
+.studio-theme-preview--neumorphic .studio-theme-preview-card b { background: #d8cdbf; }
+.studio-theme-preview--neumorphic .studio-theme-preview-action { background: #a8583f; }
+
+@media (max-width: 640px) {
+  .studio-theme-options { grid-template-columns: 1fr; }
+}

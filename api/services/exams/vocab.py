@@ -70,20 +70,12 @@ def _vocab_progress_for_texts(
     fully_mastered_words = sum(
         1
         for statuses in vocabulary.values()
-        if statuses and any(status in {"internalized", "mastered"} for status, _priority, _score, _stability in statuses)
-    )
-    reading_mastered_words = sum(
-        1
-        for statuses in vocabulary.values()
-        if statuses
-        and any(
-            status not in {"archived", "internalized", "mastered"}
-            and priority != "skip"
-            and reading_score >= 85
-            and reading_stability >= 3
-            for status, priority, reading_score, reading_stability in statuses
+        if statuses and any(
+            status != "archived" and priority != "skip" and score >= 80
+            for status, priority, score, _stability in statuses
         )
     )
+    reading_mastered_words = fully_mastered_words
     kaoyan_terms = book_terms.get(config.KAOYAN_WORD_BOOK_ID, set())
     kaoyan_words = sum(
         1

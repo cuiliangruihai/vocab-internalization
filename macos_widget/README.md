@@ -1,6 +1,6 @@
 # macOS 词汇进度小组件
 
-这是独立于 Flutter 客户端的 SwiftUI + WidgetKit 实现。菜单栏助手每分钟检查本机 Web/API，并把最近一次有效的词汇书进度写入 App Group；WidgetKit 小组件只读取共享快照。
+这是 SwiftUI + WidgetKit 实现。菜单栏助手每分钟检查本机 Web/API，并把最近一次有效的词汇书进度写入 App Group；WidgetKit 小组件只读取共享快照。
 
 ## 本地运行
 

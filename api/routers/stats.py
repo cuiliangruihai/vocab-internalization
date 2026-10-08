@@ -7,10 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api import deps
 from api.routers import auth
+from api.schemas import SKILLS
 from api.services import wordbook as wordbook_service
 from api.utils import now_iso
 
 router = APIRouter()
+SKILL_MASTERY_SCORE_THRESHOLD = 80
 
 
 def practice_scope_clause(scope: str) -> str:
@@ -90,8 +92,28 @@ def stats(
         conn.create_function("current_user_id", 0, lambda: user_id)
         if activity_only:
             heatmap, streak = activity_overview(conn, tenant_clause, result_skill_clause, scope_clause)
+            skill_count_columns = ",\n                ".join(
+                f"COUNT(DISTINCT CASE WHEN item_skill_states.skill = '{skill}' AND item_skill_states.score >= {SKILL_MASTERY_SCORE_THRESHOLD} THEN learning_items.id END) AS {skill}_count"
+                for skill in SKILLS
+            )
+            mastery_row = conn.execute(
+                f"""
+                SELECT COUNT(DISTINCT learning_items.id) AS total_items,
+                       {skill_count_columns}
+                FROM learning_items
+                LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
+                WHERE learning_items.status != 'archived'
+                  AND learning_items.priority != 'skip'
+                {tenant_clause}
+                """
+            ).fetchone()
             return {
                 "word_book": wordbook_service.word_book_overview(conn, user_id, selected_book_id),
+                "skill_mastery": {
+                    "counts": {skill: mastery_row[f"{skill}_count"] or 0 for skill in SKILLS},
+                    "total_items": mastery_row["total_items"] or 0,
+                    "threshold": SKILL_MASTERY_SCORE_THRESHOLD,
+                },
                 "heatmap": heatmap,
                 "streak": streak,
             }
@@ -102,9 +124,9 @@ def stats(
               SUM(CASE WHEN priority = 'core' THEN 1 ELSE 0 END) AS core_items,
               SUM(CASE WHEN priority = 'recognize' THEN 1 ELSE 0 END) AS recognize_items,
               SUM(CASE WHEN status = 'learning' THEN 1 ELSE 0 END) AS learning_items,
-              SUM(CASE WHEN status = 'recognized' THEN 1 ELSE 0 END) AS recognized_items,
-              SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_items,
-              SUM(CASE WHEN status = 'internalized' THEN 1 ELSE 0 END) AS internalized_items
+              0 AS recognized_items,
+              SUM(CASE WHEN status = 'learning' THEN 1 ELSE 0 END) AS active_items,
+              SUM(CASE WHEN status = 'reading_mastered' THEN 1 ELSE 0 END) AS internalized_items
             FROM learning_items
             WHERE 1 = 1
             {tenant_clause}
@@ -129,7 +151,7 @@ def stats(
             SELECT COUNT(*) AS count
             FROM item_skill_states
             JOIN learning_items ON learning_items.id = item_skill_states.item_id
-            WHERE next_review_at <= ? AND learning_items.status != 'archived'
+            WHERE next_review_at <= ? AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0) AND learning_items.status != 'archived'
             {tenant_clause}
             {state_skill_clause}
             {scope_clause}
@@ -141,7 +163,7 @@ def stats(
             SELECT COUNT(*) AS count
             FROM item_skill_states
             JOIN learning_items ON learning_items.id = item_skill_states.item_id
-            WHERE next_review_at > ? AND next_review_at <= ? AND learning_items.status != 'archived'
+            WHERE next_review_at > ? AND next_review_at <= ? AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0) AND learning_items.status != 'archived'
             {tenant_clause}
             {state_skill_clause}
             {scope_clause}
@@ -153,7 +175,7 @@ def stats(
             SELECT COUNT(*) AS count
             FROM item_skill_states
             JOIN learning_items ON learning_items.id = item_skill_states.item_id
-            WHERE next_review_at > ? AND next_review_at <= ? AND learning_items.status != 'archived'
+            WHERE next_review_at > ? AND next_review_at <= ? AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0) AND learning_items.status != 'archived'
             {tenant_clause}
             {state_skill_clause}
             {scope_clause}
@@ -165,7 +187,7 @@ def stats(
             SELECT COUNT(*) AS count
             FROM item_skill_states
             JOIN learning_items ON learning_items.id = item_skill_states.item_id
-            WHERE next_review_at > ? AND learning_items.status != 'archived'
+            WHERE next_review_at > ? AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0) AND learning_items.status != 'archived'
             {tenant_clause}
             {state_skill_clause}
             {scope_clause}
@@ -222,7 +244,7 @@ def stats(
                   SUM(retrieval_count) AS retrieval_count,
                   SUM(mistake_count) AS mistake_count,
                   SUM(lapse_count) AS lapse_count,
-                  SUM(CASE WHEN next_review_at <= ? THEN 1 ELSE 0 END) AS due_count
+                  SUM(CASE WHEN next_review_at <= ? AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0) THEN 1 ELSE 0 END) AS due_count
                 FROM item_skill_states
                 JOIN learning_items ON learning_items.id = item_skill_states.item_id
                 WHERE 1 = 1
@@ -277,12 +299,16 @@ def stats(
                   ROUND(AVG(item_skill_states.stability_level), 1) AS average_stability,
                   SUM(item_skill_states.mistake_count) AS mistake_count,
                   SUM(item_skill_states.lapse_count) AS lapse_count,
-                  MIN(item_skill_states.next_review_at) AS next_review_at,
+                  MIN(CASE WHEN item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0
+                           THEN item_skill_states.next_review_at END) AS next_review_at,
                   (SELECT iss.skill FROM item_skill_states iss
                    WHERE iss.item_id = learning_items.id
+                     AND iss.skill IN (SELECT value FROM json_each(learning_items.practice_skills))
+                     AND iss.skill IN ({enabled_skill_list})
                    ORDER BY iss.score ASC, iss.stability_level ASC LIMIT 1) AS weakest_skill
                 FROM learning_items
                 JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
+                  AND item_skill_states.skill IN (SELECT value FROM json_each(learning_items.practice_skills))
                 WHERE learning_items.status != 'archived'
                 {tenant_clause}
                 {state_skill_clause}

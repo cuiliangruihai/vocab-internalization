@@ -48,9 +48,9 @@ def parse_word_list(path: Path) -> list[str]:
 
 
 def backfill_skill_states(conn) -> None:
-    rows = conn.execute("SELECT id, priority FROM learning_items WHERE priority != 'skip'").fetchall()
+    rows = conn.execute("SELECT id, user_id FROM learning_items").fetchall()
     for row in rows:
-        items_service.create_skill_states(conn, row["id"], row["priority"])
+        items_service.create_skill_states(conn, row["id"], row["user_id"])
 
 
 def _word_book_definitions() -> list[tuple[str, str, Path, str]]:
@@ -167,6 +167,37 @@ def seed_system_decks(conn) -> None:
         )
 
 
+def _ensure_learning_item_identity_indexes(conn) -> None:
+    ensure_columns(
+        conn,
+        "learning_items",
+        {
+            "normalized_text": "TEXT NOT NULL DEFAULT ''",
+            "queue_priority": "INTEGER NOT NULL DEFAULT 0",
+        },
+    )
+    for row in conn.execute("SELECT id, text, normalized_text FROM learning_items").fetchall():
+        normalized = normalize_term(row["text"])
+        if row["normalized_text"] != normalized:
+            conn.execute("UPDATE learning_items SET normalized_text = ? WHERE id = ?", (normalized, row["id"]))
+    has_duplicates = conn.execute(
+        """SELECT 1 FROM learning_items WHERE normalized_text != ''
+           GROUP BY user_id, normalized_text HAVING COUNT(*) > 1 LIMIT 1"""
+    ).fetchone()
+    if has_duplicates:
+        return
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS uq_learning_items_anonymous_term
+           ON learning_items(normalized_text)
+           WHERE user_id IS NULL AND normalized_text != ''"""
+    )
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS uq_learning_items_user_term
+           ON learning_items(user_id, normalized_text)
+           WHERE user_id IS NOT NULL AND normalized_text != ''"""
+    )
+
+
 def init_db() -> None:
     with deps.connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
@@ -196,16 +227,29 @@ def init_db() -> None:
               id TEXT PRIMARY KEY,
               user_id TEXT,
               text TEXT NOT NULL,
+              normalized_text TEXT NOT NULL DEFAULT '',
               item_type TEXT NOT NULL,
               meaning_zh TEXT NOT NULL,
               phonetic TEXT,
               phonetic_parts TEXT,
               example_sentence TEXT,
               example_translation TEXT,
+              example_source_type TEXT NOT NULL DEFAULT 'ai',
+              example_source_id TEXT,
               priority TEXT DEFAULT 'core',
+              primary_skill TEXT NOT NULL DEFAULT 'reading',
+              practice_skills TEXT NOT NULL DEFAULT '[]',
+              mastery_score INTEGER NOT NULL DEFAULT 0,
+              skill_interval_version INTEGER NOT NULL DEFAULT 1,
+              memory_interval_step INTEGER NOT NULL DEFAULT 0,
+              memory_next_review_at TEXT,
+              memory_last_result TEXT,
+              memory_last_reviewed_at TEXT,
+              memory_review_count INTEGER NOT NULL DEFAULT 0,
               source_type TEXT DEFAULT 'manual',
               difficulty INTEGER DEFAULT 3,
               status TEXT DEFAULT 'new',
+              queue_priority INTEGER NOT NULL DEFAULT 0,
               note TEXT,
               started_at TEXT,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -215,9 +259,91 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS user_learning_settings (
               user_scope TEXT PRIMARY KEY,
               daily_new_limit INTEGER NOT NULL DEFAULT 10,
-              daily_review_limit INTEGER NOT NULL DEFAULT 20,
+              daily_review_limit INTEGER NOT NULL DEFAULT 200,
+              cross_skill_scoring_enabled INTEGER NOT NULL DEFAULT 1,
               selected_book_id TEXT,
+              selected_learning_set_ids TEXT NOT NULL DEFAULT '[]',
               updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_sets (
+              id TEXT PRIMARY KEY,
+              owner_scope TEXT NOT NULL,
+              name TEXT NOT NULL,
+              description TEXT,
+              source_kind TEXT NOT NULL,
+              source_id TEXT NOT NULL,
+              position INTEGER NOT NULL DEFAULT 0,
+              replay_available INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(owner_scope, source_kind, source_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_set_entries (
+              id TEXT PRIMARY KEY,
+              learning_set_id TEXT NOT NULL REFERENCES learning_sets(id) ON DELETE CASCADE,
+              text TEXT NOT NULL,
+              normalized_text TEXT NOT NULL,
+              item_type TEXT NOT NULL DEFAULT 'word',
+              meaning_zh TEXT,
+              phonetic TEXT,
+              phonetic_parts TEXT,
+              example_sentence TEXT,
+              example_translation TEXT,
+              position INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(learning_set_id, normalized_text)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_learning_set_entries_order
+              ON learning_set_entries(learning_set_id, position);
+            CREATE INDEX IF NOT EXISTS idx_learning_set_entries_term
+              ON learning_set_entries(normalized_text);
+
+            CREATE TABLE IF NOT EXISTS learning_set_memberships (
+              user_scope TEXT NOT NULL,
+              learning_set_id TEXT NOT NULL REFERENCES learning_sets(id) ON DELETE CASCADE,
+              item_id TEXT NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
+              normalized_text TEXT NOT NULL,
+              position INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY(user_scope, learning_set_id, item_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_learning_set_memberships_item
+              ON learning_set_memberships(user_scope, item_id);
+
+            CREATE TABLE IF NOT EXISTS video_contexts (
+              id TEXT PRIMARY KEY,
+              owner_scope TEXT NOT NULL,
+              video_id TEXT NOT NULL,
+              learning_set_id TEXT NOT NULL REFERENCES learning_sets(id) ON DELETE CASCADE,
+              item_id TEXT NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
+              sentence TEXT NOT NULL,
+              start_seconds REAL NOT NULL CHECK(start_seconds >= 0),
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(owner_scope, video_id, item_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_video_contexts_item
+              ON video_contexts(owner_scope, item_id);
+
+            CREATE TABLE IF NOT EXISTS video_library_files (
+              id TEXT NOT NULL,
+              owner_scope TEXT NOT NULL,
+              title TEXT NOT NULL,
+              file_name TEXT NOT NULL,
+              mime_type TEXT NOT NULL,
+              size INTEGER NOT NULL,
+              sentences_json TEXT NOT NULL DEFAULT '[]',
+              learned_words_json TEXT NOT NULL DEFAULT '[]',
+              transcription_status TEXT NOT NULL DEFAULT 'idle',
+              transcription_error TEXT,
+              transcription_model TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              PRIMARY KEY(owner_scope, id)
             );
 
             CREATE TABLE IF NOT EXISTS learning_daily_plan_items (
@@ -228,6 +354,7 @@ def init_db() -> None:
               position INTEGER NOT NULL DEFAULT 0,
               prompt_count INTEGER NOT NULL DEFAULT 0,
               is_active INTEGER NOT NULL DEFAULT 1,
+              is_extra INTEGER NOT NULL DEFAULT 0,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
               PRIMARY KEY(user_scope, plan_date, item_id, plan_kind)
             );
@@ -239,7 +366,6 @@ def init_db() -> None:
               user_scope TEXT NOT NULL,
               plan_date TEXT NOT NULL,
               new_is_customized INTEGER NOT NULL DEFAULT 0,
-              new_selection_json TEXT,
               PRIMARY KEY(user_scope, plan_date)
             );
 
@@ -268,6 +394,7 @@ def init_db() -> None:
               last_mistake_type TEXT,
               next_practice_focus TEXT,
               last_reviewed_at TEXT,
+              linked_review_count INTEGER NOT NULL DEFAULT 0,
               next_review_at TEXT DEFAULT CURRENT_TIMESTAMP,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
               updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -300,6 +427,8 @@ def init_db() -> None:
               is_correct INTEGER,
               self_rating TEXT,
               score_change INTEGER,
+              linked_skill TEXT,
+              linked_score_change INTEGER,
               stability_change INTEGER DEFAULT 0,
               interval_qualified INTEGER DEFAULT 0,
               feedback TEXT,
@@ -354,6 +483,20 @@ def init_db() -> None:
               updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
               UNIQUE(user_id, book_id)
             );
+
+            CREATE TABLE IF NOT EXISTS word_book_quick_review_states (
+              id TEXT PRIMARY KEY,
+              user_scope TEXT NOT NULL,
+              book_id TEXT NOT NULL REFERENCES word_books(id) ON DELETE CASCADE,
+              normalized_text TEXT NOT NULL,
+              state TEXT NOT NULL DEFAULT 'not_known',
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE(user_scope, book_id, normalized_text)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_word_book_quick_review_scope
+              ON word_book_quick_review_states(user_scope, book_id, state);
 
             CREATE TABLE IF NOT EXISTS decks (
               id TEXT PRIMARY KEY,
@@ -508,6 +651,8 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
               item_id TEXT NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
               sentence TEXT NOT NULL,
               translation TEXT,
+              source_type TEXT NOT NULL DEFAULT 'ai',
+              source_id TEXT,
               source_article_id TEXT REFERENCES reading_articles(id) ON DELETE SET NULL,
               source_url TEXT,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -718,12 +863,53 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
         )
         ensure_columns(
             conn,
+            "user_learning_settings",
+            {
+                "selected_learning_set_ids": "TEXT NOT NULL DEFAULT '[]'",
+                "cross_skill_scoring_enabled": "INTEGER NOT NULL DEFAULT 1",
+            },
+        )
+        ensure_columns(
+            conn,
+            "video_library_files",
+            {
+                "transcription_status": "TEXT NOT NULL DEFAULT 'idle'",
+                "transcription_error": "TEXT",
+                "transcription_model": "TEXT",
+            },
+        )
+        ensure_columns(
+            conn,
             "learning_items",
             {
                 "phonetic_parts": "TEXT",
-                "source_type": "TEXT DEFAULT 'manual'",
-                "started_at": "TEXT",
+                "example_source_type": "TEXT NOT NULL DEFAULT 'ai'",
+                "example_source_id": "TEXT",
+                "queue_priority": "INTEGER NOT NULL DEFAULT 0",
+                "normalized_text": "TEXT NOT NULL DEFAULT ''",
+                "primary_skill": "TEXT NOT NULL DEFAULT 'reading'",
+                "practice_skills": "TEXT NOT NULL DEFAULT '[]'",
+                "mastery_score": "INTEGER NOT NULL DEFAULT 0",
+                "skill_interval_version": "INTEGER NOT NULL DEFAULT 0",
+                "memory_interval_step": "INTEGER NOT NULL DEFAULT 0",
+                "memory_next_review_at": "TEXT",
+                "memory_last_result": "TEXT",
+                "memory_last_reviewed_at": "TEXT",
+                "memory_review_count": "INTEGER NOT NULL DEFAULT 0",
             },
+        )
+        ensure_columns(
+            conn,
+            "item_examples",
+            {
+                "source_type": "TEXT NOT NULL DEFAULT 'ai'",
+                "source_id": "TEXT",
+            },
+        )
+        conn.execute(
+            """UPDATE item_examples
+               SET source_type = 'article', source_id = source_article_id
+               WHERE source_article_id IS NOT NULL"""
         )
         ensure_columns(
             conn,
@@ -731,32 +917,47 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             {
                 "prompt_count": "INTEGER NOT NULL DEFAULT 0",
                 "is_active": "INTEGER NOT NULL DEFAULT 1",
+                "is_extra": "INTEGER NOT NULL DEFAULT 0",
             },
         )
-        ensure_columns(conn, "learning_daily_plan_state", {"new_selection_json": "TEXT"})
         conn.execute(
-            """
-            UPDATE learning_items
-            SET started_at = COALESCE(created_at, CURRENT_TIMESTAMP)
-            WHERE started_at IS NULL
-              AND EXISTS (
-                SELECT 1 FROM item_skill_states
-                WHERE item_skill_states.item_id = learning_items.id
-                  AND item_skill_states.review_count > 0
-              )
-            """
+            """CREATE TABLE IF NOT EXISTS app_migrations (
+                   name TEXT PRIMARY KEY,
+                   applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+               )"""
         )
-        conn.execute(
-            """
-            CREATE TRIGGER IF NOT EXISTS mark_learning_item_started_after_practice
-            AFTER INSERT ON practice_results
-            BEGIN
-              UPDATE learning_items
-              SET started_at = COALESCE(started_at, NEW.created_at, CURRENT_TIMESTAMP)
-              WHERE id = NEW.item_id;
-            END
-            """
-        )
+        daily_count_migration = "independent_daily_learning_counts_v1"
+        if not conn.execute("SELECT 1 FROM app_migrations WHERE name = ?", (daily_count_migration,)).fetchone():
+            conn.execute(
+                """UPDATE user_learning_settings
+                   SET daily_new_limit = 10,
+                       daily_review_limit = 200,
+                       updated_at = CURRENT_TIMESTAMP"""
+            )
+            legacy_state_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(learning_daily_plan_state)")
+            }
+            legacy_state_updates = [
+                f"{column} = {value}"
+                for column, value in (
+                    ("extra_units", "0"),
+                    ("new_item_count", "NULL"),
+                    ("review_item_count", "NULL"),
+                )
+                if column in legacy_state_columns
+            ]
+            if legacy_state_updates:
+                conn.execute(
+                    f"""UPDATE learning_daily_plan_state
+                        SET {', '.join(legacy_state_updates)}
+                        WHERE plan_date = date('now', '+4 hours')"""
+                )
+            conn.execute(
+                """UPDATE learning_daily_plan_items
+                   SET is_extra = 0
+                   WHERE plan_date = date('now', '+4 hours') AND is_active = 1"""
+            )
+            conn.execute("INSERT INTO app_migrations (name) VALUES (?)", (daily_count_migration,))
         ensure_columns(
             conn,
             "exam_papers",
@@ -854,6 +1055,7 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
                 "last_success_at": "TEXT",
                 "last_mistake_type": "TEXT",
                 "next_practice_focus": "TEXT",
+                "linked_review_count": "INTEGER NOT NULL DEFAULT 0",
             },
         )
         ensure_columns(
@@ -862,6 +1064,8 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             {
                 "stability_change": "INTEGER DEFAULT 0",
                 "interval_qualified": "INTEGER DEFAULT 0",
+                "linked_skill": "TEXT",
+                "linked_score_change": "INTEGER",
             },
         )
         ensure_columns(
@@ -870,6 +1074,37 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             {
                 "daily_new_goal": "INTEGER DEFAULT 10",
             },
+        )
+        ensure_columns(
+            conn,
+            "learning_items",
+            {
+                "source_type": "TEXT DEFAULT 'manual'",
+                "started_at": "TEXT",
+            },
+        )
+        conn.execute(
+            """
+            UPDATE learning_items
+            SET started_at = COALESCE(created_at, CURRENT_TIMESTAMP)
+            WHERE started_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM item_skill_states
+                WHERE item_skill_states.item_id = learning_items.id
+                  AND item_skill_states.review_count > 0
+              )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS mark_learning_item_started_after_practice
+            AFTER INSERT ON practice_results
+            BEGIN
+              UPDATE learning_items
+              SET started_at = COALESCE(started_at, NEW.created_at, CURRENT_TIMESTAMP)
+              WHERE id = NEW.item_id;
+            END
+            """
         )
         ensure_columns(
             conn,
@@ -886,5 +1121,10 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             },
         )
         backfill_skill_states(conn)
+        from api.services import items as items_service
+        items_service.backfill_learning_memory(conn)
+        _ensure_learning_item_identity_indexes(conn)
         seed_word_books(conn)
         seed_system_decks(conn)
+        from api.services.learning_sets import ensure_legacy_learning_sets
+        ensure_legacy_learning_sets(conn)

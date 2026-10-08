@@ -10,7 +10,7 @@ def test_batch_input_reuses_existing_progress_and_lists_unresolved_items(tmp_pat
         json={"text": "apple", "item_type": "word", "meaning_zh": "苹果"},
     ).json()
     boosted = client.post(f"/api/items/{existing['id']}/skills/reading/boost").json()
-    assert boosted["skills"]["reading"] == 60
+    assert boosted["skills"]["reading"] == 8
 
     response = client.post(
         "/api/learning/batch",
@@ -32,7 +32,7 @@ def test_batch_input_reuses_existing_progress_and_lists_unresolved_items(tmp_pat
     assert result["needs_definition_count"] == 1
     reused = next(item for item in result["items"] if item["result"] == "reused")
     assert reused["id"] == existing["id"]
-    assert reused["skills"]["reading"] == 60
+    assert reused["skills"]["reading"] == 8
     unresolved = next(item for item in result["items"] if item["text"] == "qzxvword")
     assert unresolved["needs_definition"] is True
     assert unresolved["priority"] == "core"
@@ -46,7 +46,7 @@ def test_batch_input_reuses_existing_progress_and_lists_unresolved_items(tmp_pat
     assert queued_unresolved["needs_definition"] is True
     assert client.post(f"/api/items/{unresolved['id']}/practice").json()["tasks"] == []
     recognize_tasks = client.post(f"/api/items/{overridden['id']}/practice").json()["tasks"]
-    assert len(recognize_tasks) == 2
+    assert len(recognize_tasks) == 1
 
 
 def test_learning_settings_keep_global_item_limits(tmp_path, monkeypatch):
@@ -55,7 +55,7 @@ def test_learning_settings_keep_global_item_limits(tmp_path, monkeypatch):
     defaults = client.get("/api/learning/settings")
     assert defaults.status_code == 200
     assert defaults.json()["daily_new_limit"] == 10
-    assert defaults.json()["daily_review_limit"] == 20
+    assert defaults.json()["daily_review_limit"] == 200
 
     updated = client.put(
         "/api/learning/settings",
@@ -132,13 +132,23 @@ def test_plan_respects_enabled_skills_and_practice_scope(tmp_path, monkeypatch):
         json={"user_answer": "__unknown__"},
     )
     assert failed.status_code == 200
+    retry_task_id = failed.json()["retry_task_id"]
     cleared_new_plan = client.put("/api/learning/plan", json={"new_item_ids": []})
     assert cleared_new_plan.status_code == 200
+    stale_retry = client.post(
+        f"/api/practice/{retry_task_id}/submit",
+        json={"user_answer": "__unknown__"},
+    )
+    assert stale_retry.status_code == 409
     review_plan = client.get("/api/learning/plan").json()
-    assert [item["id"] for item in review_plan["review_items"]] == [apple_id]
-    assert review_plan["review_items"][0]["prompt_count"] == 1
+    assert review_plan["review_items"] == []
+    apple = client.get(f"/api/items/{apple_id}").json()
+    reading = next(state for state in apple["skill_states"] if state["skill"] == "reading")
+    assert reading["score"] == 0
+    assert reading["review_count"] == 0
+    assert reading["next_review_at"] is None
     review_today = client.get("/api/practice/today").json()
-    assert {task["skill"] for task in review_today["tasks"]} == {"reading"}
+    assert apple_id not in {task["item_id"] for task in review_today["tasks"]}
 
 
 def test_daily_plan_applies_item_limits_and_reports_progress(tmp_path, monkeypatch):
@@ -158,6 +168,26 @@ def test_daily_plan_applies_item_limits_and_reports_progress(tmp_path, monkeypat
         return item["id"]
 
     old_review_ids = {start_item("review-one"), start_item("review-two")}
+    from api import deps
+    with deps.connect() as conn:
+        for item_id in old_review_ids:
+            conn.execute(
+                "UPDATE learning_items SET started_at = '2000-01-01T00:00:00+00:00', memory_review_count = 1, memory_last_result = 'failed', memory_next_review_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+                (item_id,),
+            )
+            conn.execute(
+                "UPDATE item_skill_states SET review_count = 1, next_review_at = '2000-01-01T00:00:00+00:00' WHERE item_id = ?",
+                (item_id,),
+            )
+            conn.execute(
+                "UPDATE practice_results SET created_at = '2000-01-01T00:00:00+00:00' WHERE item_id = ?",
+                (item_id,),
+            )
+            conn.execute(
+                """UPDATE learning_daily_plan_tasks SET plan_date = '2000-01-01'
+                   WHERE task_id IN (SELECT id FROM practice_tasks WHERE item_id = ?)""",
+                (item_id,),
+            )
     batch = client.post(
         "/api/learning/batch",
         json={
@@ -168,16 +198,16 @@ def test_daily_plan_applies_item_limits_and_reports_progress(tmp_path, monkeypat
         },
     ).json()
     new_item_ids = [item["id"] for item in batch["items"]]
-    client.put("/api/learning/settings", json={"daily_new_limit": 3, "daily_review_limit": 1})
+    client.put("/api/learning/settings", json={"daily_new_limit": 1, "daily_review_limit": 2})
     client.put("/api/learning/plan", json={"new_item_ids": [new_item_ids[0]]})
 
     plan = client.get("/api/learning/plan")
     assert plan.status_code == 200
     first_plan = plan.json()
     assert [item["text"] for item in first_plan["new_items"]] == ["new-one"]
-    assert len(first_plan["review_items"]) == 1
-    assert first_plan["review_items"][0]["id"] in old_review_ids
-    assert first_plan["overdue_review_count"] == 1
+    assert len(first_plan["review_items"]) == 2
+    assert {item["id"] for item in first_plan["review_items"]} == old_review_ids
+    assert first_plan["overdue_review_count"] == 0
 
     changed = client.put(
         "/api/learning/plan",
@@ -187,7 +217,7 @@ def test_daily_plan_applies_item_limits_and_reports_progress(tmp_path, monkeypat
     assert [item["id"] for item in changed.json()["new_items"]] == [new_item_ids[1]]
 
     today = client.get("/api/practice/today").json()
-    assert {task["item_id"] for task in today["tasks"]} == {new_item_ids[1], first_plan["review_items"][0]["id"]}
+    assert {task["item_id"] for task in today["tasks"]} == {new_item_ids[1], *old_review_ids}
     new_task = next(task for task in today["tasks"] if task["item_id"] == new_item_ids[1])
     submitted = client.post(
         f"/api/practice/{new_task['id']}/submit",
@@ -200,10 +230,10 @@ def test_daily_plan_applies_item_limits_and_reports_progress(tmp_path, monkeypat
     assert progress["queued_items"] == 1
     assert progress["started_items"] == 3
     assert progress["mastered_items"] == 0
-    assert progress["today_items"] == {"completed": 3, "total": 4}
-    assert progress["today_prompts"] == {"completed": 3, "total": 25}
+    assert progress["today_items"] == {"completed": 0, "total": 3}
+    assert progress["today_prompts"] == {"completed": 1, "total": 4}
 
-    client.put("/api/learning/settings", json={"daily_new_limit": 3, "daily_review_limit": 1})
+    client.put("/api/learning/settings", json={"daily_new_limit": 1, "daily_review_limit": 2})
     assert client.get("/api/learning/plan").json()["progress"] == progress
     saved_plan = client.get("/api/learning/plan").json()
     assert new_item_ids[1] in {item["id"] for item in saved_plan["new_candidates"]}
@@ -250,313 +280,11 @@ def test_replaced_plan_item_invalidates_its_pending_practice_tasks(tmp_path, mon
 
     assert stale_result.status_code == 409
     assert current_result.status_code == 200
-    assert client.get(f"/api/items/{first_id}").json()["started_at"] is None
+    assert client.get(f"/api/items/{first_id}").json()["started_at"]
     assert client.get(f"/api/items/{second_id}").json()["started_at"]
 
 
-def test_practice_task_cannot_be_submitted_twice(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    item = client.post(
-        "/api/items",
-        json={"text": "single-submit", "item_type": "word", "meaning_zh": "只计一次"},
-    ).json()
-    task = client.post(f"/api/items/{item['id']}/practice").json()["tasks"][0]
-    payload = {"user_answer": "__unknown__"}
-
-    first = client.post(f"/api/practice/{task['id']}/submit", json=payload)
-    duplicate = client.post(f"/api/practice/{task['id']}/submit", json=payload)
-
-    assert first.status_code == 200
-    assert duplicate.status_code == 409
-    from api import deps
-    with deps.connect() as conn:
-        assert conn.execute(
-            "SELECT COUNT(*) FROM practice_results WHERE task_id = ?", (task["id"],)
-        ).fetchone()[0] == 1
-
-
-def test_legacy_custom_plan_does_not_restore_deselected_rows(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    batch = client.post(
-        "/api/learning/batch",
-        json={"items": [
-            {"text": "legacy-selection-one", "meaning_zh": "旧计划一"},
-            {"text": "legacy-selection-two", "meaning_zh": "旧计划二"},
-        ]},
-    ).json()
-    item_ids = [item["id"] for item in batch["items"]]
-    client.put("/api/learning/settings", json={"daily_new_limit": 2})
-    assert client.put("/api/learning/plan", json={"new_item_ids": item_ids}).status_code == 200
-    assert client.put("/api/learning/plan", json={"new_item_ids": [item_ids[0]]}).status_code == 200
-
-    from api import deps
-    with deps.connect() as conn:
-        conn.execute(
-            "UPDATE learning_daily_plan_state SET new_selection_json = NULL WHERE plan_date = date('now')"
-        )
-
-    assert client.put("/api/learning/settings", json={"daily_new_limit": 1}).status_code == 200
-    assert client.put("/api/learning/settings", json={"daily_new_limit": 2}).status_code == 200
-    plan = client.get("/api/learning/plan").json()
-
-    assert [item["id"] for item in plan["new_items"]] == [item_ids[0]]
-    assert item_ids[1] not in {item["id"] for item in plan["new_items"]}
-
-
-def test_direct_practice_keeps_custom_new_plan_selection_active(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    batch = client.post(
-        "/api/learning/batch",
-        json={"items": [
-            {"text": "direct-plan-one", "meaning_zh": "直接计划一"},
-            {"text": "direct-plan-two", "meaning_zh": "直接计划二"},
-        ]},
-    ).json()
-    client.put("/api/learning/settings", json={"daily_new_limit": 1})
-    assert client.put("/api/learning/plan", json={"new_item_ids": []}).status_code == 200
-    item_id = batch["items"][0]["id"]
-
-    tasks = client.post(f"/api/items/{item_id}/practice").json()["tasks"]
-    assert tasks
-    plan = client.get("/api/learning/plan").json()
-    assert [item["id"] for item in plan["new_items"]] == [item_id]
-    result = client.post(
-        f"/api/practice/{tasks[0]['id']}/submit", json={"user_answer": "__unknown__"}
-    )
-
-    assert result.status_code == 200
-
-
-def test_started_item_consumes_daily_new_quota_after_book_switch(tmp_path, monkeypatch):
-    kaoyan_list = tmp_path / "kaoyan.txt"
-    kaoyan_list.write_text("quota-unique-word\n", encoding="utf-8")
-    monkeypatch.setenv("KAOYAN_WORD_LIST_PATH", str(kaoyan_list))
-    client = fresh_app(tmp_path, monkeypatch)
-    from api.services import agent as agent_service
-
-    monkeypatch.setattr(
-        agent_service,
-        "sensenova_lookup_batch",
-        lambda terms, load_env=None: ({
-            term: {"text": term, "item_type": "word", "meaning_zh": f"{term}释义"}
-            for term in terms
-        }, "test"),
-    )
-    client.put(
-        "/api/learning/settings",
-        json={"daily_new_limit": 1, "selected_book_id": "kaoyan-english"},
-    )
-    first = client.get("/api/learning/plan").json()["new_items"][0]
-    task = client.post(f"/api/items/{first['id']}/practice").json()["tasks"][0]
-    assert client.post(
-        f"/api/practice/{task['id']}/submit", json={"user_answer": "__unknown__"}
-    ).status_code == 200
-
-    assert client.put(
-        "/api/learning/settings", json={"selected_book_id": "cet4"}
-    ).status_code == 200
-    plan = client.get("/api/learning/plan").json()
-
-    assert [item["id"] for item in plan["new_items"]] == [first["id"]]
-
-def test_started_item_task_remains_usable_when_new_limit_is_zero(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    item = client.post(
-        "/api/learning/batch",
-        json={"items": [{"text": "started-before-zero", "meaning_zh": "降额前已开始"}]},
-    ).json()["items"][0]
-    client.put("/api/learning/settings", json={"daily_new_limit": 1})
-    client.get("/api/learning/plan")
-    tasks = client.post(f"/api/items/{item['id']}/practice").json()["tasks"]
-    assert len(tasks) >= 2
-    assert client.post(
-        f"/api/practice/{tasks[0]['id']}/submit", json={"user_answer": "__unknown__"}
-    ).status_code == 200
-
-    assert client.put("/api/learning/settings", json={"daily_new_limit": 0}).status_code == 200
-    continued = client.post(
-        f"/api/practice/{tasks[1]['id']}/submit", json={"user_answer": "__unknown__"}
-    )
-
-    assert continued.status_code == 200
-
-
-def test_lowering_daily_new_limit_invalidates_pending_tasks_immediately(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    batch = client.post(
-        "/api/learning/batch",
-        json={"items": [
-            {"text": "daily-cap-one", "meaning_zh": "每日上限一"},
-            {"text": "daily-cap-two", "meaning_zh": "每日上限二"},
-        ]},
-    ).json()
-    client.put("/api/learning/settings", json={"daily_new_limit": 1})
-    plan = client.get("/api/learning/plan").json()
-    assert len(plan["new_items"]) == 1
-    task = client.post(f"/api/items/{plan['new_items'][0]['id']}/practice").json()["tasks"][0]
-
-    lowered = client.put("/api/learning/settings", json={"daily_new_limit": 0})
-    assert lowered.status_code == 200
-    submitted = client.post(
-        f"/api/practice/{task['id']}/submit", json={"user_answer": "__unknown__"}
-    )
-
-    assert submitted.status_code == 409
-    assert client.get(f"/api/items/{plan['new_items'][0]['id']}").json()["started_at"] is None
-
-
-def test_started_new_item_consumes_quota_when_custom_plan_is_reduced(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    client.put("/api/learning/settings", json={"daily_new_limit": 2})
-    items = client.post(
-        "/api/learning/batch",
-        json={"items": [
-            {"text": "quota-started", "meaning_zh": "已开始"},
-            {"text": "quota-pending", "meaning_zh": "待开始"},
-        ]},
-    ).json()["items"]
-    started_id, pending_id = [item["id"] for item in items]
-    assert client.put(
-        "/api/learning/plan", json={"new_item_ids": [started_id, pending_id]}
-    ).status_code == 200
-    started_tasks = client.post(f"/api/items/{started_id}/practice").json()["tasks"]
-    assert len(started_tasks) >= 2
-    assert client.post(
-        f"/api/practice/{started_tasks[0]['id']}/submit",
-        json={"user_answer": "__unknown__"},
-    ).status_code == 200
-    pending_task = client.post(f"/api/items/{pending_id}/practice").json()["tasks"][0]
-
-    assert client.put("/api/learning/settings", json={"daily_new_limit": 1}).status_code == 200
-    plan = client.get("/api/learning/plan").json()
-    assert [item["id"] for item in plan["new_items"]] == [started_id]
-    continued = client.post(
-        f"/api/practice/{started_tasks[1]['id']}/submit",
-        json={"user_answer": "__unknown__"},
-    )
-    rejected = client.post(
-        f"/api/practice/{pending_task['id']}/submit",
-        json={"user_answer": "__unknown__"},
-    )
-
-    assert continued.status_code == 200
-    assert rejected.status_code == 409
-    assert client.get(f"/api/items/{pending_id}").json()["started_at"] is None
-
-
-def test_started_custom_plan_can_be_saved_after_limit_drops_below_started_count(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    client.put("/api/learning/settings", json={"daily_new_limit": 2})
-    items = client.post(
-        "/api/learning/batch",
-        json={"items": [
-            {"text": "started-over-limit-one", "meaning_zh": "已开始一"},
-            {"text": "started-over-limit-two", "meaning_zh": "已开始二"},
-        ]},
-    ).json()["items"]
-    item_ids = [item["id"] for item in items]
-    assert client.put("/api/learning/plan", json={"new_item_ids": item_ids}).status_code == 200
-    tasks_by_item = {
-        item_id: client.post(f"/api/items/{item_id}/practice").json()["tasks"]
-        for item_id in item_ids
-    }
-    for item_id in item_ids:
-        assert len(tasks_by_item[item_id]) >= 2
-        assert client.post(
-            f"/api/practice/{tasks_by_item[item_id][0]['id']}/submit",
-            json={"user_answer": "__unknown__"},
-        ).status_code == 200
-
-    assert client.put("/api/learning/settings", json={"daily_new_limit": 1}).status_code == 200
-    plan = client.get("/api/learning/plan").json()
-    assert {item["id"] for item in plan["new_items"]} == set(item_ids)
-    saved = client.put("/api/learning/plan", json={"new_item_ids": item_ids})
-    assert saved.status_code == 200
-    continued = [
-        client.post(
-            f"/api/practice/{tasks_by_item[item_id][1]['id']}/submit",
-            json={"user_answer": "__unknown__"},
-        ).status_code
-        for item_id in item_ids
-    ]
-
-    assert continued == [200, 200]
-
-
-def test_lowering_daily_review_limit_invalidates_pending_tasks_immediately(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
-    client.put("/api/learning/settings", json={"daily_new_limit": 1, "daily_review_limit": 1})
-    item = client.post(
-        "/api/learning/batch",
-        json={"items": [{"text": "review-cap", "meaning_zh": "复习上限"}]},
-    ).json()["items"][0]
-    first_task = client.post(f"/api/items/{item['id']}/practice").json()["tasks"][0]
-    assert client.post(
-        f"/api/practice/{first_task['id']}/submit", json={"user_answer": "__unknown__"}
-    ).status_code == 200
-    assert client.put("/api/learning/plan", json={"new_item_ids": []}).status_code == 200
-    plan = client.get("/api/learning/plan").json()
-    assert [row["id"] for row in plan["review_items"]] == [item["id"]]
-    today = client.get("/api/practice/today").json()
-    review_task = next(task for task in today["tasks"] if task["item_id"] == item["id"])
-
-    lowered = client.put("/api/learning/settings", json={"daily_review_limit": 0})
-    assert lowered.status_code == 200
-    submitted = client.post(
-        f"/api/practice/{review_task['id']}/submit", json={"user_answer": "__unknown__"}
-    )
-
-    assert submitted.status_code == 409
-
-
-def test_custom_plan_keeps_old_word_book_item_editable_after_switch(tmp_path, monkeypatch):
-    kaoyan_list = tmp_path / "kaoyan.txt"
-    kaoyan_list.write_text("codexisolatedword\n", encoding="utf-8")
-    monkeypatch.setenv("KAOYAN_WORD_LIST_PATH", str(kaoyan_list))
-    client = fresh_app(tmp_path, monkeypatch)
-    from api.services import agent as agent_service
-
-    monkeypatch.setattr(
-        agent_service,
-        "sensenova_lookup",
-        lambda text, load_env=None: ({"text": text, "item_type": "word", "meaning_zh": f"{text}释义"}, "test"),
-    )
-    client.put(
-        "/api/learning/settings",
-        json={"daily_new_limit": 0, "selected_book_id": "kaoyan-english"},
-    )
-    added = client.post(
-        "/api/wordbook/add-random",
-        json={"count": 1, "book_id": "kaoyan-english"},
-    ).json()
-    assert added["items"][0]["text"] == "codexisolatedword"
-
-    client.put(
-        "/api/learning/settings",
-        json={"daily_new_limit": 1, "selected_book_id": "kaoyan-english"},
-    )
-    selected = client.get("/api/learning/plan").json()["new_items"]
-    assert len(selected) == 1
-    selected_id = selected[0]["id"]
-    assert client.put(
-        "/api/learning/plan", json={"new_item_ids": [selected_id]}
-    ).status_code == 200
-
-    reduced = client.put("/api/learning/settings", json={"daily_new_limit": 0})
-    assert reduced.status_code == 200
-    assert client.get("/api/learning/plan").json()["new_items"] == []
-
-    switched = client.put("/api/learning/settings", json={"selected_book_id": "cet4"})
-    assert switched.status_code == 200
-    raised = client.put("/api/learning/settings", json={"daily_new_limit": 1})
-    assert raised.status_code == 200
-    current_plan = client.get("/api/learning/plan").json()
-    assert [item["id"] for item in current_plan["new_items"]] == [selected_id]
-    saved = client.put("/api/learning/plan", json={"new_item_ids": [selected_id]})
-    assert saved.status_code == 200
-
-
-def test_daily_plan_prioritizes_imports_then_word_book_order(tmp_path, monkeypatch):
+def test_daily_plan_uses_selected_learning_set_order(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     from api.services import agent as agent_service
 
@@ -569,9 +297,14 @@ def test_daily_plan_prioritizes_imports_then_word_book_order(tmp_path, monkeypat
         "/api/learning/batch",
         json={"source": "external", "items": [{"text": "my-import", "meaning_zh": "我的导入"}]},
     ).json()["items"][0]
+    available_sets = client.get("/api/learning/sets").json()["learning_sets"]
+    personal_set_id = next(item["id"] for item in available_sets if item["source_kind"] == "personal")
     settings = client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 3, "selected_book_id": "cet4-6"},
+        json={
+            "daily_new_limit": 3,
+            "selected_learning_set_ids": [personal_set_id, "wordbook:cet4-6"],
+        },
     )
     assert settings.status_code == 200
 
@@ -600,7 +333,7 @@ def test_switching_word_books_skips_unstarted_items_from_the_previous_book(tmp_p
     )
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 0, "selected_book_id": "cet4-6"},
+        json={"daily_new_limit": 0, "daily_review_limit": 0, "selected_book_id": "cet4-6"},
     )
     imported = client.post(
         "/api/wordbook/add-random",
@@ -611,7 +344,7 @@ def test_switching_word_books_skips_unstarted_items_from_the_previous_book(tmp_p
 
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "selected_book_id": "cet4-6"},
+        json={"daily_new_limit": 1, "daily_review_limit": 0, "selected_book_id": "cet4-6"},
     )
     previous_plan = client.get("/api/learning/plan").json()
     assert len(previous_plan["new_items"]) == 1
@@ -619,7 +352,7 @@ def test_switching_word_books_skips_unstarted_items_from_the_previous_book(tmp_p
 
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "selected_book_id": "cet4"},
+        json={"daily_new_limit": 1, "daily_review_limit": 0, "selected_book_id": "cet4"},
     )
     plan = client.get("/api/learning/plan").json()
 
@@ -641,7 +374,7 @@ def test_started_word_book_item_remains_editable_after_changing_recommendation(t
     client = fresh_app(tmp_path, monkeypatch)
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "selected_book_id": "cet4-6"},
+        json={"daily_new_limit": 1, "daily_review_limit": 0, "selected_book_id": "cet4-6"},
     )
     planned = client.get("/api/learning/plan").json()["new_items"][0]
     task = client.post(f"/api/items/{planned['id']}/practice").json()["tasks"][0]

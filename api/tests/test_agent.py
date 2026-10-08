@@ -85,6 +85,8 @@ def test_agent_adds_requested_words(tmp_path, monkeypatch):
     assert [item["text"] for item in first["created_items"]] == ["apple", "banana"]
     assert first["created_items"][0]["meaning_zh"] == "苹果"
     assert first["created_items"][1]["meaning_zh"] == "香蕉"
+    plan = client.get("/api/learning/plan").json()
+    assert {item["text"] for item in plan["new_candidates"]} >= {"apple", "banana"}
 
     second = client.post("/api/agent/chat", json={"message": "学习 apple，banana"}).json()
     assert second["created_items"] == []

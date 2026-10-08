@@ -20,9 +20,15 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
       - name: Install Python dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Check Python names
+        run: python -m ruff check api
 
       - name: Run API tests
         run: python -m pytest -q
@@ -30,7 +36,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.12.0
           cache: npm
 
       - name: Install web dependencies
@@ -38,3 +44,34 @@ jobs:
 
       - name: Build web client
         run: npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+      - run: npm ci
+      - name: Verify browser extension and write evidence report
+        run: npm run verify:extension
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:ui
+      - run: npm run test:ui
+      - name: Save browser report, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: |
+            work/ui-qa/report
+            work/ui-qa/results
+            work/browser-reading/extension-qa
+          retention-days: 7

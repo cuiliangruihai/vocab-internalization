@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {"word":"helpful","category":"derivational","analysis":"help + -ful","meaning":"有帮助的"},
+    {"word":"helpfulness","category":"derivational","analysis":"helpful + -ness","meaning":"有用；助益"},
+    {"word":"helpless","category":"derivational","analysis":"help + -less","meaning":"无助的"},
+    {"word":"helplessness","category":"derivational","analysis":"helpless + -ness","meaning":"无助；无能为力"},
+    {"word":"unhelpful","category":"derivational","analysis":"un- + helpful","meaning":"没有帮助的"},
+    {"word":"unhelpfulness","category":"derivational","analysis":"un- + helpful + -ness","meaning":"无帮助；无益"},
+    {"word":"helps","category":"inflectional","analysis":"help + -s","meaning":"帮助；有助于"},
+    {"word":"helped","category":"inflectional","analysis":"help + -ed","meaning":"帮助了；被帮助"},
+    {"word":"helping","category":"inflectional","analysis":"help + -ing","meaning":"帮助；正在帮助"},
+    {"word":"self-help","category":"compound","analysis":"self + help","meaning":"自助；自我帮助"},
+    {"word":"went","category":"inflectional","analysis":"go → went","meaning":"去了；走了"},
+    {"word":"taught","category":"inflectional","analysis":"teach → taught","meaning":"教了；教授了"}
+  ]
+}

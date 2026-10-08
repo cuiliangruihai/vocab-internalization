@@ -23,6 +23,8 @@ PRONUNCIATION_LOOKUP_TIMEOUT_SECONDS = 8.0
 PRONUNCIATION_DOWNLOAD_TIMEOUT_SECONDS = 10.0
 PRONUNCIATION_DOWNLOAD_BUDGET_SECONDS = 12.0
 MAX_SAVED_PRONUNCIATIONS = 2
+MAX_UPLOADED_PRONUNCIATION_BYTES = 10 * 1024 * 1024
+SUPPORTED_PRONUNCIATION_FORMATS = {"wav", "mp3", "ogg", "m4a", "webm"}
 
 
 def _accent_for(audio_url: str) -> str:
@@ -390,6 +392,78 @@ def _import_legacy_wiktionary_audio(
         (str(uuid4()), term, term, provider, "真人录音", source_url, audio_key, file_name),
     )
     return True
+
+
+def save_uploaded_pronunciation(
+    conn: sqlite3.Connection,
+    *,
+    text: str,
+    provider: str,
+    audio_bytes: bytes,
+    file_name: str,
+    content_type: str | None,
+    accent: str,
+    speaker: str | None,
+    phonetic: str | None,
+    license_name: str | None,
+    license_url: str | None,
+    source_url: str | None,
+    audio_dir: Path,
+) -> dict[str, Any]:
+    """Persist a recording fetched by the browser from an approved source.
+
+    Browser playback can work even when a server-side download is rate-limited.
+    This path lets the browser hand the already-fetched bytes back to the local
+    app so the recording can still be cached and reused later.
+    """
+    term = normalize_term(text)
+    if not re.fullmatch(r"[a-z]+(?:[ -][a-z]+)*", term):
+        raise HTTPException(status_code=400, detail="请输入英文单词或短语")
+    if provider not in {"lingua_libre", "free_dictionary"}:
+        raise HTTPException(status_code=400, detail="不支持的真人发音来源")
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="上传的真人音频为空")
+    if len(audio_bytes) > MAX_UPLOADED_PRONUNCIATION_BYTES:
+        raise HTTPException(status_code=413, detail="真人音频文件过大")
+
+    fmt = _audio_format(file_name, content_type)
+    if fmt not in SUPPORTED_PRONUNCIATION_FORMATS:
+        raise HTTPException(status_code=400, detail="不支持的音频格式")
+
+    source_key = source_url or file_name or "browser-upload"
+    audio_key = hashlib.sha256(
+        f"{term}|{provider}|{source_key}|{hashlib.sha256(audio_bytes).hexdigest()}".encode("utf-8")
+    ).hexdigest()[:16]
+    saved_name = f"{audio_key}.{fmt}"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    (audio_dir / saved_name).write_bytes(audio_bytes)
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO pronunciation_audio_assets
+          (id, normalized_text, text, provider, accent, speaker, phonetic,
+           license_name, license_url, source_url, audio_key, format, file_path)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            str(uuid4()),
+            term,
+            term,
+            provider,
+            accent or "真人录音",
+            speaker,
+            phonetic,
+            license_name,
+            license_url,
+            source_url,
+            audio_key,
+            fmt,
+            saved_name,
+        ),
+    )
+    saved = saved_pronunciations(conn, term, audio_dir)
+    if not saved["phonetics"]:
+        raise HTTPException(status_code=500, detail="真人音频缓存失败")
+    return saved
 
 
 def saved_pronunciations(
