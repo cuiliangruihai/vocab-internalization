@@ -2,22 +2,41 @@
 
 此目录是首发面向 Zen Browser 的 Firefox WebExtension，无需前端构建步骤。
 
-## 本地安装
+## 临时开发加载
 
-以下是开发期间的临时安装。关闭并重启 Zen 后，浏览器会移除临时扩展，工具栏入口也会消失；这不表示项目文件或本机词汇记录被删除。重新执行第 2 步，然后刷新已经打开的网页，即可恢复。本项目使用固定扩展 ID，重新载入后仍需检查本机连接和网站开关。
+开发期间可以临时载入扩展。关闭并重启 Zen 后，浏览器会移除临时扩展，工具栏入口也会消失；这不表示项目文件或本机词汇记录被删除。重新执行第 2 步，然后刷新已经打开的网页，即可恢复。本项目使用固定扩展 ID，重新载入后仍需检查本机连接和网站开关。
 
 1. 启动学习系统 API：`npm run dev:api`，默认地址为 `http://127.0.0.1:5174`。
 2. 在 Zen 打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，并选中本目录的 `manifest.json`。
 3. 点工具栏扩展图标，选择“连接本机现有学习数据”。扩展会先确认本机 API 可用，再复用本机应用的匿名数据；首版不需要创建或切换账号。同一应用实例内的匿名数据没有账号隔离。
 4. 在当前网站点“开启混合阅读”。扩展按主机名记住各站点的开关。
 
-长期使用需要通过 Mozilla 签名的正式安装包；未签名的 `.xpi` 文件不等于可永久安装的版本。可以采用非公开签名后自行安装，不必公开上架。临时安装的生命周期见 [Firefox 官方说明](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)，正式包分发见 [自行分发扩展](https://extensionworkshop.com/documentation/publish/self-distribution/)。
+## 长期安装
 
-翻译使用 macOS 的 Apple Translation framework，在本机完成；页面句子不会发送给云端 AI 或翻译服务。API 首次收到翻译请求时会在 `work/browser-reading/` 编译并启动本机桥接程序，调用系统翻译会话。若所需语言资源尚未安装，macOS 会显示下载提示。若 API 端口不同，可在扩展面板中更改；为确保访问的是本机现有学习数据，地址只接受 localhost 或回环 IP。
+长期使用需要安装 Mozilla 签名的 `.xpi`。可以不公开上架，采用非公开签名后自行安装。Mozilla 会收到扩展包用于签名，但扩展不会因此公开列在 AMO 上。每次发布新版都需要重新签名并安装更新。
+
+1. 在 [AMO API 凭据页](https://addons.mozilla.org/en-US/developers/addon/api/key/) 登录并生成 API 凭据。项目只读取 `AMO_JWT_ISSUER` 和 `AMO_JWT_SECRET` 环境变量，不把凭据保存到仓库。
+2. 在 macOS 的 zsh 终端里以隐藏输入方式设置凭据，然后签名：
+
+   ```zsh
+   read -s "AMO_JWT_ISSUER?AMO JWT issuer: "; echo
+   read -s "AMO_JWT_SECRET?AMO JWT secret: "; echo
+   export AMO_JWT_ISSUER AMO_JWT_SECRET
+   npm run extension:sign
+   unset AMO_JWT_ISSUER AMO_JWT_SECRET
+   ```
+
+3. 安装 `work/browser-extension-artifacts/` 中生成的 `.xpi`。Zen 的扩展管理器可从文件安装附加组件。
+
+`npm run extension:package` 只在本地生成未签名包，不能作为长期安装包。`npm run extension:sign` 使用 Mozilla 的非公开签名通道；官方流程见 [签名与自分发说明](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/#sign-your-extension-for-self-distribution) 和 [自行分发扩展](https://extensionworkshop.com/documentation/publish/self-distribution/)。
+
+翻译需要 macOS 26 或更新版本，使用 Apple Translation framework 在本机完成；页面句子不会发送给云端 AI 或翻译服务。API 首次收到翻译请求时会在 `work/browser-reading/` 编译并启动后台桥接程序，通过 `TranslationSession(installedSource:target:)` 创建系统翻译会话，无需保持翻译窗口打开。仅在语言包未安装时显示安装窗口和 macOS 下载提示；安装完成后窗口自动关闭，关闭安装窗口会取消当前翻译，之后可以重试。macOS 26.4 及更新版本显式使用 `lowLatency` 本地翻译模型。若 API 端口不同，可在扩展面板中更改；为确保访问的是本机现有学习数据，地址只接受 localhost 或回环 IP。
 
 ## 页面数据
 
-扩展只逐句发送可见文本，以及用于原位保留链接的链接文字范围；不发送网页 HTML 或链接地址。页面原文只在当前标签页的内容脚本内存中保留，用于恢复原文、失败重试和显示释义弹窗；不会写入扩展存储、学习项例句或 API 数据库。已填写表单值和可编辑内容不处理；空输入框的 placeholder 会按句翻译，按钮型输入的可见标签也会翻译。
+混合阅读开启后，扩展会把网页中逐句可见的文字发送到本机 API，由本机 Apple Translation 处理；安装提示会声明 `websiteContent` 数据权限。API 地址只允许回环地址，因此页面文字不会发送到云端。扩展不发送网页 HTML 或链接地址；页面原文只在当前标签页的内容脚本内存中保留，用于恢复原文、失败重试和显示释义弹窗，不会写入扩展存储、学习项例句或 API 数据库。已填写表单值和可编辑内容不处理；空输入框的 placeholder 会按句翻译，按钮型输入的可见标签也会翻译。
+
+扩展要求 Firefox 140 或更新版本，以使用内置的数据收集说明与授权提示。
 
 扩展与本地 Web 应用使用同一份匿名学习数据。首版不提供账号注册或切换，也不把匿名数据称为账号隔离的个人空间；如果同一应用实例供多人使用，他们会共用这份匿名数据。
 

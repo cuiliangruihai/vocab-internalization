@@ -69,11 +69,9 @@ test("设置中的关联计分开关控制练习结果中的听力到口语分�
   expect(result.score_change).toBe(12);
   expect(result.linked_skill).toBe("speaking");
   expect(result.linked_score_change).toBe(3);
-  const resultPanel = page.locator(".practice-result-panel");
-  await expect(resultPanel).toContainText("听力识别 +12");
-  await expect(resultPanel).toContainText("口语输出 +3");
   const dialog = page.getByRole("dialog", { name: "crosslink单词卡", exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("本次 +12", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("progressbar", { name: "听力识别", exact: true })).toHaveAttribute("aria-valuenow", "12");
   await expect(dialog.getByRole("progressbar", { name: "口语输出", exact: true })).toHaveAttribute("aria-valuenow", "3");
   await expect(dialog.getByText("本次 +3", { exact: true })).toBeVisible();
@@ -174,10 +172,8 @@ test("关闭关联计分后不传递，开启后拼写影响阅读", async ({ pa
   expect(spellingResult.score_change).toBe(12);
   expect(spellingResult.linked_skill).toBe("reading");
   expect(spellingResult.linked_score_change).toBe(3);
-  const spellingResultPanel = page.locator(".practice-result-panel");
-  await expect(spellingResultPanel).toContainText("拼写输出 +12");
-  await expect(spellingResultPanel).toContainText("阅读识别 +3");
   const spellingDialog = page.getByRole("dialog", { name: "spelling-crosslink单词卡", exact: true });
+  await expect(spellingDialog.getByText("本次 +12", { exact: true })).toBeVisible();
   await expect(spellingDialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "3");
   await expect(spellingDialog.getByText("本次 +3", { exact: true })).toBeVisible();
 });

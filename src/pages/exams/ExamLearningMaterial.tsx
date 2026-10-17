@@ -55,14 +55,22 @@ export function ExamLearningMaterial({ paperId, blocks, flash, onModalChange, se
 
   useEffect(() => {
     let active = true;
-    request<{ items: Item[] }>("/items?item_type=word&sort=recent")
-      .then((result) => {
+    const terms = [...new Set(blocks.flatMap((block) => tokenizeExamLearningText(block.content)
+      .filter((token) => token.isWord).map((token) => normalizeExamLearningWord(token.text))))];
+    const load = async () => {
+      const matches: Item[] = [];
+      for (let start = 0; start < terms.length; start += 500) {
         if (!active) return;
-        setItems(Object.fromEntries(result.items.map((nextItem) => [normalizeExamLearningWord(nextItem.text), nextItem])));
-      })
-      .catch(() => undefined);
+        const result = await request<{ items: Item[] }>("/items/matches", {
+          method: "POST", body: JSON.stringify({ terms: terms.slice(start, start + 500) }),
+        });
+        matches.push(...result.items);
+      }
+      if (active) setItems(Object.fromEntries(matches.map((nextItem) => [normalizeExamLearningWord(nextItem.text), nextItem])));
+    };
+    void load().catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [paperId, blocks]);
 
   function updateItem(nextItem: Item) {
     setItem(nextItem);

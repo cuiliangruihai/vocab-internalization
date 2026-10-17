@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import Foundation
 import SwiftUI
 import Translation
@@ -9,12 +8,25 @@ private enum TranslationDirection: String, CaseIterable {
     case englishToChinese
     case chineseToEnglish
 
-    var source: String {
-        self == .englishToChinese ? "en" : "zh-Hans"
+    var source: String { self == .englishToChinese ? "en" : "zh-Hans" }
+    var target: String { self == .englishToChinese ? "zh-Hans" : "en" }
+
+    var configuration: TranslationSession.Configuration {
+        let source = Locale.Language(identifier: source)
+        let target = Locale.Language(identifier: target)
+        if #available(macOS 26.4, *) {
+            return TranslationSession.Configuration(source: source, target: target, preferredStrategy: .lowLatency)
+        }
+        return TranslationSession.Configuration(source: source, target: target)
     }
 
-    var target: String {
-        self == .englishToChinese ? "zh-Hans" : "en"
+    func makeSession() -> TranslationSession {
+        let source = Locale.Language(identifier: source)
+        let target = Locale.Language(identifier: target)
+        if #available(macOS 26.4, *) {
+            return TranslationSession(installedSource: source, target: target, preferredStrategy: .lowLatency)
+        }
+        return TranslationSession(installedSource: source, target: target)
     }
 }
 
@@ -24,21 +36,18 @@ private struct PendingTranslations: @unchecked Sendable {
 }
 
 @MainActor
-private final class TranslationBridgeModel: ObservableObject {
-    @Published private(set) var status = "等待本地翻译请求"
-
+private final class TranslationBridgeModel {
     private let server = LocalSocketServer()
-    private var streams: [TranslationDirection: AsyncStream<PendingTranslations>] = [:]
     private var queues: [TranslationDirection: AsyncStream<PendingTranslations>.Continuation] = [:]
-    private var activeWorkers = Set<TranslationDirection>()
+    private let installLanguages: (TranslationDirection) async throws -> Void
 
-    init() {
+    init(installLanguages: @escaping (TranslationDirection) async throws -> Void) {
+        self.installLanguages = installLanguages
         for direction in TranslationDirection.allCases {
             let pair = AsyncStream<PendingTranslations>.makeStream()
-            streams[direction] = pair.stream
             queues[direction] = pair.continuation
+            Task { await consume(pair.stream, direction: direction) }
         }
-
         let socketPath = CommandLine.arguments.dropFirst().first ?? ""
         server.start(path: socketPath) { [weak self] request in
             guard let self else { return ["error": "翻译桥接已关闭"] }
@@ -46,14 +55,16 @@ private final class TranslationBridgeModel: ObservableObject {
         }
     }
 
-    func consume(_ direction: TranslationDirection, using session: TranslationSession) async {
-        guard activeWorkers.insert(direction).inserted,
-              let stream = streams[direction] else { return }
-        defer { activeWorkers.remove(direction) }
-
+    private func consume(_ stream: AsyncStream<PendingTranslations>, direction: TranslationDirection) async {
+        var session = direction.makeSession()
         for await pending in stream {
             do {
-                try await session.prepareTranslation()
+                if !(await session.isReady) {
+                    // Direct sessions cannot request downloads. Show UI only to install
+                    // languages, then return to a fresh background session.
+                    try await installLanguages(direction)
+                    session = direction.makeSession()
+                }
                 let requests = pending.texts.enumerated().map { index, text in
                     TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
                 }
@@ -64,49 +75,35 @@ private final class TranslationBridgeModel: ObservableObject {
                     translatedByIndex[index] = response.targetText
                 }
                 let translated = pending.texts.indices.compactMap { translatedByIndex[$0] }
-                guard translated.count == pending.texts.count else {
-                    throw BridgeError.incompleteBatch
-                }
+                guard translated.count == pending.texts.count else { throw BridgeError.incompleteBatch }
                 pending.continuation.resume(returning: translated)
-                status = "Apple 本机翻译已就绪（\(direction.source) → \(direction.target)）"
             } catch {
                 pending.continuation.resume(throwing: error)
-                status = "本机翻译暂不可用：\(error.localizedDescription)"
             }
         }
-    }
-
-    func workerAppeared(_ direction: TranslationDirection) {
-        status = "Apple 翻译会话已启动（\(direction.source) → \(direction.target)）"
-    }
-
-    func sessionStarted(_ direction: TranslationDirection) {
-        status = "Apple 翻译会话正在处理（\(direction.source) → \(direction.target)）"
     }
 
     private func handle(_ request: [String: Any]) async -> [String: Any] {
         guard let type = request["type"] as? String else { return ["error": "缺少请求类型"] }
         if type == "health" {
             return [
-                "ready": activeWorkers.count == TranslationDirection.allCases.count,
-                "provider": "apple-local",
-                "active_directions": activeWorkers.map(\.rawValue).sorted(),
-                "status": status,
+                "ready": true, "provider": "apple-local", "mode": "background", "bridge_version": 2,
+                "visible_windows": NSApp.windows.filter { $0.isVisible }.count,
             ]
+        }
+        if type == "shutdown" {
+            // Allow the socket response to be sent before stopping the app.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
+            return ["stopping": true]
         }
         guard type == "translate" || type == "translate-batch",
               let source = request["source"] as? String,
               let direction = TranslationDirection.allCases.first(where: {
                   $0.source == source || (source == "zh" && $0 == .chineseToEnglish)
-              }) else {
-            return ["error": "不支持的本地翻译请求"]
-        }
-
+              }) else { return ["error": "不支持的本地翻译请求"] }
         let texts: [String]
         if type == "translate" {
-            guard let text = request["text"] as? String, !text.isEmpty else {
-                return ["error": "句子不能为空"]
-            }
+            guard let text = request["text"] as? String, !text.isEmpty else { return ["error": "句子不能为空"] }
             texts = [text]
         } else {
             guard let batch = request["texts"] as? [String], !batch.isEmpty,
@@ -115,127 +112,128 @@ private final class TranslationBridgeModel: ObservableObject {
             }
             texts = batch
         }
-
         do {
-            let translations = try await translate(texts, direction: direction)
+            guard let queue = queues[direction] else { throw BridgeError.workerUnavailable }
+            let translations: [String] = try await withCheckedThrowingContinuation { continuation in
+                queue.yield(PendingTranslations(texts: texts, continuation: continuation))
+            }
             if type == "translate" { return ["translation": translations[0]] }
             return ["translations": translations]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    private func translate(_ texts: [String], direction: TranslationDirection) async throws -> [String] {
-        guard let queue = queues[direction] else { throw BridgeError.workerUnavailable }
-        return try await withCheckedThrowingContinuation { continuation in
-            queue.yield(PendingTranslations(texts: texts, continuation: continuation))
-        }
+        } catch { return ["error": error.localizedDescription] }
     }
 }
 
 private enum BridgeError: LocalizedError {
     case incompleteBatch
     case workerUnavailable
+    case downloadCancelled
 
     var errorDescription: String? {
         switch self {
         case .incompleteBatch: "Apple 本机翻译没有返回完整结果"
         case .workerUnavailable: "Apple 本机翻译会话尚未启动"
+        case .downloadCancelled: "语言包安装已取消，可重试翻译以重新安装"
         }
     }
 }
 
-private struct TranslationWorker: View {
-    @ObservedObject var model: TranslationBridgeModel
+private struct LanguageDownloadView: View {
     let direction: TranslationDirection
-    @State private var configuration: TranslationSession.Configuration
-
-    init(model: TranslationBridgeModel, direction: TranslationDirection) {
-        self.model = model
-        self.direction = direction
-        _configuration = State(initialValue: TranslationSession.Configuration(
-            source: Locale.Language(identifier: direction.source),
-            target: Locale.Language(identifier: direction.target)
-        ))
-    }
-
-    var body: some View {
-        Text(direction == .englishToChinese ? "英文 → 中文" : "中文 → 英文")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .onAppear { model.workerAppeared(direction) }
-            .translationTask(configuration) { session in
-                model.sessionStarted(direction)
-                await model.consume(direction, using: session)
-            }
-    }
-}
-
-private struct TranslationBridgeView: View {
-    @ObservedObject var model: TranslationBridgeModel
+    let completion: (Result<Void, Error>) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Apple 本机翻译")
-                .font(.title2.weight(.semibold))
-            Text(model.status)
+            Text("安装本机翻译语言包").font(.title2.weight(.semibold))
+            Text("请允许 macOS 下载中英翻译语言包。安装完成后，此窗口会自动关闭，后续翻译在后台运行。")
                 .font(.callout)
-                .foregroundStyle(.secondary)
-            Text("网页句子只通过本机进程处理，不写入翻译缓存或页面记录。首次使用某个语言方向时，macOS 可能会询问是否下载本地语言资源。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 18) {
-                TranslationWorker(model: model, direction: .englishToChinese)
-                TranslationWorker(model: model, direction: .chineseToEnglish)
-            }
         }
         .padding(22)
         .frame(width: 420)
-        .onAppear {
-            NSApp.activate(ignoringOtherApps: true)
-            NSApp.windows.first?.makeKeyAndOrderFront(nil)
+        .translationTask(direction.configuration) { session in
+            do {
+                try await session.prepareTranslation()
+                completion(.success(()))
+            } catch { completion(.failure(error)) }
         }
     }
 }
 
 @MainActor
-private final class TranslationBridgeAppDelegate: NSObject, NSApplicationDelegate {
+private final class TranslationBridgeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var model: TranslationBridgeModel?
     private var window: NSWindow?
+    private var pendingDownload: CheckedContinuation<Void, Error>?
+    // A second direction waits for the current installer instead of replacing it.
+    private var downloadTask: Task<Void, Error>?
+    private var downloadID: UUID?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
-        let model = TranslationBridgeModel()
-        self.model = model
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 210),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Apple 本机翻译"
-        window.contentView = NSHostingView(rootView: TranslationBridgeView(model: model))
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        self.window = window
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.setActivationPolicy(.accessory)
+        model = TranslationBridgeModel { [weak self] direction in
+            guard let self else { throw BridgeError.workerUnavailable }
+            try await self.installLanguages(direction)
+        }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+    private func installLanguages(_ direction: TranslationDirection) async throws {
+        if let task = downloadTask {
+            try await task.value
+            // The other direction may still need its own language pairing.
+            if await direction.makeSession().isReady { return }
+        }
+        let id = UUID()
+        downloadID = id
+        let task = Task { @MainActor in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                pendingDownload = continuation
+                let window = NSWindow(
+                    contentRect: NSRect(x: 0, y: 0, width: 460, height: 180),
+                    styleMask: [.titled, .closable], backing: .buffered, defer: false
+                )
+                window.isReleasedWhenClosed = false
+                window.title = "安装本机翻译语言包"
+                window.delegate = self
+                window.contentView = NSHostingView(rootView: LanguageDownloadView(direction: direction) { [weak self] result in
+                    self?.finishDownload(result, id: id)
+                })
+                self.window = window
+                window.center()
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+        downloadTask = task
+        defer {
+            if downloadID == id {
+                downloadTask = nil
+                downloadID = nil
+            }
+        }
+        try await task.value
     }
+
+    private func finishDownload(_ result: Result<Void, Error>, id: UUID) {
+        guard downloadID == id, let continuation = pendingDownload else { return }
+        pendingDownload = nil
+        window?.delegate = nil
+        window?.close()
+        window = nil
+        continuation.resume(with: result)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let id = downloadID { finishDownload(.failure(BridgeError.downloadCancelled), id: id) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
 @main
 private struct AppleTranslationBridgeApp: App {
     @NSApplicationDelegateAdaptor(TranslationBridgeAppDelegate.self) private var appDelegate
-
     var body: some Scene {
-        Settings {
-            Text("Apple 本机翻译服务在后台窗口中运行。")
-                .padding()
-        }
+        Settings { EmptyView() }
     }
 }
 

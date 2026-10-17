@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from api import deps
+from api.db import connect
 from api.utils import now_iso
 
 # faster-whisper 1.2.x still passes metadata_errors to av.open; requirements
@@ -16,14 +18,15 @@ _active_lock = threading.Lock()
 _model_lock = threading.Lock()
 _model: Any = None
 _model_name: str | None = None
+_executor: ThreadPoolExecutor | None = None
 
 
 def _scope(user_id: str | None) -> str:
     return user_id or "anonymous"
 
 
-def _video_path(video_id: str, owner_scope: str, file_name: str) -> Path:
-    root = (deps.VIDEO_LIBRARY_DIR / owner_scope).resolve()
+def _video_path(video_id: str, owner_scope: str, file_name: str, directory: Path | None = None) -> Path:
+    root = ((directory or deps.VIDEO_LIBRARY_DIR) / owner_scope).resolve()
     path = (root / f"{video_id}{Path(file_name).suffix.lower()}").resolve()
     if path.parent != root or not path.is_file():
         raise FileNotFoundError("视频文件不存在")
@@ -46,17 +49,27 @@ def _load_model():
 
 
 def _launch(video_id: str, owner_scope: str) -> None:
+    global _executor
     job_key = f"{owner_scope}:{video_id}"
     with _active_lock:
         if job_key in _active_jobs:
             return
+        if _executor is None:
+            _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="video-transcribe")
         _active_jobs.add(job_key)
-    threading.Thread(
-        target=_run,
-        args=(video_id, owner_scope),
-        daemon=True,
-        name=f"video-transcribe-{video_id[:8]}",
-    ).start()
+        try:
+            _executor.submit(_run, video_id, owner_scope, deps.DB_PATH, deps.VIDEO_LIBRARY_DIR)
+        except Exception:
+            _active_jobs.discard(job_key)
+            raise
+
+
+def resume_jobs() -> None:
+    with deps.connect() as conn:
+        rows = conn.execute("SELECT id, owner_scope FROM video_library_files WHERE transcription_status IN ('queued', 'running') ORDER BY created_at, id").fetchall()
+        conn.execute("UPDATE video_library_files SET transcription_status='queued' WHERE transcription_status='running'")
+    for row in rows:
+        _launch(row["id"], row["owner_scope"])
 
 
 def start(video_id: str, user_id: str | None) -> dict[str, Any]:
@@ -70,10 +83,10 @@ def start(video_id: str, user_id: str | None) -> dict[str, Any]:
             raise LookupError(video_id)
         _video_path(video_id, owner_scope, row["file_name"])
         conn.execute(
-            "UPDATE video_library_files SET transcription_status='queued',transcription_error=NULL,transcription_model=NULL WHERE id=? AND owner_scope=?",
+            """UPDATE video_library_files SET transcription_status='queued',transcription_error=NULL,transcription_model=NULL
+               WHERE id=? AND owner_scope=? AND transcription_status NOT IN ('queued', 'running')""",
             (video_id, owner_scope),
         )
-    _launch(video_id, owner_scope)
     return status(video_id, user_id)
 
 
@@ -92,25 +105,27 @@ def status(video_id: str, user_id: str | None) -> dict[str, Any]:
         "error": row["transcription_error"],
         "model": row["transcription_model"],
     }
-    if result["status"] in {"queued", "running"}:
+    if result["status"] == "queued":
         _launch(video_id, owner_scope)
     return result
 
 
-def _run(video_id: str, owner_scope: str) -> None:
+def _run(video_id: str, owner_scope: str, db_path: Path, directory: Path) -> None:
     try:
-        with deps.connect() as conn:
+        with connect(db_path) as conn:
             row = conn.execute(
                 "SELECT owner_scope,file_name FROM video_library_files WHERE id=? AND owner_scope=?",
                 (video_id, owner_scope),
             ).fetchone()
             if not row:
                 return
-            video_path = _video_path(video_id, row["owner_scope"], row["file_name"])
-            conn.execute(
-                "UPDATE video_library_files SET transcription_status='running',transcription_error=NULL WHERE id=? AND owner_scope=?",
+            video_path = _video_path(video_id, row["owner_scope"], row["file_name"], directory)
+            claimed = conn.execute(
+                "UPDATE video_library_files SET transcription_status='running',transcription_error=NULL WHERE id=? AND owner_scope=? AND transcription_status='queued'",
                 (video_id, owner_scope),
             )
+            if not claimed.rowcount:
+                return
 
         model, model_name = _load_model()
         segments, _info = model.transcribe(
@@ -132,15 +147,15 @@ def _run(video_id: str, owner_scope: str) -> None:
         if not sentences:
             raise RuntimeError("没有识别到语音。可以尝试导入 SRT/VTT 字幕文件。")
 
-        with deps.connect() as conn:
+        with connect(db_path) as conn:
             conn.execute(
-                "UPDATE video_library_files SET sentences_json=?,transcription_status='completed',transcription_error=NULL,transcription_model=?,updated_at=? WHERE id=? AND owner_scope=?",
+                "UPDATE video_library_files SET sentences_json=?,transcription_status='completed',transcription_error=NULL,transcription_model=?,updated_at=? WHERE id=? AND owner_scope=? AND transcription_status='running'",
                 (json.dumps(sentences, ensure_ascii=False), model_name, now_iso(), video_id, owner_scope),
             )
     except Exception as exc:
-        with deps.connect() as conn:
+        with connect(db_path) as conn:
             conn.execute(
-                "UPDATE video_library_files SET transcription_status='failed',transcription_error=?,updated_at=? WHERE id=? AND owner_scope=?",
+                "UPDATE video_library_files SET transcription_status='failed',transcription_error=?,updated_at=? WHERE id=? AND owner_scope=? AND transcription_status IN ('queued', 'running')",
                 (str(exc)[:500], now_iso(), video_id, owner_scope),
             )
     finally:

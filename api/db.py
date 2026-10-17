@@ -13,9 +13,20 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
+    from api.request_diagnostics import measure_request_phase, request_metrics
+
+    metrics = request_metrics()
+    if metrics is not None:
+        def count_query(_statement: str) -> None:
+            metrics.sql_queries += 1
+        conn.set_trace_callback(count_query)
     try:
         yield conn
-        conn.commit()
+        if conn.total_changes:
+            with measure_request_phase("db_commit"):
+                conn.commit()
+        else:
+            conn.commit()
     finally:
         conn.close()
 

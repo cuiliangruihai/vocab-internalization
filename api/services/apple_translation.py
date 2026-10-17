@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import plistlib
+import platform
 import socket
 import subprocess
 import threading
@@ -54,35 +55,21 @@ def _socket_request(payload: dict[str, Any], timeout: float) -> dict[str, Any]:
 
 def _ensure_bridge_locked() -> None:
     global _BRIDGE_PROCESS
-    try:
-        health = _socket_request({"type": "health"}, timeout=0.5)
-        if health.get("ready"):
-            return
-    except AppleTranslationUnavailable:
-        health = None
-
-    if health is not None:
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            try:
-                health = _socket_request({"type": "health"}, timeout=0.5)
-                if health.get("ready"):
-                    return
-            except AppleTranslationUnavailable:
-                break
-            time.sleep(0.2)
-        else:
-            raise AppleTranslationUnavailable("Apple 本机翻译会话尚未就绪")
-
+    version = platform.mac_ver()[0]
+    if not version or int(version.split(".")[0]) < 26:
+        raise AppleTranslationUnavailable("后台 Apple 本机翻译需要 macOS 26 或更新版本")
     _RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     _BRIDGE_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    if (
+    needs_build = (
         not _BRIDGE_BINARY.exists()
         or not _BRIDGE_INFO.exists()
         or _BRIDGE_SOURCE.stat().st_mtime > _BRIDGE_BINARY.stat().st_mtime
-    ):
+    )
+    if needs_build:
         command = [
             "swiftc",
+            "-target",
+            f"{platform.machine()}-apple-macos26.0",
             "-parse-as-library",
             "-swift-version",
             "5",
@@ -115,15 +102,41 @@ def _ensure_bridge_locked() -> None:
                     "CFBundlePackageType": "APPL",
                     "CFBundleShortVersionString": "1.0",
                     "CFBundleVersion": "1",
-                    "LSMinimumSystemVersion": "15.0",
+                    "LSMinimumSystemVersion": "26.0",
+                    "LSUIElement": True,
                     "NSHighResolutionCapable": True,
                 },
                 info_file,
             )
 
     try:
+        health = _socket_request({"type": "health"}, timeout=0.5)
+    except AppleTranslationUnavailable:
+        health = None
+    if health is not None:
+        if health.get("ready") and health.get("bridge_version") == 2 and not needs_build:
+            return
+        # A running process keeps its old executable after a rebuild.
+        # Stop it before binding the same socket with the updated service.
+        try:
+            _socket_request({"type": "shutdown"}, timeout=1)
+        except AppleTranslationUnavailable as error:
+            raise AppleTranslationUnavailable(
+                "旧版翻译进程仍在运行，请关闭 Apple 本机翻译窗口后重试"
+            ) from error
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                _socket_request({"type": "health"}, timeout=0.5)
+            except AppleTranslationUnavailable:
+                break
+            time.sleep(0.2)
+        else:
+            raise AppleTranslationUnavailable("Apple 本机翻译旧进程未退出，请重启本机翻译服务")
+
+    try:
         _BRIDGE_PROCESS = subprocess.Popen(
-            ["/usr/bin/open", "-n", "-a", str(_APP_BUNDLE), "--args", str(_SOCKET_PATH)],
+            [str(_BRIDGE_BINARY), str(_SOCKET_PATH)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

@@ -28,7 +28,7 @@ export async function request<T>(path: string, options: ApiRequestInit = {}): Pr
     throw new Error(body.detail || body.error || "请求失败");
   }
   const method = (fetchOptions.method || "GET").toUpperCase();
-  if (!["GET", "HEAD", "OPTIONS"].includes(method)) notifyDataMutation();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && path !== "/items/matches") notifyDataMutation();
   if (response.status === 204) return undefined as T;
   return response.json();
 }

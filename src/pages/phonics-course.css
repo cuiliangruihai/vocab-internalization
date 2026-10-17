@@ -1,0 +1,74 @@
+.course-phonics-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  background: var(--studio-soft-surface);
+}
+.course-phonics-target > div { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 3px 9px; }
+.course-phonics-target-label { color: var(--studio-muted); font-size: 11px; font-weight: 700; }
+.course-phonics-target strong { color: var(--studio-ink); font-family: Georgia, "Times New Roman", serif; font-size: 20px; }
+.course-phonics-target small { grid-column: 1 / -1; color: var(--studio-muted); font-size: 11px; }
+.course-phonics-audio-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--studio-line);
+  border-radius: 8px;
+  background: var(--studio-surface);
+  color: var(--studio-green-dark);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.course-phonics-audio-button:hover:not(:disabled) { border-color: var(--studio-green); background: var(--studio-soft-green); }
+.course-phonics-audio-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--studio-green) 54%, white); outline-offset: 3px; }
+.course-phonics-audio-button:disabled { opacity: .58; cursor: wait; }
+.course-phonics-audio-button svg { flex: 0 0 auto; }
+.course-phonics-examples { display: grid; padding: 0 28px; }
+.course-phonics-example { display: grid; justify-items: start; gap: 9px; min-width: 0; padding: 18px 0; border-bottom: 1px solid var(--studio-line); }
+.course-phonics-example:last-child { border-bottom: 0; }
+.course-phonics-sound-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; color: var(--studio-ink); font-family: Georgia, "Times New Roman", serif; }
+.course-phonics-sound-part { display: grid; justify-items: center; gap: 2px; min-width: 39px; padding: 6px 9px; border: 1px solid var(--studio-line); border-radius: 8px; background: var(--studio-surface); }
+.course-phonics-sound-part strong { color: var(--studio-ink); font-size: 15px; font-weight: 750; }
+.course-phonics-sound-part small { color: var(--studio-green-dark); font-family: inherit; font-size: 11px; font-weight: 700; }
+.course-phonics-sound-arrow { color: var(--studio-muted); font-family: sans-serif; font-size: 14px; }
+.course-phonics-example-word { color: var(--studio-ink); font-size: 19px; font-weight: 750; letter-spacing: -.025em; }
+.course-phonics-example-ipa { color: var(--studio-muted); font-family: Georgia, "Times New Roman", serif; font-size: 12px; }
+.course-phonics-example > p { margin: 0; color: var(--studio-muted); font-size: 12px; line-height: 1.65; }
+.course-phonics-blend { display: grid; justify-items: start; gap: 12px; margin: 0 28px 18px; padding: 15px 16px; border: 1px solid var(--studio-line); border-radius: 12px; background: var(--studio-soft-surface); }
+.course-phonics-blend-heading { display: flex; align-items: flex-start; gap: 10px; }
+.course-phonics-blend-icon { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: var(--studio-surface); color: var(--studio-green); }
+.course-phonics-blend-heading h2 { margin: 0; color: var(--studio-ink); font-size: 13px; font-weight: 750; }
+.course-phonics-blend-heading p { margin: 4px 0 0; color: var(--studio-muted); font-size: 11px; line-height: 1.6; }
+.course-phonics-note { margin-top: 0; }
+.course-phonics-audio-status { min-height: 16px; margin: 0 28px 12px; color: var(--studio-muted); font-size: 11px; line-height: 1.5; }
+.course-phonics-directory-sources { margin-top: 24px; }
+.course-phonics-directory-sources > p,
+.course-phonics-reader .course-tutorial-sources > p { margin: 10px 0 0; line-height: 1.6; }
+.course-phonics-attribution { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 28px 13px; color: var(--studio-muted); font-size: 10px; line-height: 1.5; }
+.course-phonics-attribution a { color: var(--studio-green-dark); text-underline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .course-phonics-target { align-items: flex-start; gap: 10px; padding: 12px; }
+  .course-phonics-target .course-phonics-audio-button { max-width: 52%; }
+  .course-phonics-examples { padding: 0 17px; }
+  .course-phonics-example { gap: 8px; padding: 14px 0; }
+  .course-phonics-sound-breakdown { gap: 5px; }
+  .course-phonics-sound-part { min-width: 35px; padding: 5px 7px; }
+  .course-phonics-sound-part strong { font-size: 13px; }
+  .course-phonics-example-word { font-size: 17px; }
+  .course-phonics-blend { gap: 10px; margin: 0 17px 15px; padding: 12px; }
+  .course-phonics-audio-status { margin: 0 17px 12px; }
+  .course-phonics-directory-sources { margin-right: 17px; margin-left: 17px; }
+  .course-phonics-attribution { margin-right: 17px; margin-left: 17px; }
+}

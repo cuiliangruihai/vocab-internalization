@@ -6,6 +6,7 @@ import threading
 import anyio
 import httpx
 
+from api import deps
 from api.services import agent, apple_translation, browser_reading
 from api.tests.helpers import fresh_app
 
@@ -53,6 +54,47 @@ def test_local_profile_identifies_the_anonymous_local_data_scope(tmp_path, monke
 
     assert response.status_code == 200
     assert response.json() == {"item_count": 1, "scope": "anonymous_local_instance"}
+
+
+def test_translation_does_not_compile_patterns_for_unrelated_english_terms(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    item = add_item(client, "installation", "安装")
+    with deps.connect() as conn:
+        conn.executemany(
+            """INSERT INTO learning_items (id, text, item_type, meaning_zh)
+               VALUES (?, ?, 'word', '无关词条')""",
+            [(f"unrelated-{index}", f"unrelated-{index}") for index in range(1000)],
+        )
+    use_fake_apple(monkeypatch)
+    checked_terms = []
+    original = browser_reading._english_matches
+
+    def check_matches(sentence, term):
+        checked_terms.append(term)
+        return original(sentence, term)
+
+    monkeypatch.setattr(browser_reading, "_english_matches", check_matches)
+    response = client.post("/api/browser-reading/translate", json={"text": "The installation works."})
+    assert response.status_code == 200
+    assert any(segment.get("item_id") == item["id"] for segment in response.json()["segments"])
+    assert checked_terms == ["installation"]
+
+
+def test_english_candidate_prefilter_preserves_unicode_case_boundaries_and_phrases(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    install = add_item(client, "install", "安装")
+    phrase = add_item(client, "some kind", "某种", "phrase")
+    cafe = add_item(client, "café", "咖啡馆")
+    with deps.connect() as conn:
+        candidates = browser_reading._load_candidates(
+            conn, "Installation: İNSTALL, ınstall; ſome Kind of CAFÉ.", None, "en",
+        )
+    assert [(candidate["id"], candidate["matched_source"]) for candidate in candidates] == [
+        (install["id"], "İNSTALL"),
+        (install["id"], "ınstall"),
+        (phrase["id"], "ſome Kind"),
+        (cafe["id"], "CAFÉ"),
+    ]
 
 
 def test_browser_lookup_of_untracked_term_never_queries_cloud(tmp_path, monkeypatch):

@@ -10,6 +10,7 @@ from api import config, deps
 from api.schemas import Skill
 from api.services import items as items_service
 from api.services.progression import is_skill_unlocked
+from api.services.study_calendar import study_day_range
 from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
 
 
@@ -47,7 +48,7 @@ def start_item_practice(
 ) -> list[dict[str, Any]]:
     from api.services import daily_plan as daily_plan_service
     from api.services import wordbook as wordbook_service
-    from api.services.study_calendar import study_day
+    from api.services.study_calendar import study_day, study_day_range
 
     item = row_to_dict(
         conn.execute(
@@ -91,9 +92,9 @@ def start_item_practice(
     if skill is not None:
         has_result_today = conn.execute(
             """SELECT 1 FROM practice_results
-               WHERE item_id = ? AND date(created_at, '+4 hours') = ?
+               WHERE item_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)
                LIMIT 1""",
-            (item_id, study_date),
+            (item_id, *study_day_range(study_date)),
         ).fetchone()
         has_pending_prompt_today = conn.execute(
             """SELECT 1 FROM practice_tasks
@@ -114,14 +115,29 @@ def start_item_practice(
         and item.get("priority") != "skip"
         and item.get("status") != "archived"
     )
-    scheduled = daily_plan_service.ensure_item_scheduled(conn, item_id, user_id)
+    scheduled = daily_plan_service.ensure_item_scheduled(conn, item_id, user_id, skill=skill)
+    manual_fallback_skill = None
     if not scheduled and unpracticed_skill_start:
         scheduled = daily_plan_service.schedule_unpracticed_skill(conn, item_id, skill, user_id)
+    elif not scheduled and skill is None:
+        manual_fallback_skill = item["primary_skill"]
+        scheduled = daily_plan_service.schedule_unpracticed_skill(
+            conn,
+            item_id,
+            manual_fallback_skill,
+            user_id,
+        )
     if not scheduled:
         raise PracticeStartError("daily_kind_limit_reached")
 
-    unit_kind = "new" if item.get("started_at") is None else "review"
+    unit_kind = daily_plan_service.scheduled_kind_for_item(conn, item_id, user_id) or (
+        "new" if item.get("started_at") is None else "review"
+    )
     forms = forms_for_learning_unit(conn, item, unit_kind)
+    planned_skills = set(daily_plan_service.scheduled_skills_for_item(conn, item_id, user_id, unit_kind))
+    forms = [form for form in forms if form in planned_skills]
+    if not forms and manual_fallback_skill in planned_skills:
+        forms = [manual_fallback_skill]
     if skill is not None:
         if skill not in forms and (
             int(state["review_count"] or 0) > 0
@@ -130,12 +146,14 @@ def start_item_practice(
             raise PracticeStartError("skill_not_due")
         practiced_today = conn.execute(
             """SELECT 1 FROM practice_results
-               WHERE item_id = ? AND skill = ? AND date(created_at, '+4 hours') = ?
+               WHERE item_id = ? AND skill = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)
                LIMIT 1""",
-            (item_id, skill, study_date),
+            (item_id, skill, *study_day_range(study_date)),
         ).fetchone()
         if practiced_today and skill not in forms:
             raise PracticeStartError("skill_practiced_today")
+        if skill not in planned_skills:
+            raise PracticeStartError("daily_kind_limit_reached")
         forms = list(dict.fromkeys([*forms, skill]))
 
     specs = [(item, form, None) for form in forms]
@@ -272,8 +290,8 @@ def forms_for_learning_unit(conn: sqlite3.Connection, item: dict[str, Any], kind
                 row["skill"]
                 for row in conn.execute(
                     """SELECT DISTINCT skill FROM practice_results
-                       WHERE item_id = ? AND date(created_at, '+4 hours') = date('now', '+4 hours')""",
-                    (item["id"],),
+                       WHERE item_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
+                    (item["id"], *study_day_range()),
                 )
             }
         if pending_forms:

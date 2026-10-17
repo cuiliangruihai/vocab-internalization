@@ -3,12 +3,7 @@ import { createRoot } from "react-dom/client";
 import { UiPage } from "./components/primitives";
 import { AppShell } from "./components/AppShell";
 import { Dashboard } from "./pages/Dashboard";
-import { AgentChat } from "./pages/AgentChat";
-import { SettingsPage } from "./pages/Settings";
-import { WordBookPage } from "./pages/WordBook";
 import { WordBookRecognitionPrototype } from "./pages/WordBookRecognition.prototype";
-import { LearningPlanPage } from "./pages/LearningPlan";
-import { ItemDetail, ItemsList, NewItem } from "./pages/Items";
 import { startWebVitals } from "./lib/webVitals";
 import { MotionPage } from "./motion/MotionPage";
 import { MotionSystemProvider } from "./motion/MotionSystemProvider";
@@ -50,6 +45,14 @@ function routeMotionKey(view: View) {
 function usesSequencedEntry(view: View) {
   return ["dashboard", "learning", "stats", "reading", "videos", "exams"].includes(view.name);
 }
+
+const LazyAgentChat = lazy(() => import("./pages/AgentChat").then((module) => ({ default: module.AgentChat })));
+const LazySettingsPage = lazy(() => import("./pages/Settings").then((module) => ({ default: module.SettingsPage })));
+const LazyWordBookPage = lazy(() => import("./pages/WordBook").then((module) => ({ default: module.WordBookPage })));
+const LazyLearningPlanPage = lazy(() => import("./pages/LearningPlan").then((module) => ({ default: module.LearningPlanPage })));
+const LazyItemDetail = lazy(() => import("./pages/Items").then((module) => ({ default: module.ItemDetail })));
+const LazyItemsList = lazy(() => import("./pages/Items").then((module) => ({ default: module.ItemsList })));
+const LazyNewItem = lazy(() => import("./pages/Items").then((module) => ({ default: module.NewItem })));
 
 const LazyPractice = lazy(() => import("./pages/Practice").then(({ Practice: component }) => ({ default: component })));
 
@@ -127,13 +130,13 @@ function App() {
         >
           <Suspense fallback={<RouteLoading />}>
             {view.name === "dashboard" && <Dashboard setView={setView} />}
-            {view.name === "learning" && <LearningPlanPage setView={setView} flash={flash} />}
-            {view.name === "agent" && <AgentChat setView={setView} />}
-            {view.name === "settings" && <SettingsPage setView={setView} flash={flash} />}
+            {view.name === "learning" && <LazyLearningPlanPage setView={setView} flash={flash} />}
+            {view.name === "agent" && <LazyAgentChat setView={setView} />}
+            {view.name === "settings" && <LazySettingsPage setView={setView} flash={flash} />}
             {view.name === "stats" && <LazyStatsBoard setView={setView} />}
             {view.name === "wordbook" && (import.meta.env.DEV && wordBookRecognitionPrototype
               ? <WordBookRecognitionPrototype />
-              : <WordBookPage bookId={view.bookId} setView={setView} flash={flash} />)}
+              : <LazyWordBookPage bookId={view.bookId} setView={setView} flash={flash} />)}
             {view.name === "decks" && <LazyDecksPage setView={setView} flash={flash} />}
             {(view.name === "videos" || view.name === "reading") && <LazyVideoLearningPage view={view.name === "videos" ? view : { name: "videos" }} setView={setView} flash={flash} />}
             {view.name === "readingArticle" && <LazyReadingArticlePage id={view.id} setView={setView} flash={flash} />}
@@ -141,9 +144,9 @@ function App() {
             {view.name === "notes" && <LazyNotesPage />}
             {view.name === "semanticDemo" && <LazySemanticDemoPage setView={setView} />}
             {(view.name === "courses" || view.name === "courseLessons" || view.name === "courseLesson") && <LazyCourseLearningPage view={view} setView={setView} />}
-            {view.name === "new" && <NewItem setView={setView} flash={flash} />}
-            {view.name === "items" && <ItemsList setView={setView} flash={flash} />}
-            {view.name === "detail" && <ItemDetail id={view.id} setView={setView} flash={flash} />}
+            {view.name === "new" && <LazyNewItem setView={setView} flash={flash} />}
+            {view.name === "items" && <LazyItemsList setView={setView} flash={flash} />}
+            {view.name === "detail" && <LazyItemDetail id={view.id} setView={setView} flash={flash} />}
             {view.name === "practice" && <LazyPractice view={view} setView={setView} flash={flash} />}
           </Suspense>
         </MotionPage>

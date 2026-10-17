@@ -26,6 +26,11 @@ def study_day_start(day: date, time_zone: str = DEFAULT_TIME_ZONE) -> datetime:
     return local_start.astimezone(timezone.utc)
 
 
+def study_day_range(day: date | str | None = None) -> tuple[str, str]:
+    selected = date.fromisoformat(day) if isinstance(day, str) else day or study_day()
+    return study_day_start(selected).isoformat(), study_day_start(selected + timedelta(days=1)).isoformat()
+
+
 def next_study_day_at(days: int = 1, now: datetime | None = None, time_zone: str = DEFAULT_TIME_ZONE) -> str:
     due_day = study_day(now, time_zone) + timedelta(days=days)
     return study_day_start(due_day, time_zone).isoformat()

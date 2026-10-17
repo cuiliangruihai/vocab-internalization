@@ -536,11 +536,11 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
           </div>
         </UiCard>
 
-        {/* Mixed skills */}
+        {/* Available study skills */}
         <UiCard className="p-6">
           <div className="mb-4">
-            <h2 className="text-xl font-black uppercase tracking-tight">混合练习范围</h2>
-            <p className="text-sm font-bold text-ui-black/70">关闭某个维度后，首页不会再显示这种题型，混合练习也不会包含它。</p>
+            <h2 className="text-xl font-black uppercase tracking-tight">每日练习形式</h2>
+            <p className="text-sm font-bold text-ui-black/70">选择要学习的能力。关闭某项后，后续每日计划、混合练习和首页入口都会跳过这种练习。</p>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {(Object.keys(skillLabels) as SkillName[]).map((skill) => (

@@ -273,7 +273,7 @@ def test_video_learning_unit_starts_with_listening_then_speaking_and_reviews_sta
     set_id = imported.json()["learning_set"]["id"]
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "daily_review_limit": 1, "selected_learning_set_ids": [set_id]},
+        json={"daily_new_limit": 2, "daily_review_limit": 1, "selected_learning_set_ids": [set_id]},
     )
 
     outside = client.post(
@@ -347,7 +347,7 @@ def test_started_item_imported_from_video_gets_first_audio_practice_with_due_rev
     set_id = imported.json()["learning_set"]["id"]
     selected = client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "daily_review_limit": 1, "selected_learning_set_ids": [set_id]},
+        json={"daily_new_limit": 1, "daily_review_limit": 3, "selected_learning_set_ids": [set_id]},
     )
     assert selected.status_code == 200
 
@@ -355,9 +355,9 @@ def test_started_item_imported_from_video_gets_first_audio_practice_with_due_rev
     item_tasks = [task for task in tasks if task["item_id"] == item_id]
 
     assert [(task["skill"], task["task_type"]) for task in item_tasks] == [
+        ("reading", "reading_choice"),
         ("listening", "listening_choice"),
         ("speaking", "speaking_self_check"),
-        ("reading", "reading_choice"),
     ]
 
 
@@ -399,7 +399,7 @@ def test_started_video_item_gets_audio_practice_even_without_other_due_skills(tm
     set_id = imported.json()["learning_set"]["id"]
     client.put(
         "/api/learning/settings",
-        json={"daily_new_limit": 1, "daily_review_limit": 1, "selected_learning_set_ids": [set_id]},
+        json={"daily_new_limit": 1, "daily_review_limit": 2, "selected_learning_set_ids": [set_id]},
     )
 
     tasks = client.get("/api/practice/today").json()["tasks"]

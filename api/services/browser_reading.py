@@ -4,6 +4,7 @@ import re
 import sqlite3
 from typing import Any, Literal
 
+from api.request_diagnostics import measure_request_phase
 from api.services import apple_translation
 from api.services.learning_progress import READING_MASTERED_THRESHOLD
 from api.utils import normalize_term
@@ -11,6 +12,8 @@ from api.utils import normalize_term
 _CJK = re.compile(r"[\u3400-\u9fff]")
 _ENGLISH_TERM = re.compile(r"^[a-z]+(?:[ '-][a-z]+)*$", re.IGNORECASE)
 _ENGLISH_TOKEN = re.compile(r"[A-Za-z]+(?:[’'-][A-Za-z]+)*")
+# These non-ASCII letters also match ASCII letters under Python's IGNORECASE.
+_ENGLISH_CASE_EQUIVALENTS = str.maketrans("İıſK", "iisk")
 _MEANING_SPLIT = re.compile(r"[；;，,、/|]+")
 _PLACEHOLDER = re.compile(r"zxqterm\d{4}qxz", re.IGNORECASE)
 _ENGLISH_GRAMMAR_WORDS = frozenset(
@@ -40,14 +43,16 @@ class TranslationUnavailable(Exception):
 
 def _translate_apple_sentence(text: str, source_language: Literal["en", "zh"]) -> str:
     try:
-        return apple_translation.translate_sentence(text, source_language)
+        with measure_request_phase("apple_translation"):
+            return apple_translation.translate_sentence(text, source_language)
     except apple_translation.AppleTranslationUnavailable as error:
         raise TranslationUnavailable(str(error)) from error
 
 
 def _translate_apple_terms(texts: list[str], source_language: Literal["en", "zh"]) -> list[str]:
     try:
-        return apple_translation.translate_terms(texts, source_language)
+        with measure_request_phase("apple_translation"):
+            return apple_translation.translate_terms(texts, source_language)
     except apple_translation.AppleTranslationUnavailable as error:
         raise TranslationUnavailable(str(error)) from error
 
@@ -112,6 +117,16 @@ def _load_candidates(
     user_id: str | None,
     language: str,
 ) -> list[dict[str, Any]]:
+    with measure_request_phase("candidate_scan"):
+        return _find_candidates(conn, sentence, user_id, language)
+
+
+def _find_candidates(
+    conn: sqlite3.Connection,
+    sentence: str,
+    user_id: str | None,
+    language: str,
+) -> list[dict[str, Any]]:
     rows = conn.execute(
         """SELECT li.id, li.text, li.meaning_zh, li.priority,
                   COALESCE(reading.score, 0) AS reading_score
@@ -125,8 +140,14 @@ def _load_candidates(
     items = [dict(row) for row in rows]
     matches: list[tuple[int, int, dict[str, Any], str]] = []
     if language == "en":
+        folded_sentence = sentence.translate(_ENGLISH_CASE_EQUIVALENTS).lower()
         for item in items:
-            for match in _english_matches(sentence, str(item["text"])):
+            term = str(item["text"])
+            # Reject absent ASCII terms before compiling an expensive pattern.
+            # The regex still decides exact boundaries, phrases and Unicode terms.
+            if term.isascii() and term.lower() not in folded_sentence:
+                continue
+            for match in _english_matches(sentence, term):
                 matches.append((match.start(), match.end(), item, match.group(0)))
     else:
         for item in items:

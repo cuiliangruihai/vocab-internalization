@@ -151,10 +151,10 @@ test("错误答案展示词卡但不计入完成，正确重试才推进", async
   await page.getByRole("button", { name: "练习这个词", exact: true }).click();
   const progress = page.getByRole("progressbar", { name: "本轮练习完成度", exact: true });
   await page.getByRole("button", { name: /不知道/ }).click();
-  await expect(page.locator(".practice-result-panel")).toContainText("答案：平衡");
-  await expect(progress).toHaveAttribute("aria-valuenow", "0");
   const dialog = page.getByRole("dialog", { name: "balance单词卡", exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-word-card-meaning]")).toHaveText("平衡");
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
   await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "0");
   await evidence(page, info, "practice-wrong-result-card");
   await dialog.getByRole("button", { name: "我记住了，继续", exact: true }).click();

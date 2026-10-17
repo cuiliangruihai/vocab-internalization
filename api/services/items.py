@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from api import config
 from api.services import learning_progress as learning_progress_service
-from api.utils import normalize_term, now_iso, row_to_dict, parse_item_phonetic_parts
+from api.utils import normalize_term, now_iso, parse_iso, row_to_dict, parse_item_phonetic_parts
 
 SKILLS = config.SKILLS
 RECOGNIZE_SKILLS = config.RECOGNIZE_SKILLS
@@ -24,42 +24,49 @@ def get_skill_scores(conn: sqlite3.Connection, item_id: str) -> dict[str, int]:
     return {row["skill"]: row["score"] for row in rows}
 
 
-def decorate_skill_progress(conn: sqlite3.Connection, item: dict[str, Any]) -> dict[str, Any]:
-    """Add all independent ability scores and remove legacy aggregate fields."""
-    selected_practice_skills(item)
-    all_scores = get_skill_scores(conn, item["id"])
-    item["skills"] = {skill: all_scores.get(skill, 0) for skill in SKILLS}
-    states = [
-        dict(row)
-        for row in conn.execute(
-            f"""SELECT id, skill, score, review_count, retrieval_count, mistake_count,
+def decorate_skill_progress_batch(
+    conn: sqlite3.Connection,
+    items: list[dict[str, Any]],
+    *,
+    include_states: bool = True,
+) -> list[dict[str, Any]]:
+    """Read independent ability state once for each bounded batch."""
+    states_by_item: dict[str, list[dict[str, Any]]] = {}
+    item_ids = list(dict.fromkeys(item["id"] for item in items))
+    for start in range(0, len(item_ids), 500):
+        batch = item_ids[start:start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        rows = conn.execute(
+            f"""SELECT item_id, id, skill, score, review_count, retrieval_count, mistake_count,
                        lapse_count, consecutive_successes, last_result, last_interval_days,
                        next_practice_focus, last_reviewed_at, linked_review_count, next_review_at
                 FROM item_skill_states
-                WHERE item_id = ? AND skill IN ({','.join('?' for _ in SKILLS)})
-                ORDER BY skill""",
-            (item["id"], *SKILLS),
+                WHERE item_id IN ({placeholders}) AND skill IN ({','.join('?' for _ in SKILLS)})""",
+            [*batch, *SKILLS],
         )
-    ]
-    states.sort(key=lambda state: SKILLS.index(state["skill"]))
-    for state in states:
-        if int(state.get("review_count") or 0) == 0 and int(state.get("linked_review_count") or 0) == 0:
-            state["next_review_at"] = None
-    item["skill_states"] = states
-    item["next_review_at"] = min(
-        (
-            state["next_review_at"] for state in states
-            if (int(state.get("review_count") or 0) > 0 or int(state.get("linked_review_count") or 0) > 0)
-            and state.get("next_review_at")
-        ),
-        default=None,
-    )
-    for key in (
-        "mastery_score", "memory_interval_step", "memory_next_review_at",
-        "memory_last_result", "memory_last_reviewed_at", "memory_review_count",
-    ):
-        item.pop(key, None)
-    return item
+        for row in rows:
+            state = dict(row)
+            item_id = state.pop("item_id")
+            if not state.get("review_count") and not state.get("linked_review_count"):
+                state["next_review_at"] = None
+            states_by_item.setdefault(item_id, []).append(state)
+    for item in items:
+        selected_practice_skills(item)
+        states = states_by_item.get(item["id"], [])
+        states.sort(key=lambda state: SKILLS.index(state["skill"]))
+        scores = {state["skill"]: state["score"] for state in states}
+        item["skills"] = {skill: scores.get(skill, 0) for skill in SKILLS}
+        if include_states:
+            item["skill_states"] = states
+        item["next_review_at"] = min((state["next_review_at"] for state in states if state["next_review_at"]), default=None)
+        for key in ("mastery_score", "memory_interval_step", "memory_next_review_at",
+                    "memory_last_result", "memory_last_reviewed_at", "memory_review_count"):
+            item.pop(key, None)
+    return items
+
+
+def decorate_skill_progress(conn: sqlite3.Connection, item: dict[str, Any]) -> dict[str, Any]:
+    return decorate_skill_progress_batch(conn, [item])[0]
 
 
 def get_skill_stabilities(conn: sqlite3.Connection, item_id: str) -> dict[str, int]:
@@ -222,8 +229,6 @@ def update_learning_item_fields(
 
 
 def backfill_learning_memory(conn: sqlite3.Connection) -> None:
-    from api.services.study_calendar import next_study_day_at
-
     rows = conn.execute("SELECT * FROM learning_items").fetchall()
     for row in rows:
         item = dict(row)
@@ -240,6 +245,14 @@ def backfill_learning_memory(conn: sqlite3.Connection) -> None:
         primary = item.get("primary_skill") if item.get("primary_skill") in skills else skills[0]
         create_skill_states(conn, row["id"], item.get("user_id"))
         states = get_skill_scores(conn, row["id"])
+        skill_states = {
+            state["skill"]: dict(state)
+            for state in conn.execute(
+                """SELECT skill, score, review_count, linked_review_count, last_reviewed_at, next_review_at
+                   FROM item_skill_states WHERE item_id = ?""",
+                (row["id"],),
+            )
+        }
         unit_count = conn.execute(
             "SELECT COUNT(DISTINCT date(created_at, '+4 hours')) FROM practice_results WHERE item_id = ?",
             (row["id"],),
@@ -262,20 +275,33 @@ def backfill_learning_memory(conn: sqlite3.Connection) -> None:
             else:
                 last_result = "success"
         if int(item.get("skill_interval_version") or 0) == 0:
-            if item.get("started_at") and review_count == 0:
-                migrated_due_at = next_study_day_at(1)
+            if item.get("started_at"):
                 for skill in skills:
-                    conn.execute(
-                        "UPDATE item_skill_states SET next_review_at = ? WHERE item_id = ? AND skill = ?",
-                        (migrated_due_at, row["id"], skill),
+                    state = skill_states.get(skill, {})
+                    has_skill_history = (
+                        int(state.get("review_count") or 0) > 0
+                        or int(state.get("linked_review_count") or 0) > 0
                     )
-            elif item.get("started_at"):
-                for skill in skills:
-                    score = states.get(skill, 0)
+                    if has_skill_history and state.get("next_review_at"):
+                        continue
+                    score = int(state.get("score") or states.get(skill, 0))
+                    interval_days = (
+                        learning_progress_service.review_interval_days(score)
+                        if has_skill_history or review_count > 0
+                        else 1
+                    )
+                    last_reviewed_at = parse_iso(state.get("last_reviewed_at")) if has_skill_history else None
                     conn.execute(
                         "UPDATE item_skill_states SET next_review_at = ? WHERE item_id = ? AND skill = ?",
                         (
-                            next_study_day_at(learning_progress_service.review_interval_days(score)),
+                            learning_progress_service.next_review_at_with_capacity(
+                                conn,
+                                row["id"],
+                                skill,
+                                interval_days,
+                                now=last_reviewed_at,
+                                user_id=item.get("user_id"),
+                            ),
                             row["id"],
                             skill,
                         ),

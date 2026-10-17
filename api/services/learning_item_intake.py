@@ -22,17 +22,24 @@ def _oldest(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def _lookup_wordbook_meaning(conn: sqlite3.Connection, text: str, item_type: str) -> dict[str, Any] | None:
-    book_row = conn.execute(
+    normalized_text = normalize_term(text)
+    conn.create_function("normalize_term", 1, normalize_term, deterministic=True)
+    rows = conn.execute(
         """SELECT meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation
            FROM word_book_entries
-           WHERE lower(trim(text)) = ? AND trim(COALESCE(meaning_zh, '')) != ''
-           ORDER BY position ASC LIMIT 1""",
-        (normalize_term(text),),
-    ).fetchone()
-    if book_row and not items_service.meaning_is_missing(book_row["meaning_zh"]):
-        data = dict(book_row)
-        return agent_service.normalize_lookup_result(text, {"text": text, "item_type": item_type, **data})
-    return None
+           WHERE normalize_term(text) = ?
+           ORDER BY position ASC""",
+        (normalized_text,),
+    ).fetchall()
+    book_row = next((row for row in rows if not items_service.meaning_is_missing(row["meaning_zh"])), None)
+    if not book_row:
+        return None
+    data = dict(book_row)
+    data["phonetic_parts"] = parse_phonetic_parts(data.get("phonetic_parts"))
+    return agent_service.normalize_lookup_result(
+        normalized_text,
+        {"text": normalized_text, "item_type": item_type, **data},
+    )
 
 
 def lookup_missing_meanings(
@@ -293,23 +300,9 @@ class SQLiteIntakePersistence:
 
 def _default_lookup(text: str, item_type: str, load_env: Callable[[], None] | None = None) -> dict[str, Any] | None:
     with deps.connect() as conn:
-        conn.create_function("normalize_term", 1, normalize_term, deterministic=True)
-        row = conn.execute(
-            """SELECT meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation
-               FROM word_book_entries
-               WHERE normalize_term(text) = ?
-               ORDER BY CASE
-                   WHEN COALESCE(TRIM(meaning_zh), '') NOT IN
-                     ('', '待补充释义', '正在补全释义…', '释义暂时不可用') THEN 0
-                   ELSE 1
-               END, position
-               LIMIT 1""",
-            (text,),
-        ).fetchone()
-    if row and not items_service.meaning_is_missing(row["meaning_zh"]):
-        result = dict(row)
-        result["phonetic_parts"] = parse_phonetic_parts(result.get("phonetic_parts"))
-        return result
+        local_result = _lookup_wordbook_meaning(conn, text, item_type)
+    if local_result:
+        return local_result
     try:
         result, _provider = agent_service.sensenova_lookup(text, load_env or deps.load_env_file)
     except Exception:

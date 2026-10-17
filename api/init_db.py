@@ -916,6 +916,8 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             "learning_daily_plan_items",
             {
                 "prompt_count": "INTEGER NOT NULL DEFAULT 0",
+                "planned_skills": "TEXT NOT NULL DEFAULT '[]'",
+                "extra_skills": "TEXT NOT NULL DEFAULT '[]'",
                 "is_active": "INTEGER NOT NULL DEFAULT 1",
                 "is_extra": "INTEGER NOT NULL DEFAULT 0",
             },
@@ -1128,3 +1130,23 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
         seed_system_decks(conn)
         from api.services.learning_sets import ensure_legacy_learning_sets
         ensure_legacy_learning_sets(conn)
+        from api.services.plan_versions import install_plan_versions
+        install_plan_versions(conn)
+        conn.executescript("""
+            CREATE INDEX IF NOT EXISTS idx_practice_results_item_created ON practice_results(item_id, created_at, skill);
+            CREATE INDEX IF NOT EXISTS idx_practice_results_item_time ON practice_results(item_id, julianday(created_at), skill);
+            CREATE INDEX IF NOT EXISTS idx_practice_results_created ON practice_results(created_at, item_id);
+            CREATE INDEX IF NOT EXISTS idx_practice_results_task ON practice_results(task_id);
+            CREATE INDEX IF NOT EXISTS idx_practice_tasks_scope_status_item ON practice_tasks(user_id, status, item_id, skill);
+            CREATE INDEX IF NOT EXISTS idx_practice_tasks_item ON practice_tasks(item_id);
+            CREATE INDEX IF NOT EXISTS idx_skill_states_due ON item_skill_states(next_review_at, item_id)
+              WHERE review_count > 0 OR linked_review_count > 0;
+            CREATE INDEX IF NOT EXISTS idx_skill_states_review_day
+              ON item_skill_states(user_id, date(next_review_at, '+4 hours'), item_id)
+              WHERE review_count > 0 OR linked_review_count > 0;
+            CREATE INDEX IF NOT EXISTS idx_mistakes_item ON mistakes(item_id);
+            CREATE INDEX IF NOT EXISTS idx_video_library_scope_updated ON video_library_files(owner_scope, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_video_contexts_scope_item ON video_contexts(owner_scope, item_id);
+            CREATE INDEX IF NOT EXISTS idx_plan_task_scope_date ON learning_daily_plan_tasks(user_scope, plan_date, task_id);
+            CREATE INDEX IF NOT EXISTS idx_learning_items_scope_created ON learning_items(user_id, created_at DESC, id DESC);
+        """)

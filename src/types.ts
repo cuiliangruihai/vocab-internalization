@@ -147,6 +147,9 @@ export type Item = {
   priority: string;
   primary_skill?: SkillName;
   practice_skills?: SkillName[];
+  planned_skills?: SkillName[];
+  extra_skills?: SkillName[];
+  new_skills?: SkillName[];
   unlocked_practice_skills?: SkillName[];
   practiced_today?: boolean;
   status: string;
@@ -242,6 +245,7 @@ export type LearningPlan = {
   new_items: Item[];
   review_items: Item[];
   new_candidates: Item[];
+  waiting_items: Pick<Item, "id" | "text" | "priority" | "needs_definition">[];
   overdue_review_count: number;
   progress: LearningProgress;
 };

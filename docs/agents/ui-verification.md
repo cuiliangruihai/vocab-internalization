@@ -10,7 +10,7 @@
 
 本地一次只运行一个 Playwright 命令。即使测试文件不同，多个 `npx playwright test` 或 `npm run test:ui` 进程也会争用同一组固定端口；等待上一条命令完全退出后再启动下一条。遇到端口冲突时先检查监听进程，只停止本次 QA 启动且确认归属的进程。
 
-人工核验使用 `npm run qa`，访问 `http://127.0.0.1:5513/`。空学习记录使用 `python -m scripts.ui_qa --scenario empty` 配合 `npm run qa:web`。手动服务停止后再运行自动测试。
+人工核验使用 `npm run qa`，访问 `http://127.0.0.1:5513/`。空学习记录使用 `python -m scripts.ui_qa --scenario empty` 配合 `npm run qa:web`。实体手柄排查时，在本地开发地址加 `?gamepadDebug=1`，进入练习后展开右下角的诊断面板；记录仅驻留当前页内存，包含设备映射、按键和摇杆变化、焦点与练习状态切换，可复制后与复现步骤一起检查。手动服务停止后再运行自动测试。
 
 验收 Zen 中的浏览器扩展时，按 [浏览器扩展验收](browser-extension-verification.md) 操作。
 

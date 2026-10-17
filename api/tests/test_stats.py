@@ -55,7 +55,12 @@ def test_stats_activity_view_returns_only_dashboard_data(tmp_path, monkeypatch):
 
     activity = client.get("/api/stats?activity_only=true").json()
 
-    assert set(activity) == {"word_book", "heatmap", "streak"}
+    assert set(activity) == {"word_book", "skill_mastery", "heatmap", "streak"}
+    assert activity["skill_mastery"] == {
+        "counts": {skill: 0 for skill in ("reading", "listening", "spelling", "speaking", "usage")},
+        "total_items": 1,
+        "threshold": 80,
+    }
     assert len(activity["heatmap"]) == 183
     assert activity["heatmap"][-1]["count"] == 1
 

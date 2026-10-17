@@ -34,8 +34,10 @@ import {
   updateSharedVideoClip,
   uploadSharedVideo,
   extractVideoLearningCandidates,
-  type LocalVideoClip,
-  type LocalVideoSummary,
+  sharedVideoFileUrl,
+  videoSummary,
+  type SharedVideoSummary,
+
   type SharedVideoClip,
   type VideoTranscriptionStatus,
   type VideoLearningCandidate,
@@ -151,8 +153,8 @@ function sentenceWords(
 }
 
 export function VideoLearningPage({ view, setView, flash }: { view: Extract<View, { name: "videos" }>; setView: Setter; flash: (message: string) => void }) {
-  const [clips, setClips] = useState<SharedVideoClip[]>([]);
-  const [current, setCurrent] = useState<LocalVideoClip | null>(null);
+  const [clips, setClips] = useState<SharedVideoSummary[]>([]);
+  const [current, setCurrent] = useState<SharedVideoClip | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [activeSentenceId, setActiveSentenceId] = useState<string | null>(null);
   const [loopSentence, setLoopSentence] = useState(true);
@@ -192,7 +194,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
             const uploaded = await uploadSharedVideo(new File([local.video], local.fileName, { type: local.mimeType }), local.id);
             await updateSharedVideoClip(local);
             await deleteLocalVideoClip(local.id);
-            shared = [uploaded, ...shared];
+            shared = [videoSummary({ ...uploaded, sentences: local.sentences, learnedWords: local.learnedWords }), ...shared];
           } catch {
             // Preserve the local copy if the shared upload is unavailable.
           }
@@ -205,19 +207,13 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   }, []);
 
   useEffect(() => {
-    if (!current?.video) {
-      setVideoUrl("");
-      return;
-    }
-    const url = URL.createObjectURL(current.video);
-    setVideoUrl(url);
+    setVideoUrl(current ? sharedVideoFileUrl(current.id) : "");
     setVideoTime(0);
     setVideoDuration(0);
-    setActiveSentenceId(current.sentences[0]?.id || null);
-    loopSentenceIdRef.current = current.sentences[0]?.id || null;
+    setActiveSentenceId(current?.sentences[0]?.id || null);
+    loopSentenceIdRef.current = current?.sentences[0]?.id || null;
     setVideoError("");
-    return () => URL.revokeObjectURL(url);
-  }, [current?.id, current?.video]);
+  }, [current?.id]);
 
   useEffect(() => {
     if (activeSentenceId) {
@@ -274,6 +270,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   useEffect(() => {
     if (!current || !["queued", "running"].includes(transcription.status)) return;
     let active = true;
+    let timer: number | undefined;
     const poll = async () => {
       try {
         const job = await request<VideoTranscriptionJob>(`/learning/video-library/${encodeURIComponent(current.id)}/transcription`);
@@ -296,11 +293,12 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
         }
       } catch (error) {
         if (active) flash(error instanceof Error ? error.message : "读取转录状态失败");
+      } finally {
+        if (active) timer = window.setTimeout(() => void poll(), 2000);
       }
     };
     void poll();
-    const interval = window.setInterval(() => void poll(), 2000);
-    return () => { active = false; window.clearInterval(interval); };
+    return () => { active = false; window.clearTimeout(timer); };
   }, [current?.id, transcription.status]);
 
   async function transcribeCurrentVideo() {
@@ -338,8 +336,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     setSaving(true);
     try {
       const clip = await uploadSharedVideo(file);
-      const playable: LocalVideoClip = { ...clip, video: file };
-      setCurrent(playable);
+      setCurrent(clip);
       setTranscription({ video_id: clip.id, status: "idle" });
       setSearch("");
       setImportCandidates([]);
@@ -360,7 +357,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     try {
       const sentences = parseSubtitleFile(await file.text());
       if (!sentences.length) throw new Error("没有读到带时间码的字幕，请选择 SRT 或 VTT 文件");
-      const updated: LocalVideoClip = {
+      const updated: SharedVideoClip = {
         ...current,
         sentences,
         updatedAt: new Date().toISOString(),
@@ -379,7 +376,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     }
   }
 
-  async function removeClip(clip: LocalVideoSummary) {
+  async function removeClip(clip: SharedVideoSummary) {
     if (!window.confirm(`从共享视频库删除“${clip.title}”及其字幕？`)) return;
     try {
       await request<void>(`/learning/videos/${encodeURIComponent(clip.id)}/local-copy`, { method: "DELETE" }).catch(() => undefined);
@@ -392,7 +389,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     }
   }
 
-  async function saveCurrentClip(updated: LocalVideoClip) {
+  async function saveCurrentClip(updated: SharedVideoClip) {
     await updateSharedVideoClip(updated);
     setCurrent(updated);
     await refreshClips();
@@ -489,7 +486,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     }
   }
 
-  function prepareSubtitleWordPreview(clip: LocalVideoClip): number {
+  function prepareSubtitleWordPreview(clip: SharedVideoClip): number {
     const candidates = extractVideoLearningCandidates(clip.sentences);
     setImportCandidates(candidates);
     setImportPreviewClipId(clip.id);
@@ -605,7 +602,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
           : clips.length ? <div className="video-library-list">{clips.map((clip) => <article key={clip.id} className={`video-library-item${current?.id === clip.id ? " is-active" : ""}`}>
             <button type="button" className="video-library-open" onClick={() => void openClip(clip.id)}>
               <span className="video-library-thumb"><Video size={20}/></span>
-              <span className="video-library-copy"><strong>{clip.title}</strong><small>{formatFileSize(clip.size)} · {clip.sentences.length ? `${clip.sentences.length} 条字幕` : clip.transcriptionStatus === "running" || clip.transcriptionStatus === "queued" ? "正在转录" : clip.transcriptionStatus === "failed" ? "转录失败" : "待添加字幕"}</small></span>
+              <span className="video-library-copy"><strong>{clip.title}</strong><small>{formatFileSize(clip.size)} · {clip.sentenceCount ? `${clip.sentenceCount} 条字幕` : clip.transcriptionStatus === "running" || clip.transcriptionStatus === "queued" ? "正在转录" : clip.transcriptionStatus === "failed" ? "转录失败" : "待添加字幕"}</small></span>
             </button>
             <button type="button" className="video-library-delete" aria-label={`删除 ${clip.title}`} title="从本地视频库删除" onClick={() => void removeClip(clip)}><Trash2 size={15}/></button>
           </article>)}</div>

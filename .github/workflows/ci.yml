@@ -45,6 +45,49 @@ jobs:
       - name: Build web client
         run: npm run build
 
+  performance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web client
+        run: npm run build
+
+      - name: Verify performance budgets
+        run: node scripts/check-performance-bundle.mjs && python -m scripts.performance_report
+
+      - name: Save performance measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-measurements
+          path: |
+            work/performance/api.json
+            work/performance/bundle.json
+          retention-days: 7
+
   browser:
     runs-on: ubuntu-latest
     steps:

@@ -7,11 +7,15 @@ import { request } from "../api/client";
 import { BackButton } from "../components/ui";
 import { UiButton } from "../components/primitives";
 import { PracticeProgressFrame } from "../components/progress/PracticeProgressFrame";
+import { PracticeGamepadDiagnostics } from "../components/PracticeGamepadDiagnostics";
+import { PracticeGamepadStatus, gamepadAnswerKeys, gamepadAnswerPositions } from "../components/PracticeGamepadStatus";
 import { WordCardModal } from "../components/WordCardModal";
 import { PronunciationWord } from "../components/PronunciationWord";
 import { playAudioUrl } from "../lib/audio";
 import { splitDictionaryMeanings } from "../lib/senses";
+import { useGamepad, type GamepadDiagnosticEntry } from "../lib/useGamepad";
 import type { Item, PracticeResult, PracticeTask, PronunciationAudio, PronunciationLookup, View } from "../types";
+import "./practice-gamepad.css";
 
 function splitByTarget(sentence: string | null | undefined, target: string) {
   const cleanSentence = (sentence ?? "").trim();
@@ -106,6 +110,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const [wordCardForTask, setWordCardForTask] = useState<{ taskId: string; item: Item; originElement?: HTMLElement | null; originMeaningElement?: HTMLElement | null } | null>(null);
   const [submittedAnswersByTask, setSubmittedAnswersByTask] = useState<Record<string, string>>({});
   const [completedGoals, setCompletedGoals] = useState<Set<string>>(() => new Set());
+  const [gamepadDiagnostics, setGamepadDiagnostics] = useState<GamepadDiagnosticEntry[]>([]);
   const autoNextTimer = useRef<number | null>(null);
   const audioRequestSeq = useRef(0);
   const audioPlaybackController = useRef<AbortController | null>(null);
@@ -558,6 +563,64 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     if (!submitting && pendingWordCardClose.current) closeWordCard();
   }, [submitting]);
 
+  const isChoiceTask = task?.task_type === "reading_choice" || task?.task_type === "listening_choice";
+  const isSpeakingTask = task?.task_type === "speaking_self_check";
+  const supportsGamepad = isChoiceTask || isSpeakingTask;
+  const gamepadDiagnosticsEnabled = import.meta.env.DEV && supportsGamepad
+    && new URLSearchParams(window.location.search).get("gamepadDebug") === "1";
+  const gamepadContextLabel = roundComplete ? "round-complete"
+    : wordCardItem ? isSpeakingTask ? result ? "speaking-result-card" : "speaking-rating-card" : "choice-result-card"
+      : result ? "answer-result"
+        : isSpeakingTask ? revealed ? "speaking-answer" : "speaking-prompt"
+          : isChoiceTask ? "choice-question" : "other";
+  const gamepadStatus = useGamepad({
+    enabled: supportsGamepad,
+    contextKey: `${task?.id}:${Boolean(result)}:${Boolean(wordCardItem)}:${submitting}:${roundComplete}:${revealed}`,
+    contextLabel: gamepadContextLabel,
+    diagnosticsEnabled: gamepadDiagnosticsEnabled,
+    onDiagnostic(entry) {
+      setGamepadDiagnostics(current => [...current.slice(-119), entry]);
+    },
+    onPress(control) {
+      if (submittingRef.current) return;
+      if (roundComplete) {
+        if (control === "a") setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" });
+        return;
+      }
+      if (wordCardItem) {
+        if (isSpeakingTask && !result) {
+          if (control === "x") void submit({ self_rating: "success" });
+          if (control === "b") void submit({ self_rating: "failed" });
+          return;
+        }
+        if (isChoiceTask && result && control === "x") { closeWordCard(); return; }
+        if (control === "a") closeWordCard();
+        return;
+      }
+      if (task?.task_type === "listening_choice" && control === "lt") {
+        if (task.source_audio_url) playSourceTaskAudio();
+        else replayTaskAudio();
+        return;
+      }
+      if (control === "lb") { previous(); return; }
+      if (result) {
+        if (control === "a") next();
+        return;
+      }
+      if (isSpeakingTask) {
+        if (control === "x") setRevealed(true);
+        return;
+      }
+      if (control === "rb") { void submit({ user_answer: "__unknown__" }); return; }
+      const optionIndex = ["a", "b", "x", "y"].indexOf(control);
+      const option = task?.options?.[optionIndex];
+      if (option !== undefined) void submit({ user_answer: option });
+    },
+  });
+  const gamepadDiagnosticsPanel = gamepadDiagnosticsEnabled ? (
+    <PracticeGamepadDiagnostics entries={gamepadDiagnostics} onClear={() => setGamepadDiagnostics([])} />
+  ) : null;
+
   if (roundComplete) return <section ref={practiceRef} className="practice-page studio-round-complete mx-auto max-w-3xl px-4 py-8">
     <BackButton onClick={() => setView({ name: "dashboard" })} />
     <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6">
@@ -567,9 +630,11 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       initial={reduce ? false : { y: i % 2 ? -100 : 100, rotate: i % 2 ? -12 : 12, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }}
       transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, delay: reduce ? 0 : i * motionTokens.stagger.content / 1000, ease: motionTokens.easing.out }}>{letter}</motion.span>)}</div>
     <h1 className="text-3xl font-medium">这一轮，完成了。</h1>
+    {supportsGamepad && <PracticeGamepadStatus status={gamepadStatus} />}
     <UiButton className="mt-8" onClick={() => setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" })}>返回{view.itemId ? "学习项" : "今日任务"}</UiButton>
     </PracticeProgressFrame>
     </div>
+    {gamepadDiagnosticsPanel}
   </section>;
 
   if (!task) {
@@ -588,10 +653,12 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       <BackButton onClick={() => setView({ name: "dashboard" })} />
       <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6" aria-busy={submitting}>
         <PracticeProgressFrame value={completedGoalCount} max={goalCount} paused={submitting || Boolean(wordCardItem)}>
-        <div className="practice-topline mb-6 flex justify-end">
+        <div className="practice-topline mb-6 flex items-center justify-end gap-3">
+          {supportsGamepad && <PracticeGamepadStatus status={gamepadStatus} />}
           <div className="flex items-center gap-2">
             <UiButton variant="outline" size="sm" onClick={previous} disabled={index === 0 || submitting}>
               <ArrowLeft size={17} />
+              {gamepadStatus === "connected" && supportsGamepad && <kbd className="practice-gamepad-key" aria-hidden="true">LB</kbd>}
               {isReadingChoice ? "上一题" : "上一个"}
             </UiButton>
           </div>
@@ -610,8 +677,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col gap-5">
             <PronunciationWord word={task.prompt} playing={audioPlaying} loading={audioLoading}
               disabled={Boolean(result) || submitting} onPlay={replayTaskAudio} />
-            <p className="text-sm text-ui-black/70" role={audioError ? "status" : undefined}>{audioError || "\u00a0"}</p>
-            <div className="practice-options flex flex-col gap-3">
+            {audioError && <p className="text-sm text-ui-black/70" role="status">{audioError}</p>}
+            <div className={`practice-options flex flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
               {task.options?.map((option, optionIndex) => {
                 const isCorrectOption = Boolean(result && option === result.correct_answer);
                 const isSelectedWrongOption = Boolean(result && !result.is_correct && option === submittedAnswer);
@@ -622,12 +689,15 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                   <button
                     key={option}
                     type="button"
+                    data-gamepad-position={gamepadAnswerPositions[optionIndex]}
                     disabled={Boolean(result) || submitting}
                     aria-label={result ? `${option}，${stateLabel}` : option}
                     onClick={() => submit({ user_answer: option })}
                     className={`practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50 ${stateClass}`}
                   >
-                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{optionIndex + 1}</kbd>
+                    {gamepadStatus === "connected" && gamepadAnswerKeys[optionIndex]
+                      ? <kbd className="practice-gamepad-key" aria-label={`手柄 ${gamepadAnswerKeys[optionIndex]}`}>{gamepadAnswerKeys[optionIndex]}</kbd>
+                      : <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{optionIndex + 1}</kbd>}
                     <span className="practice-answer-meaning">{option}</span>
                     {isCorrectOption && <Check size={18} className="ml-auto shrink-0" aria-hidden="true" />}
                     {isSelectedWrongOption && <X size={18} className="ml-auto shrink-0" aria-hidden="true" />}
@@ -642,7 +712,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
               aria-label={result ? submittedAnswer === "__unknown__" ? "不知道，你选择了不会" : "不知道" : "不知道"}
               onClick={() => submit({ user_answer: "__unknown__" })}
             >
-              <kbd className="border border-ui-black/20 px-2 py-0.5 text-xs">Enter / Space</kbd>
+              <kbd className={gamepadStatus === "connected" ? "practice-gamepad-key" : "border border-ui-black/20 px-2 py-0.5 text-xs"} aria-label={gamepadStatus === "connected" ? "手柄 RB" : undefined}>{gamepadStatus === "connected" ? "RB" : "Enter / Space"}</kbd>
               <CircleAlert size={18} />
               不知道
             </button>
@@ -668,28 +738,33 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                 <p className="font-bold text-ui-black/70">原句：{task.source_sentence}</p>
                 {task.source_translation ? <p className="mt-1 font-bold text-ui-black/55">{task.source_translation}</p> : null}
               </div> : null}
-              <UiButton className="mt-3" size="sm" onClick={playSourceTaskAudio} disabled={Boolean(result) || submitting}><Volume2 size={17}/>从当前句播放</UiButton>
+              <UiButton className="mt-3" size="sm" onClick={playSourceTaskAudio} disabled={Boolean(result) || submitting} aria-label="从当前句播放">{gamepadStatus === "connected" && <kbd className="practice-gamepad-key" aria-hidden="true">LT</kbd>}<Volume2 size={17}/>从当前句播放</UiButton>
             </div> : <>
               <div className="practice-audio-row flex flex-wrap items-center justify-center gap-3">
                 <UiButton
                   size="sm"
                   onClick={replayTaskAudio}
                   disabled={Boolean(result) || audioLoading || submitting}
+                  aria-label={audioLoading ? "查找中…" : "播放"}
                 >
+                  {gamepadStatus === "connected" && <kbd className="practice-gamepad-key" aria-hidden="true">LT</kbd>}
                   <Volume2 size={16} />
                   {audioLoading ? "查找中…" : "播放"}
                 </UiButton>
               </div>
             </>}
-            <div className="practice-options flex w-full flex-col gap-3">
+            <div className={`practice-options flex w-full flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
               {task.options?.map((option, i) => (
                 <button
                   key={option}
+                  data-gamepad-position={gamepadAnswerPositions[i]}
                   disabled={Boolean(result) || submitting}
                   onClick={() => submit({ user_answer: option })}
                   className="practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50"
                 >
-                  <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{i + 1}</kbd>
+                  {gamepadStatus === "connected" && gamepadAnswerKeys[i]
+                    ? <kbd className="practice-gamepad-key" aria-label={`手柄 ${gamepadAnswerKeys[i]}`}>{gamepadAnswerKeys[i]}</kbd>
+                    : <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{i + 1}</kbd>}
                   <span className="practice-answer-meaning">{option}</span>
                 </button>
               ))}
@@ -698,7 +773,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                 disabled={Boolean(result) || submitting}
                 onClick={() => submit({ user_answer: "__unknown__" })}
               >
-                <kbd className="border border-ui-black/20 bg-white px-2 py-0.5 text-xs">Enter / Space</kbd>
+                <kbd className={gamepadStatus === "connected" ? "practice-gamepad-key" : "border border-ui-black/20 bg-white px-2 py-0.5 text-xs"} aria-label={gamepadStatus === "connected" ? "手柄 RB" : undefined}>{gamepadStatus === "connected" ? "RB" : "Enter / Space"}</kbd>
                 <CircleAlert size={18} />
                 不知道
               </button>
@@ -813,9 +888,9 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
               task.item_meaning_zh ?? task.word_card_item?.meaning_zh ?? task.prompt)}</h1>
             <p className="font-bold text-ui-black/60">请先说出英文</p>
             {!revealed ? (
-              <UiButton onClick={() => {
+              <UiButton aria-label="显示答案" onClick={() => {
                 setRevealed(true);
-              }}>显示答案</UiButton>
+              }}>{gamepadStatus === "connected" && <kbd className="practice-gamepad-key" aria-hidden="true">X</kbd>}显示答案</UiButton>
             ) : (
               <div className="practice-speaking-answer border border-ui-black bg-ui-secondary p-4 text-2xl font-black shadow-soft-sm"><span>{task.correct_answer}</span></div>
             )}
@@ -888,18 +963,19 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           setTaskItem((current) => current?.id === nextItem.id ? nextItem : current);
         }}
         onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
-        closeLabel="我记住了，继续"
+        closeLabel={supportsGamepad && gamepadStatus === "connected" ? `${isChoiceTask ? "X" : "A"} · 我记住了，继续` : "我记住了，继续"}
         footer={task?.task_type === "speaking_self_check" && !result ? <div className="grid grid-cols-2 gap-3">
           {submitting && <p className="practice-submit-status col-span-2" role="status">正在提交…</p>}
           {submitError && <p className="practice-submit-error col-span-2" role="alert">{submitError}，可再次选择重试。</p>}
-          <UiButton className="gap-2" disabled={submitting} onClick={() => submit({ self_rating: "success" })}>
-            <kbd className="word-card-shortcut-key word-card-shortcut-key--primary">1</kbd>会
+          <UiButton className="gap-2" aria-label="会" disabled={submitting} onClick={() => submit({ self_rating: "success" })}>
+            <kbd className={gamepadStatus === "connected" ? "practice-gamepad-key" : "word-card-shortcut-key word-card-shortcut-key--primary"} aria-label={gamepadStatus === "connected" ? "手柄 X" : undefined}>{gamepadStatus === "connected" ? "X" : "1"}</kbd>会
           </UiButton>
-          <UiButton className="gap-2" variant="outline" disabled={submitting} onClick={() => submit({ self_rating: "failed" })}>
-            <kbd className="word-card-shortcut-key word-card-shortcut-key--outline">2</kbd>不会
+          <UiButton className="gap-2" aria-label="不会" variant="outline" disabled={submitting} onClick={() => submit({ self_rating: "failed" })}>
+            <kbd className={gamepadStatus === "connected" ? "practice-gamepad-key" : "word-card-shortcut-key word-card-shortcut-key--outline"} aria-label={gamepadStatus === "connected" ? "手柄 B" : undefined}>{gamepadStatus === "connected" ? "B" : "2"}</kbd>不会
           </UiButton>
         </div> : undefined}
       />}
+      {gamepadDiagnosticsPanel}
     </section>
   );
 }

@@ -4,8 +4,14 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-export const test = base.extend({
-  page: async ({ page }, use) => {
+export const test = base.extend<{ gamepadInput: boolean }>({
+  gamepadInput: [false, { option: true }],
+  page: async ({ page, gamepadInput }, use) => {
+    // Physical controllers must not drive unrelated tests on the host machine.
+    // Gamepad cases opt in and install their own simulated device.
+    if (!gamepadInput) await page.addInitScript(() => {
+      Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
+    });
     // Only optional pronunciation is replaced. Learning API requests use the real QA server.
     await page.route("**/api/pronunciation**", route => route.fulfill({ json: { text: "", phonetics: [], message: "QA: external pronunciation not exercised" } }));
     await use(page);

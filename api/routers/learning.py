@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 import json
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -36,20 +36,41 @@ def _video_scope(user_id: str | None) -> str:
     return user_id or "anonymous"
 
 
-@router.get("/api/learning/video-library")
-def list_video_library(user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
-    with deps.connect() as conn:
-        rows = conn.execute(
-            "SELECT id,title,file_name,mime_type,size,created_at,updated_at,sentences_json,learned_words_json,transcription_status,transcription_error,transcription_model FROM video_library_files WHERE owner_scope=? ORDER BY updated_at DESC",
-            (_video_scope(user_id),),
-        ).fetchall()
-    return {"clips": [{
+def _video_clip(row, *, summary: bool = False) -> dict[str, Any]:
+    clip = {
         "id": row["id"], "title": row["title"], "fileName": row["file_name"], "mimeType": row["mime_type"],
         "size": row["size"], "createdAt": row["created_at"], "updatedAt": row["updated_at"],
-        "sentences": json.loads(row["sentences_json"]), "learnedWords": json.loads(row["learned_words_json"]),
         "transcriptionStatus": row["transcription_status"], "transcriptionError": row["transcription_error"],
         "transcriptionModel": row["transcription_model"],
-    } for row in rows]}
+    }
+    if summary:
+        clip.update(sentenceCount=row["sentence_count"], learnedWordCount=row["learned_word_count"])
+    else:
+        clip.update(sentences=json.loads(row["sentences_json"]), learnedWords=json.loads(row["learned_words_json"]))
+    return clip
+
+
+@router.get("/api/learning/video-library")
+def list_video_library(summary: bool = False, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    columns = ("json_array_length(sentences_json) AS sentence_count, json_array_length(learned_words_json) AS learned_word_count"
+               if summary else "sentences_json, learned_words_json")
+    with deps.connect() as conn:
+        rows = conn.execute(
+            f"""SELECT id,title,file_name,mime_type,size,created_at,updated_at,
+                       transcription_status,transcription_error,transcription_model,{columns}
+                FROM video_library_files WHERE owner_scope=? ORDER BY updated_at DESC, id""",
+            (_video_scope(user_id),),
+        ).fetchall()
+    return {"clips": [_video_clip(row, summary=summary) for row in rows]}
+
+
+@router.get("/api/learning/video-library/{video_id}")
+def get_video_library_clip(video_id: str, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    with deps.connect() as conn:
+        row = conn.execute("SELECT * FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id))).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="视频不存在")
+    return _video_clip(row)
 
 
 @router.post("/api/learning/video-library", status_code=201)
@@ -164,13 +185,39 @@ def create_learning_set(
 @router.get("/api/learning/sets/{set_id}/entries")
 def get_learning_set_entries(
     set_id: str,
+    limit: int = Query(40, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user_id: str | None = Depends(auth.optional_user),
 ) -> dict[str, Any]:
     with deps.connect() as conn:
-        entries = learning_sets_service.learning_set_entries(conn, set_id, user_id)
+        entries = learning_sets_service.learning_set_entries(conn, set_id, user_id, limit=limit, offset=offset)
         if entries is None:
             raise HTTPException(status_code=404, detail="学习集不存在")
-        return {"learning_set_id": set_id, "entries": entries}
+        total = conn.execute("SELECT COUNT(*) FROM learning_set_entries WHERE learning_set_id = ?", (set_id,)).fetchone()[0]
+        return {"learning_set_id": set_id, "entries": entries, "total": total, "limit": limit, "offset": offset}
+
+
+class LearningSetEntryMove(BaseModel):
+    text: str
+    direction: Literal[-1, 1]
+    expected_position: int | None = None
+
+
+@router.patch("/api/learning/sets/{set_id}/entries/move")
+def move_learning_set_entry(
+    set_id: str,
+    payload: LearningSetEntryMove,
+    user_id: str | None = Depends(auth.optional_user),
+) -> dict[str, bool]:
+    with deps.connect() as conn:
+        try:
+            learning_sets_service.move_learning_set_entry(conn, set_id, user_id, payload.text,
+                                                          payload.direction, payload.expected_position)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="学习集或条目不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="顺序已变化，请刷新后重试") from exc
+    return {"ok": True}
 
 
 @router.patch("/api/learning/sets/{set_id}/entries/order")
@@ -267,4 +314,4 @@ def add_unscheduled_due_reviews(
 @router.get("/api/learning/progress")
 def get_learning_progress(user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     with deps.connect() as conn:
-        return daily_plan_service.get_plan(conn, user_id, release_write_lock=True)["progress"]
+        return daily_plan_service.get_progress(conn, user_id)

@@ -16,6 +16,7 @@ from api.init_db import init_db  # noqa: F401
 from api.request_diagnostics import RequestDiagnosticsMiddleware
 from api.routers import agent, audio, auth, browser_reading, decks, exams, items, learning, morphology, practice, reading, settings, stats, wordbook
 from api.services import exams as exam_service
+from api.services import video_transcription as video_transcription_service
 
 _logger = logging.getLogger("uvicorn.error")
 
@@ -34,6 +35,7 @@ async def lifespan(_app: FastAPI):
         raise
     _logger.info("startup_phase_complete phase=database_init elapsed_ms=%.1f", (time.perf_counter() - started) * 1000)
     exam_service.resume_jobs()
+    video_transcription_service.resume_jobs()
     yield
 
 

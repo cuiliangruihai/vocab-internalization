@@ -1,5 +1,6 @@
-import { ArrowLeft, ArrowRight, BookOpenText } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, BookOpenText, ListMusic } from "lucide-react";
 import type { View } from "../types";
+import { PhonicsCourse, PhoneticChart } from "./PhonicsCourse";
 import {
   getMorphologyTutorialPointIds,
   getMorphologyTutorialPrerequisiteIds,
@@ -15,7 +16,7 @@ import "./course-learning.css";
 
 type CourseView = Extract<View, { name: "courses" | "courseLessons" | "courseLesson" }>;
 
-const courseId = "morphology";
+const morphologyCourseId = "morphology";
 const morphologyLessonById = new Map(morphologyLessons.map((lesson) => [lesson.id, lesson]));
 const morphologyTutorialById = new Map(morphologyTutorials.map((tutorial) => [tutorial.id, tutorial]));
 
@@ -100,7 +101,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
           <p>按主题阅读英语语言知识教程。</p>
         </header>
         <section className="course-topic-list" aria-label="课程主题">
-          <button type="button" className="course-topic-button" aria-labelledby="course-topic-morphology-title" aria-describedby="course-topic-morphology-description" onClick={() => setView({ name: "courseLessons", courseId })}>
+          <button type="button" className="course-topic-button" aria-labelledby="course-topic-morphology-title" aria-describedby="course-topic-morphology-description" onClick={() => setView({ name: "courseLessons", courseId: morphologyCourseId })}>
             <span className="course-topic-icon" aria-hidden="true"><BookOpenText size={22} strokeWidth={1.8} /></span>
             <span className="course-topic-copy">
               <span className="course-topic-kicker">语言知识</span>
@@ -109,9 +110,35 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
             </span>
             <ArrowRight className="course-topic-arrow" size={20} aria-hidden="true" />
           </button>
+          <button type="button" className="course-topic-button" aria-labelledby="course-topic-phonics-title" aria-describedby="course-topic-phonics-description" onClick={() => setView({ name: "courseLessons", courseId: "phonics" })}>
+            <span className="course-topic-icon" aria-hidden="true"><AudioLines size={22} strokeWidth={1.8} /></span>
+            <span className="course-topic-copy">
+              <span className="course-topic-kicker">读音与拼写</span>
+              <strong id="course-topic-phonics-title">自然拼读</strong>
+              <small id="course-topic-phonics-description">7 个级别、36 个核心单元，覆盖短元音、辅音组合和多音节词。</small>
+            </span>
+            <ArrowRight className="course-topic-arrow" size={20} aria-hidden="true" />
+          </button>
+          <button type="button" className="course-topic-button" aria-labelledby="course-topic-phonetic-chart-title" aria-describedby="course-topic-phonetic-chart-description" onClick={() => setView({ name: "courseLessons", courseId: "phonetic-chart" })}>
+            <span className="course-topic-icon" aria-hidden="true"><ListMusic size={22} strokeWidth={1.8} /></span>
+            <span className="course-topic-copy">
+              <span className="course-topic-kicker">读音参考</span>
+              <strong id="course-topic-phonetic-chart-title">DJ 音标图表</strong>
+              <small id="course-topic-phonetic-chart-description">逐个听 44 个音素，查看口型提示并跟读例词。</small>
+            </span>
+            <ArrowRight className="course-topic-arrow" size={20} aria-hidden="true" />
+          </button>
         </section>
       </div>
     );
+  }
+
+  if (view.courseId === "phonics") {
+    return <PhonicsCourse view={view} setView={setView} />;
+  }
+
+  if (view.courseId === "phonetic-chart") {
+    return <PhoneticChart setView={setView} />;
   }
 
   if (view.name === "courseLessons") {

@@ -1,5 +1,6 @@
 import { FoldProgress } from "../editorial/EditorialProgress";
-import { PracticeProgressFrame } from "./PracticeProgressFrame";
+import { lazy, Suspense } from "react";
+const LazyPracticeProgressFrame = lazy(() => import("./PracticeProgressFrame").then(({ PracticeProgressFrame }) => ({ default: PracticeProgressFrame })));
 import "./progress.css";
 
 export type ProgressMeterProps = {
@@ -30,7 +31,7 @@ export function ProgressMeter({ label, value, max = 100, variant = "rail", secon
   const current = Math.min(ceiling, clean(value));
   const subset = Math.min(current, clean(secondaryValue));
   const text = valueText ?? `${current} / ${ceiling}${ceiling > 0 && current === ceiling ? "，已完成" : ""}`;
-  if (rolling) return <PracticeProgressFrame value={current} max={ceiling} paused={rollingPaused} label={label} className={className} />;
+  if (rolling) return <Suspense fallback={<FoldProgress label={label} value={current} max={ceiling} compact={compact} />}><LazyPracticeProgressFrame value={current} max={ceiling} paused={rollingPaused} label={label} className={className} /></Suspense>;
   return <div className={`progress-meter progress-meter--${variant} ${className}`.trim()}>
     {variant === "layered" && <div className="progress-meter__row-label"><span>已纳入学习</span><span>{current} / {ceiling}</span></div>}
     <FoldProgress label={label} value={current} max={ceiling} valueText={text} compact={compact} indeterminate={indeterminate} scaleSegments={scaleSegments} />

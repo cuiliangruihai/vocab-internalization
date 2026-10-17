@@ -132,7 +132,7 @@ def test_reading_self_report_adds_reading_to_an_item_focused_on_another_form(tmp
     assert "mastery_score" not in updated
 
 
-def test_review_unit_updates_all_forms_once_after_the_unit_is_finished(tmp_path, monkeypatch):
+def test_review_skill_units_complete_independently(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     item = client.post(
         "/api/items",
@@ -169,12 +169,12 @@ def test_review_unit_updates_all_forms_once_after_the_unit_is_finished(tmp_path,
         f"/api/practice/{reading_task['id']}/submit",
         json={"user_answer": reading_task["correct_answer"]},
     ).json()
-    assert partial["unit_complete"] is False
+    assert partial["unit_complete"] is True
     assert client.get(f"/api/items/{item['id']}").json()["skills"] == {
         "reading": 18, "listening": 0, "spelling": 0, "speaking": 0, "usage": 0,
     }
     partial_progress = client.get("/api/learning/plan").json()["progress"]
-    assert partial_progress["today_items"] == {"completed": 0, "total": 1}
+    assert partial_progress["today_items"] == {"completed": 1, "total": 2}
     assert partial_progress["today_prompts"] == {"completed": 1, "total": 2}
 
     complete = client.post(
@@ -188,9 +188,50 @@ def test_review_unit_updates_all_forms_once_after_the_unit_is_finished(tmp_path,
     assert "mastery_score" not in updated
     assert next(state for state in updated["skill_states"] if state["skill"] == "reading")["next_review_at"]
     completed_progress = client.get("/api/learning/plan").json()["progress"]
-    assert completed_progress["today_items"] == {"completed": 1, "total": 1}
+    assert completed_progress["today_items"] == {"completed": 2, "total": 2}
     assert client.post(f"/api/items/{item['id']}/practice").json()["tasks"] == []
     assert client.get("/api/practice/today?skill=spelling").json()["review_count"] == 0
+
+
+def test_review_limit_counts_each_skill_for_the_same_item(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    client.put("/api/learning/settings", json={"daily_new_limit": 0, "daily_review_limit": 1})
+    item = client.post(
+        "/api/items",
+        json={
+            "text": "separate",
+            "item_type": "word",
+            "meaning_zh": "分开",
+            "primary_skill": "reading",
+            "practice_skills": ["reading", "spelling"],
+        },
+    ).json()
+    from api import deps
+    from api.services.study_calendar import study_day, study_day_start
+
+    due_day = study_day(datetime.now(timezone.utc)) - timedelta(days=3)
+    due_at = study_day_start(due_day).isoformat()
+    started_at = study_day_start(due_day - timedelta(days=2)).isoformat()
+    with deps.connect() as conn:
+        conn.execute(
+            "UPDATE learning_items SET started_at = ? WHERE id = ?",
+            (started_at, item["id"]),
+        )
+        conn.execute(
+            "UPDATE item_skill_states SET review_count = 1, next_review_at = ? WHERE item_id = ? AND skill IN ('reading', 'spelling')",
+            (due_at, item["id"]),
+        )
+
+    plan = client.get("/api/learning/plan").json()
+    assert plan["review_item_count"] == 1
+    assert len(plan["review_items"]) == 1
+    assert len(plan["review_items"][0]["planned_skills"]) == 1
+    assert plan["overdue_review_count"] == 1
+
+    today = client.get("/api/practice/today").json()
+    assert today["review_count"] == 1
+    assert sum(today["skill_counts"].values()) == 1
+    assert {task["skill"] for task in today["tasks"]} == set(plan["review_items"][0]["planned_skills"])
 
 
 def test_review_plan_schedules_up_to_its_independent_quantity(tmp_path, monkeypatch):

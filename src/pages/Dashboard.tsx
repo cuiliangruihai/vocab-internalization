@@ -195,9 +195,9 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
             <ProgressMeter label="今日练习提示完成进度" value={completedPrompts} max={totalPrompts} scaleSegments={skillCounts} indeterminate={loading || refreshing} compact />
           </div>
           <div className="studio-today-metrics">
-            <div><span>今日新学</span><strong>{hasTodayData ? <AnimatedNumber value={today?.new_item_count ?? 0} /> : "—"}<small>项</small></strong></div>
-            <div><span>今日复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.review_item_count ?? 0} /> : "—"}<small>项</small></strong></div>
-            <div><span>逾期复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.overdue_review_count ?? 0} /> : "—"}<small>项</small></strong></div>
+            <div><span>今日新学</span><strong>{hasTodayData ? <AnimatedNumber value={today?.new_item_count ?? 0} /> : "—"}<small>单元</small></strong></div>
+            <div><span>今日复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.review_item_count ?? 0} /> : "—"}<small>单元</small></strong></div>
+            <div><span>逾期复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.overdue_review_count ?? 0} /> : "—"}<small>单元</small></strong></div>
           </div>
         </section>
 

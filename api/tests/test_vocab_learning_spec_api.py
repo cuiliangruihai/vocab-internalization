@@ -168,7 +168,7 @@ def test_daily_plan_merges_all_due_abilities_for_one_word(tmp_path, monkeypatch)
     assert len({task["item_id"] for task in tasks}) == 1
 
 
-def test_completed_ability_schedules_before_other_due_abilities_in_unit(tmp_path, monkeypatch):
+def test_completed_ability_finishes_independently_of_other_due_abilities(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     item = _create_item(client, "independent-review", ["reading", "spelling"])
     today = study_day(datetime.now(timezone.utc))
@@ -195,7 +195,7 @@ def test_completed_ability_schedules_before_other_due_abilities_in_unit(tmp_path
     )
 
     assert result.status_code == 200
-    assert result.json()["unit_complete"] is False
+    assert result.json()["unit_complete"] is True
     states = client.get(f"/api/items/{item['id']}").json()["skill_states"]
     reading = next(state for state in states if state["skill"] == "reading")
     spelling = next(state for state in states if state["skill"] == "spelling")
@@ -203,6 +203,8 @@ def test_completed_ability_schedules_before_other_due_abilities_in_unit(tmp_path
     assert _learning_day_of(reading["next_review_at"]) == today + timedelta(days=4)
     assert spelling["review_count"] == 1
     assert _learning_day_of(spelling["next_review_at"]) == today - timedelta(days=1)
+    progress = client.get("/api/learning/plan").json()["progress"]["today_items"]
+    assert progress == {"completed": 1, "total": 2}
 
 
 def test_unpracticed_selected_ability_has_a_start_practice_entry(tmp_path, monkeypatch):

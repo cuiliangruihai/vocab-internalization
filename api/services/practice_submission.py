@@ -7,6 +7,7 @@ from uuid import uuid4
 from api.schemas import SubmitPractice
 from api.services import daily_plan as daily_plan_service
 from api.services import learning_progress as learning_progress_service
+from api.services.study_calendar import study_day_range
 from api.utils import normalize_answer, row_to_dict
 
 
@@ -120,10 +121,10 @@ def submit_practice(
         already_deducted = conn.execute(
             """SELECT 1 FROM practice_results
                WHERE item_id = ? AND skill = ?
-                 AND date(created_at, '+4 hours') = ?
+                 AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)
                  AND is_correct = 0 AND COALESCE(self_rating, '') != 'almost'
                LIMIT 1""",
-            (task["item_id"], task["skill"], study_date),
+            (task["item_id"], task["skill"], *study_day_range(study_date)),
         ).fetchone()
         if already_deducted:
             score_change = 0
@@ -153,10 +154,10 @@ def submit_practice(
                 already_transferred = conn.execute(
                     """SELECT 1 FROM practice_results
                        WHERE item_id = ? AND skill = ? AND linked_skill = ?
-                         AND date(created_at, '+4 hours') = ?
+                         AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)
                          AND is_correct = 0 AND COALESCE(self_rating, '') != 'almost'
                        LIMIT 1""",
-                    (task["item_id"], task["skill"], linked_skill, study_date),
+                    (task["item_id"], task["skill"], linked_skill, *study_day_range(study_date)),
                 ).fetchone()
                 if already_transferred:
                     evidence_change = 0
@@ -177,9 +178,13 @@ def submit_practice(
                     if has_linked_history
                     else 1
                 )
-                linked_next_review_at = learning_progress_service.next_study_day_at(
+                linked_next_review_at = learning_progress_service.next_review_at_with_capacity(
+                    conn,
+                    task["item_id"],
+                    linked_skill,
                     linked_interval_days,
-                    operation_time,
+                    now=operation_time,
+                    user_id=user_id,
                 )
             else:
                 linked_next_review_at = linked_state.get("next_review_at")
@@ -254,9 +259,9 @@ def submit_practice(
         )
         daily_plan_service.bind_task_to_existing_plan(conn, retry_task_id, task_id)
 
-    unit_complete = _unit_is_complete(conn, task, user_id)
-    skill_complete = _skill_is_complete(conn, task, user_id)
-    if skill_complete or unit_complete:
+    unit_complete = _skill_is_complete(conn, task, user_id)
+    item_plan_complete = _unit_is_complete(conn, task, user_id)
+    if unit_complete:
         skill_outcome, interval_step, next_due = learning_progress_service.apply_completed_learning_unit(
             conn,
             item,
@@ -264,7 +269,7 @@ def submit_practice(
             plan_binding["plan_date"] if plan_binding else None,
             operation_time,
             completed_skills={task["skill"]},
-            update_item_summary=unit_complete,
+            update_item_summary=item_plan_complete,
         )
         final_state = row_to_dict(
             conn.execute(
@@ -279,7 +284,7 @@ def submit_practice(
             else learning_progress_service.review_interval_days(new_skill_score)
         )
         status = learning_progress_service.refresh_item_status(conn, task["item_id"], operation_time)
-        outcome = skill_outcome if unit_complete else None
+        outcome = skill_outcome
     else:
         outcome = None
         interval_days = (

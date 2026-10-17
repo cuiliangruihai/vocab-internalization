@@ -1,11 +1,77 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
 from api import deps
 from api.tests.helpers import fresh_app
 from api.services import daily_plan as daily_plan_service
 from api.services import learning_sets as learning_sets_service
+
+
+def test_mixed_today_queue_groups_prompts_by_skill(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    staff = client.post(
+        "/api/items",
+        json={
+            "text": "staff",
+            "item_type": "word",
+            "meaning_zh": "员工",
+            "primary_skill": "listening",
+            "practice_skills": ["listening", "speaking"],
+        },
+    ).json()
+    other_listening = client.post(
+        "/api/items",
+        json={
+            "text": "listen",
+            "item_type": "word",
+            "meaning_zh": "听",
+            "primary_skill": "listening",
+            "practice_skills": ["listening"],
+        },
+    ).json()
+    started_at = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    from api.services.study_calendar import study_day, study_day_start
+
+    due_at = study_day_start(study_day(datetime.now(timezone.utc)) - timedelta(days=1)).isoformat()
+    with deps.connect() as conn:
+        for item in (staff, other_listening):
+            conn.execute(
+                "UPDATE learning_items SET started_at = ?, status = 'learning', memory_review_count = 1 WHERE id = ?",
+                (started_at, item["id"]),
+            )
+        conn.execute(
+            "UPDATE item_skill_states SET review_count = 1, next_review_at = ? WHERE item_id = ? AND skill IN ('listening', 'speaking')",
+            (due_at, staff["id"]),
+        )
+        conn.execute(
+            "UPDATE item_skill_states SET review_count = 1, next_review_at = ? WHERE item_id = ? AND skill = 'listening'",
+            (due_at, other_listening["id"]),
+        )
+
+    planned = client.get("/api/learning/plan").json()
+    assert {item["id"] for item in planned["review_items"]} == {staff["id"], other_listening["id"]}
+    with deps.connect() as conn:
+        conn.execute(
+            "UPDATE learning_daily_plan_items SET position = 0 WHERE item_id = ? AND plan_kind = 'review'",
+            (staff["id"],),
+        )
+        conn.execute(
+            "UPDATE learning_daily_plan_items SET position = 1 WHERE item_id = ? AND plan_kind = 'review'",
+            (other_listening["id"],),
+        )
+
+    today = client.get("/api/practice/today").json()
+    tasks = today["tasks"]
+    assert [(task["item_text"], task["skill"]) for task in tasks] == [
+        ("staff", "listening"),
+        ("listen", "listening"),
+        ("staff", "speaking"),
+    ]
+    assert today["review_count"] == 3
+    assert today["skill_counts"]["listening"] == 2
+    assert today["skill_counts"]["speaking"] == 1
 
 
 def test_practice_task_keeps_word_card_snapshot_aligned_with_answer(tmp_path, monkeypatch):
@@ -265,10 +331,15 @@ def test_today_summary_query_count_stays_bounded_at_library_scale(tmp_path, monk
         )
         conn.executemany(
             """INSERT INTO learning_daily_plan_items
-               (user_scope, plan_date, item_id, plan_kind, position, prompt_count)
-               VALUES ('anonymous', date('now','+4 hours'), ?, 'new', ?, 1)""",
-            plan_rows,
+               (user_scope, plan_date, item_id, plan_kind, position, prompt_count, planned_skills)
+               VALUES ('anonymous', date('now','+4 hours'), ?, 'new', ?, 1, '[\"reading\"]')""",
+            [(item_id, position) for item_id, position in plan_rows],
         )
+
+    # This fixture represents an already materialized plan for the current inputs.
+    from api.services.plan_versions import input_version
+    with deps.connect() as conn:
+        conn.execute("UPDATE learning_daily_plan_state SET input_version = ?", (input_version(conn, None),))
 
     def fail_rebuild(*_args, **_kwargs):
         raise AssertionError("the dashboard summary should read the existing plan")
@@ -302,6 +373,7 @@ def test_today_summary_query_count_stays_bounded_at_library_scale(tmp_path, monk
                WHERE user_scope = 'anonymous'""",
             (json.dumps([personal_set_id]),),
         )
+        conn.execute("UPDATE learning_daily_plan_state SET input_version = ?", (input_version(conn, None),))
 
     summary, query_count = read_summary_with_query_count()
 

@@ -142,6 +142,10 @@ class LearningPlanSelection(BaseModel):
     selected_learning_set_ids: list[str] | None = Field(default=None, min_length=0, max_length=50)
 
 
+class ItemTermMatches(BaseModel):
+    terms: list[str] = Field(default_factory=list, max_length=500)
+
+
 class ItemUpdate(BaseModel):
     text: str | None = None
     item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] | None = None

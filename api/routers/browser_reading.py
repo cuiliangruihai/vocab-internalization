@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api import deps
+from api.request_diagnostics import collect_request_phases
 from api.routers import auth
 from api.services import browser_reading as browser_reading_service
 from api.services import learning_progress as learning_progress_service
@@ -104,7 +105,8 @@ async def translate_sentence(
                 [link.model_dump() for link in payload.links],
             )
     try:
-        return await anyio.to_thread.run_sync(translate, limiter=_translation_workers)
+        with collect_request_phases("browser_reading_translate"):
+            return await anyio.to_thread.run_sync(translate, limiter=_translation_workers)
     except browser_reading_service.TranslationUnavailable:
         raise HTTPException(status_code=503, detail="翻译服务暂不可用，请稍后重试")
 

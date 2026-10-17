@@ -1,0 +1,801 @@
+id	word	books	category	root_or_base_analysis	prefixes	suffixes	confidence	note
+4001	landing	cet4,cet4-6,ielts	inflectional	land + -ing		ing	high	participle or verbal noun
+4002	landlady	cet4,cet4-6,kaoyan	compound	land + lady			high	transparent components
+4003	landlord	cet4,cet4-6,kaoyan	compound	land + lord			high	transparent components
+4004	landmark	cet4-6,cet6	compound	land + mark			high	transparent components
+4005	landscape	cet4,cet4-6,cet6,ielts	simple_or_opaque	landscape			high	-scape is not a clear current root in this word
+4006	lane	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lane			high	no natural synchronic split
+4007	language	cet4,cet4-6,kaoyan	simple_or_opaque	language			high	no natural synchronic split
+4008	lantern	cet4,cet4-6,kaoyan	simple_or_opaque	lantern			high	no natural synchronic split
+4009	lap	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lap			high	no natural synchronic split
+4010	lapse	ielts,kaoyan	simple_or_opaque	lapse			high	no natural synchronic split
+4011	laptop	kaoyan	compound	lap + top			high	transparent components
+4012	large	cet4,cet4-6,kaoyan	simple_or_opaque	large			high	no natural synchronic split
+4013	largely	cet4,cet4-6,cet6,ielts,kaoyan	derivational	large + -ly		ly	high	transparent present-day formation
+4014	lark	ielts	simple_or_opaque	lark			high	no natural synchronic split
+4015	laser	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	laser			high	no natural synchronic split
+4016	lash	cet4-6,cet6,kaoyan	simple_or_opaque	lash			high	no natural synchronic split
+4017	last	cet4,cet4-6,kaoyan	simple_or_opaque	last			high	no natural synchronic split
+4018	lasting	ielts	inflectional	last + -ing		ing	high	participle/adjectival participle
+4019	late	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	late			high	no natural synchronic split
+4020	lately	cet4,cet4-6,kaoyan	derivational	late + -ly		ly	high	transparent present-day formation
+4021	latent	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	latent			high	no natural synchronic split
+4022	later	cet4,cet4-6,kaoyan	inflectional	late + -er		er	high	comparative form
+4023	lateral	ielts,kaoyan	simple_or_opaque	lateral			high	no natural synchronic split
+4024	lathe	cet4-6,cet6	simple_or_opaque	lathe			high	no natural synchronic split
+4025	latin	cet4,cet4-6,kaoyan	simple_or_opaque	latin			high	no natural synchronic split
+4026	latitude	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	latitude			high	no natural synchronic split
+4027	latter	cet4,cet4-6,kaoyan	simple_or_opaque	latter			high	no natural synchronic split
+4028	lattice	cet4-6,cet6	simple_or_opaque	lattice			high	no natural synchronic split
+4029	laugh	cet4,cet4-6,kaoyan	simple_or_opaque	laugh			high	no natural synchronic split
+4030	laughter	cet4,cet4-6,kaoyan	simple_or_opaque	laughter			high	no natural synchronic split
+4031	launch	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	launch			high	no natural synchronic split
+4032	laundry	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	laundry			high	no natural synchronic split
+4033	lavatory	cet4,cet4-6,kaoyan	simple_or_opaque	lavatory			high	no natural synchronic split
+4034	law	cet4,cet4-6,kaoyan	simple_or_opaque	law			high	no natural synchronic split
+4035	lawn	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lawn			high	no natural synchronic split
+4036	lawsuit	cet4-6,cet6	compound	law + suit			high	transparent components
+4037	lawyer	cet4,cet4-6,kaoyan	uncertain	law + -yer?		yer	low	law-related word; suffix boundary is not fully stable
+4038	lay	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lay			high	no natural synchronic split
+4039	layer	cet4,cet4-6,cet6,ielts,kaoyan	derivational	lay + -er		er	medium	transparent present-day formation
+4040	layman	cet4-6,cet6,kaoyan	compound	lay + man			high	transparent components
+4041	layoff	cet4-6,cet6,kaoyan	compound	lay + off			high	transparent components
+4042	layout	cet4,cet4-6,cet6,ielts,kaoyan	compound	lay + out			high	transparent components
+4043	lazy	cet4,cet4-6,kaoyan	simple_or_opaque	lazy			high	no natural synchronic split
+4044	lead	cet4,cet4-6,kaoyan	simple_or_opaque	lead			high	no natural synchronic split
+4045	leader	cet4,cet4-6	derivational	lead + -er		er	high	transparent present-day formation
+4046	leadership	cet4,cet4-6,ielts,kaoyan	derivational	lead + -er + -ship		er,ship	high	transparent present-day formation
+4047	leading	cet4,cet4-6,ielts,kaoyan	inflectional	lead + -ing		ing	high	participle/adjectival participle
+4048	leaf	cet4,cet4-6,kaoyan	simple_or_opaque	leaf			high	no natural synchronic split
+4049	leaflet	cet4-6,cet6,ielts,kaoyan	derivational	leaf + -let		let	high	transparent present-day formation
+4050	league	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	league			high	no natural synchronic split
+4051	leak	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	leak			high	no natural synchronic split
+4052	leakage	cet4-6,cet6	derivational	leak + -age		age	high	transparent present-day formation
+4053	lean	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lean			high	no natural synchronic split
+4054	leap	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	leap			high	no natural synchronic split
+4055	learn	cet4,cet4-6,kaoyan	simple_or_opaque	learn			high	no natural synchronic split
+4056	learned	cet4,cet4-6,kaoyan	inflectional	learn + -ed		ed	high	past participle/adjectival participle
+4057	learning	cet4,cet4-6,kaoyan	inflectional	learn + -ing		ing	high	participle or verbal noun
+4058	lease	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lease			high	no natural synchronic split
+4059	least	cet4,cet4-6,kaoyan	inflectional	little → least (irregular superlative)			medium	irregular superlative
+4060	leather	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	leather			high	no natural synchronic split
+4061	leave	cet4,cet4-6,kaoyan	simple_or_opaque	leave			high	no natural synchronic split
+4062	lecture	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lecture			high	no natural synchronic split
+4063	left	cet4,cet4-6,kaoyan	inflectional	leave → left (irregular past form)			medium	irregular past form; also a direction word
+4064	leg	cet4,cet4-6,kaoyan	simple_or_opaque	leg			high	no natural synchronic split
+4065	legacy	kaoyan	simple_or_opaque	legacy			high	no natural synchronic split
+4066	legal	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	legal			high	no natural synchronic split
+4067	legalize	cet4-6,cet6	derivational	legal + -ize		ize	high	transparent present-day formation
+4068	legend	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	legend			high	no natural synchronic split
+4069	legendary	ielts	derivational	legend + -ary		ary	high	transparent present-day formation
+4070	legislation	cet4,cet4-6,cet6,ielts,kaoyan	derivational	legislate + -ion		ion	high	transparent present-day formation
+4071	legislator	cet4-6,cet6	derivational	legislate + -or		or	high	transparent present-day formation
+4072	legitimate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	legitimate			high	no natural synchronic split
+4073	leisure	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	leisure			high	no natural synchronic split
+4074	lemon	cet4,cet4-6,kaoyan	simple_or_opaque	lemon			high	no natural synchronic split
+4075	lend	cet4,cet4-6,kaoyan	simple_or_opaque	lend			high	no natural synchronic split
+4076	length	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	length			high	no natural synchronic split
+4077	lengthen	cet4-6,cet6,ielts	derivational	length + -en		en	high	transparent present-day formation
+4078	lengthy	cet4,cet4-6	derivational	length + -y		y	high	transparent present-day formation
+4079	lens	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	lens			high	no natural synchronic split
+4080	leopard	cet4-6,cet6,ielts	simple_or_opaque	leopard			high	no natural synchronic split
+4081	less	cet4,cet4-6,kaoyan	simple_or_opaque	less			high	no natural synchronic split
+4082	lessen	cet4,cet4-6,cet6	derivational	less + -en		en	high	transparent present-day formation
+4083	lesson	cet4,cet4-6,kaoyan	simple_or_opaque	lesson			high	no natural synchronic split
+4084	lest	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	lest			high	no natural synchronic split
+4085	let	cet4,cet4-6,kaoyan	simple_or_opaque	let			high	no natural synchronic split
+4086	letter	cet4,cet4-6,kaoyan	simple_or_opaque	letter			high	no natural synchronic split
+4087	level	cet4,cet4-6,kaoyan	simple_or_opaque	level			high	no natural synchronic split
+4088	lever	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lever			high	no natural synchronic split
+4089	levy	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	levy			high	no natural synchronic split
+4090	liability	cet4,cet4-6,cet6,ielts,kaoyan	derivational	liable + -ity		ity	high	transparent present-day formation
+4091	liable	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	liable			high	no natural synchronic split
+4092	liar	cet4,cet4-6	uncertain	related to lie; no stable suffix spelling			low	possible noun-forming relation, but boundary is not clear
+4093	liberal	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	liberal			high	no natural synchronic split
+4094	liberate	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	liberate			high	no natural synchronic split
+4095	liberation	cet4,cet4-6,cet6	derivational	liberate + -ion		ion	high	transparent present-day formation
+4096	liberty	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	liberty			high	no natural synchronic split
+4097	librarian	cet4,cet4-6,kaoyan	derivational	library + -ian		ian	high	transparent present-day formation
+4098	library	cet4,cet4-6,kaoyan	simple_or_opaque	library			high	no natural synchronic split
+4099	license	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	license			high	no natural synchronic split
+4100	lick	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lick			high	no natural synchronic split
+4101	lid	cet4,cet4-6,kaoyan	simple_or_opaque	lid			high	no natural synchronic split
+4102	lie	cet4,cet4-6,kaoyan	simple_or_opaque	lie			high	no natural synchronic split
+4103	lieutenant	cet4,cet4-6,cet6	simple_or_opaque	lieutenant			high	no natural synchronic split
+4104	life	cet4,cet4-6,kaoyan	simple_or_opaque	life			high	no natural synchronic split
+4105	lifetime	cet4,cet4-6,kaoyan	compound	life + time			high	transparent components
+4106	lift	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lift			high	no natural synchronic split
+4107	light	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	light			high	no natural synchronic split
+4108	lighten	cet4,cet4-6	derivational	light + -en		en	high	transparent present-day formation
+4109	lighter	cet4-6,cet6	uncertain	light + -er?		er	medium	comparative of light or agent noun; category depends on sense
+4110	lightly	cet4,cet4-6	derivational	light + -ly		ly	high	transparent present-day formation
+4111	lightning	cet4,cet4-6,kaoyan	simple_or_opaque	lightning			high	ending is not a present-day suffix here
+4112	like	cet4,cet4-6,kaoyan	simple_or_opaque	like			high	no natural synchronic split
+4113	likelihood	cet4-6,cet6,ielts,kaoyan	derivational	like + -ly + -hood		ly,hood	high	transparent present-day formation
+4114	likely	cet4,cet4-6,kaoyan	derivational	like + -ly		ly	high	transparent present-day formation
+4115	likeness	cet4-6,cet6	derivational	like + -ness		ness	high	transparent present-day formation
+4116	likewise	cet4,cet4-6,ielts,kaoyan	derivational	like + -wise		wise	high	transparent present-day formation
+4117	lily	cet4-6,cet6	simple_or_opaque	lily			high	no natural synchronic split
+4118	limb	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	limb			high	no natural synchronic split
+4119	lime	cet4,cet4-6	simple_or_opaque	lime			high	no natural synchronic split
+4120	limestone	cet4-6,cet6,ielts	compound	lime + stone			high	transparent components
+4121	limit	cet4,cet4-6,kaoyan	simple_or_opaque	limit			high	no natural synchronic split
+4122	limitation	cet4,cet4-6,cet6,kaoyan	derivational	limit + -ation		ation	high	transparent present-day formation
+4123	limited	cet4,cet4-6,kaoyan	inflectional	limit + -ed		ed	high	past participle/adjectival participle
+4124	limousine	ielts	simple_or_opaque	limousine			high	no natural synchronic split
+4125	limp	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	limp			high	no natural synchronic split
+4126	line	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	line			high	no natural synchronic split
+4127	linear	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	linear			high	no natural synchronic split
+4128	linen	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	linen			high	no natural synchronic split
+4129	liner	cet4,cet4-6,cet6,ielts,kaoyan	derivational	line + -er		er	high	transparent present-day formation
+4130	linger	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	linger			high	no natural synchronic split
+4131	linguistic	kaoyan	derivational	linguist + -ic		ic	high	transparent present-day formation
+4132	linguistics	ielts	derivational	linguist + -ics		ics	high	transparent present-day formation
+4133	lining	cet4-6,cet6	inflectional	line + -ing		ing	medium	participle or verbal noun
+4134	link	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	link			high	no natural synchronic split
+4135	lion	cet4,cet4-6,kaoyan	simple_or_opaque	lion			high	no natural synchronic split
+4136	lip	cet4,cet4-6,kaoyan	simple_or_opaque	lip			high	no natural synchronic split
+4137	lipstick	cet4-6,cet6	compound	lip + stick			high	transparent components
+4138	liquid	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	liquid			high	no natural synchronic split
+4139	liquor	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	liquor			high	no natural synchronic split
+4140	list	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	list			high	no natural synchronic split
+4141	listen	cet4,cet4-6,kaoyan	simple_or_opaque	listen			high	no natural synchronic split
+4142	listener	cet4,cet4-6	derivational	listen + -er		er	high	transparent present-day formation
+4143	liter	cet4,cet4-6	simple_or_opaque	liter			high	no natural synchronic split
+4144	literacy	cet4-6,cet6,ielts,kaoyan	derivational	literate + -cy		cy	high	transparent present-day formation
+4145	literal	cet4-6,cet6,ielts	simple_or_opaque	literal			high	no natural synchronic split
+4146	literally	cet4-6,cet6,ielts,kaoyan	derivational	literal + -ly		ly	high	transparent present-day formation
+4147	literary	cet4,cet4-6,cet6,ielts,kaoyan	derivational	literature + -ary		ary	high	transparent present-day formation
+4148	literate	ielts	simple_or_opaque	literate			high	no natural synchronic split
+4149	literature	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	literature			high	no natural synchronic split
+4150	litre	kaoyan	simple_or_opaque	litre			high	no natural synchronic split
+4151	litter	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	litter			high	no natural synchronic split
+4152	little	cet4,cet4-6,kaoyan	simple_or_opaque	little			high	no natural synchronic split
+4153	live	cet4,cet4-6,kaoyan	simple_or_opaque	live			high	no natural synchronic split
+4154	livelihood	ielts	simple_or_opaque	livelihood			high	no natural synchronic split
+4155	lively	cet4,cet4-6,ielts,kaoyan	derivational	live + -ly		ly	high	transparent present-day formation
+4156	liver	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	liver			high	not transparently related to live in current English
+4157	livestock	ielts	compound	live + stock			high	transparent components
+4158	living	cet4,cet4-6,kaoyan	inflectional	live + -ing		ing	high	participle or verbal noun
+4159	living-room	kaoyan	phrase_or_hyphenated	living + room			high	hyphenated compound phrase
+4160	load	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	load			high	no natural synchronic split
+4161	loaf	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	loaf			high	no natural synchronic split
+4162	loan	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	loan			high	no natural synchronic split
+4163	lobby	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lobby			high	no natural synchronic split
+4164	lobbyist	cet4-6,cet6	simple_or_opaque	lobbyist			high	no natural synchronic split
+4165	lobster	ielts	simple_or_opaque	lobster			high	no natural synchronic split
+4166	local	cet4,cet4-6,kaoyan	simple_or_opaque	local			high	no natural synchronic split
+4167	locality	cet4-6,cet6,ielts,kaoyan	derivational	local + -ity		ity	high	transparent present-day formation
+4168	locate	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	locate			high	no natural synchronic split
+4169	location	cet4,cet4-6,cet6,ielts,kaoyan	derivational	locate + -ion		ion	high	transparent present-day formation
+4170	lock	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lock			high	no natural synchronic split
+4171	locker	kaoyan	derivational	lock + -er		er	high	transparent present-day formation
+4172	locomotive	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	locomotive			high	no natural synchronic split
+4173	locust	cet4-6,cet6,ielts	simple_or_opaque	locust			high	no natural synchronic split
+4174	lodge	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lodge			high	no natural synchronic split
+4175	lodging	cet4-6,cet6,ielts	derivational	lodge + -ing		ing	medium	noun denoting a place to stay
+4176	lofty	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lofty			high	no natural synchronic split
+4177	log	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	log			high	no natural synchronic split
+4178	logic	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	logic			high	no natural synchronic split
+4179	logical	cet4,cet4-6,cet6,ielts,kaoyan	derivational	logic + -al		al	high	transparent present-day formation
+4180	logically	cet4,cet4-6	derivational	logical + -ly		ly	high	transparent present-day formation
+4181	lonely	cet4,cet4-6,kaoyan	derivational	lone + -ly		ly	high	transparent present-day formation
+4182	long	cet4,cet4-6,kaoyan	simple_or_opaque	long			high	no natural synchronic split
+4183	longevity	cet4-6,cet6,ielts	simple_or_opaque	longevity			high	no natural synchronic split
+4184	longing	cet4-6,cet6	inflectional	long + -ing		ing	medium	participle or verbal noun
+4185	longitude	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	longitude			high	no natural synchronic split
+4186	look	cet4,cet4-6,kaoyan	simple_or_opaque	look			high	no natural synchronic split
+4187	loom	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	loom			high	no natural synchronic split
+4188	loop	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	loop			high	no natural synchronic split
+4189	loose	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	loose			high	no natural synchronic split
+4190	loosely	cet4-6,cet6	derivational	loose + -ly		ly	high	transparent present-day formation
+4191	loosen	cet4,cet4-6,cet6,ielts,kaoyan	derivational	loose + -en		en	high	transparent present-day formation
+4192	lord	cet4,cet4-6,kaoyan	simple_or_opaque	lord			high	no natural synchronic split
+4193	lorry	cet4,cet4-6,kaoyan	simple_or_opaque	lorry			high	no natural synchronic split
+4194	lose	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lose			high	no natural synchronic split
+4195	loss	cet4,cet4-6,kaoyan	simple_or_opaque	loss			high	no natural synchronic split
+4196	lot	cet4,cet4-6,kaoyan	simple_or_opaque	lot			high	no natural synchronic split
+4197	lottery	ielts,kaoyan	simple_or_opaque	lottery			high	no natural synchronic split
+4198	loud	cet4,cet4-6,kaoyan	simple_or_opaque	loud			high	no natural synchronic split
+4199	loudspeaker	cet4,cet4-6,kaoyan	compound	loud + speaker			high	transparent components
+4200	lounge	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lounge			high	no natural synchronic split
+4201	love	cet4,cet4-6,kaoyan	simple_or_opaque	love			high	no natural synchronic split
+4202	lovely	cet4,cet4-6,kaoyan	derivational	love + -ly		ly	high	transparent present-day formation
+4203	lover	cet4,cet4-6,kaoyan	derivational	love + -er		er	high	transparent present-day formation
+4204	low	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	low			high	no natural synchronic split
+4205	lower	cet4,cet4-6,kaoyan	uncertain	low + -er?		er	medium	comparative of low or verb meaning to reduce; category depends on sense
+4206	loyal	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	loyal			high	no natural synchronic split
+4207	loyalty	cet4,cet4-6,cet6,kaoyan	derivational	loyal + -ty		ty	high	transparent present-day formation
+4208	lubricate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lubricate			high	no natural synchronic split
+4209	luck	cet4,cet4-6,kaoyan	simple_or_opaque	luck			high	no natural synchronic split
+4210	lucky	cet4,cet4-6,kaoyan	derivational	luck + -y		y	high	transparent present-day formation
+4211	luggage	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	luggage			high	no natural synchronic split
+4212	lumber	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	lumber			high	no natural synchronic split
+4213	luminous	cet4-6,cet6,ielts	simple_or_opaque	luminous			high	no natural synchronic split
+4214	lump	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lump			high	no natural synchronic split
+4215	lunar	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	lunar			high	no natural synchronic split
+4216	lunch	cet4,cet4-6,kaoyan	simple_or_opaque	lunch			high	no natural synchronic split
+4217	luncheon	cet4-6,cet6	simple_or_opaque	luncheon			high	no natural synchronic split
+4218	lung	cet4,cet4-6,kaoyan	simple_or_opaque	lung			high	no natural synchronic split
+4219	lure	cet4-6,cet6,kaoyan	simple_or_opaque	lure			high	no natural synchronic split
+4220	luxurious	cet4-6,cet6,ielts	derivational	luxury + -ous		ous	high	transparent present-day formation
+4221	luxury	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	luxury			high	no natural synchronic split
+4222	machine	cet4,cet4-6,kaoyan	simple_or_opaque	machine			high	no natural synchronic split
+4223	machinery	cet4,cet4-6,cet6,kaoyan	derivational	machine + -ery		ery	high	transparent present-day formation
+4224	mackintosh	ielts	simple_or_opaque	mackintosh			high	no natural synchronic split
+4225	mad	cet4,cet4-6,kaoyan	simple_or_opaque	mad			high	no natural synchronic split
+4226	madam	cet4,cet4-6	simple_or_opaque	madam			high	no natural synchronic split
+4227	madame	kaoyan	simple_or_opaque	madame			high	no natural synchronic split
+4228	magazine	cet4,cet4-6,kaoyan	simple_or_opaque	magazine			high	no natural synchronic split
+4229	magic	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	magic			high	no natural synchronic split
+4230	magician	cet4-6,cet6,ielts	derivational	magic + -ian		ian	high	transparent present-day formation
+4231	magistrate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	magistrate			high	no natural synchronic split
+4232	magnet	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	magnet			high	no natural synchronic split
+4233	magnetic	cet4,cet4-6,cet6,ielts,kaoyan	derivational	magnet + -ic		ic	high	transparent present-day formation
+4234	magnetism	cet4-6,cet6,ielts	derivational	magnet + -ism		ism	high	transparent present-day formation
+4235	magnificent	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	magnificent			high	no natural synchronic split
+4236	magnify	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	magnify			high	no natural synchronic split
+4237	magnitude	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	magnitude			high	no natural synchronic split
+4238	maid	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	maid			high	no natural synchronic split
+4239	maiden	cet4-6,cet6,kaoyan	simple_or_opaque	maiden			high	no natural synchronic split
+4240	mail	cet4,cet4-6,kaoyan	simple_or_opaque	mail			high	no natural synchronic split
+4241	main	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	main			high	no natural synchronic split
+4242	mainframe	cet4,cet4-6	compound	main + frame			high	transparent components
+4243	mainland	cet4,cet4-6,kaoyan	compound	main + land			high	transparent components
+4244	mainly	cet4,cet4-6	derivational	main + -ly		ly	high	transparent present-day formation
+4245	mainstream	cet4,cet4-6	compound	main + stream			high	transparent components
+4246	maintain	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	maintain			high	no natural synchronic split
+4247	maintenance	cet4,cet4-6,cet6,ielts,kaoyan	derivational	maintain + -ance		ance	high	transparent present-day formation
+4248	maize	ielts	simple_or_opaque	maize			high	no natural synchronic split
+4249	majesty	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	majesty			high	no natural synchronic split
+4250	major	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	major			high	no natural synchronic split
+4251	majority	cet4,cet4-6,cet6,ielts,kaoyan	derivational	major + -ity		ity	high	transparent present-day formation
+4252	make	cet4,cet4-6,kaoyan	simple_or_opaque	make			high	no natural synchronic split
+4253	makeup	cet4,cet4-6,cet6	compound	make + up			high	transparent components
+4254	malady	ielts	simple_or_opaque	malady			high	no natural synchronic split
+4255	malaise	ielts	simple_or_opaque	malaise			high	no natural synchronic split
+4256	male	cet4,cet4-6,kaoyan	simple_or_opaque	male			high	no natural synchronic split
+4257	malfunction	cet4,cet4-6	derivational	mal- + function	mal		high	transparent present-day formation
+4258	malice	cet4-6,cet6,ielts	simple_or_opaque	malice			high	no natural synchronic split
+4259	malicious	cet4-6,cet6,ielts	derivational	malice + -ious		ious	high	transparent present-day formation
+4260	malignant	kaoyan	derivational	malign + -ant		ant	high	transparent present-day formation
+4261	mall	cet4-6,cet6	simple_or_opaque	mall			high	no natural synchronic split
+4262	mammal	cet4-6,cet6,kaoyan	simple_or_opaque	mammal			high	no natural synchronic split
+4263	man	cet4,cet4-6,kaoyan	simple_or_opaque	man			high	no natural synchronic split
+4264	manage	cet4,cet4-6,kaoyan	simple_or_opaque	manage			high	no natural synchronic split
+4265	management	cet4,cet4-6,cet6,kaoyan	derivational	manage + -ment		ment	high	transparent present-day formation
+4266	manager	cet4,cet4-6,kaoyan	derivational	manage + -er		er	high	transparent present-day formation
+4267	maneuver	cet4-6,cet6,kaoyan	simple_or_opaque	maneuver			high	no natural synchronic split
+4268	manifest	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	manifest			high	no natural synchronic split
+4269	manifestation	ielts	derivational	manifest + -ation		ation	high	transparent present-day formation
+4270	manifesto	ielts	simple_or_opaque	manifesto			high	no natural synchronic split
+4271	manipulate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	manipulate			high	no natural synchronic split
+4272	mankind	cet4,cet4-6,kaoyan	compound	man + kind			high	transparent components
+4273	manly	cet4,cet4-6	derivational	man + -ly		ly	high	transparent present-day formation
+4274	manner	cet4,cet4-6,kaoyan	simple_or_opaque	manner			high	no natural synchronic split
+4275	mansion	cet4-6,cet6,ielts	simple_or_opaque	mansion			high	no natural synchronic split
+4276	manual	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	manual			high	no natural synchronic split
+4277	manufacture	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	manufacture			high	no natural synchronic split
+4278	manufacturer	cet4,cet4-6,cet6	derivational	manufacture + -er		er	high	transparent present-day formation
+4279	manuscript	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	manuscript			high	no natural synchronic split
+4280	many	cet4,cet4-6,kaoyan	simple_or_opaque	many			high	no natural synchronic split
+4281	map	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	map			high	no natural synchronic split
+4282	maple	cet4-6,cet6,ielts	simple_or_opaque	maple			high	no natural synchronic split
+4283	marble	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	marble			high	no natural synchronic split
+4284	march	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	march			high	no natural synchronic split
+4285	margin	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	margin			high	no natural synchronic split
+4286	marginal	cet4-6,cet6,ielts,kaoyan	derivational	margin + -al		al	high	transparent present-day formation
+4287	marginalize	cet4,cet4-6	derivational	marginal + -ize		ize	high	transparent present-day formation
+4288	marine	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	marine			high	no natural synchronic split
+4289	mariner	ielts	simple_or_opaque	mariner			high	no natural synchronic split
+4290	marital	kaoyan	simple_or_opaque	marital			high	no natural synchronic split
+4291	mark	cet4,cet4-6,kaoyan	simple_or_opaque	mark			high	no natural synchronic split
+4292	marked	ielts	inflectional	mark + -ed		ed	high	past participle/adjectival participle
+4293	markedly	cet4-6,cet6	derivational	marked + -ly		ly	high	transparent present-day formation
+4294	market	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	market			high	no natural synchronic split
+4295	marriage	cet4,cet4-6,kaoyan	derivational	marry + -age		age	high	transparent present-day formation
+4296	married	cet4,cet4-6,kaoyan	inflectional	marry + -ed		ed	high	past participle/adjectival participle
+4297	marry	cet4,cet4-6,kaoyan	simple_or_opaque	marry			high	no natural synchronic split
+4298	mars	cet4-6,cet6	simple_or_opaque	mars			high	no natural synchronic split
+4299	marsh	cet4-6,cet6,ielts	simple_or_opaque	marsh			high	no natural synchronic split
+4300	marshal	cet4-6,cet6,ielts	simple_or_opaque	marshal			high	no natural synchronic split
+4301	martyr	cet4-6,cet6,ielts	simple_or_opaque	martyr			high	no natural synchronic split
+4302	marvel	cet4-6,cet6,ielts	simple_or_opaque	marvel			high	no natural synchronic split
+4303	marvellous	cet4,cet4-6	derivational	marvel + -ous		ous	high	transparent present-day formation
+4304	marvelous	cet4,cet4-6,kaoyan	derivational	marvel + -ous		ous	high	transparent present-day formation
+4305	marxism	cet4,cet4-6	derivational	Marx + -ism		ism	high	transparent present-day formation
+4306	marxist	cet4,cet4-6,kaoyan	derivational	Marx + -ist		ist	high	transparent present-day formation
+4307	masculine	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	masculine			high	no natural synchronic split
+4308	mask	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mask			high	no natural synchronic split
+4309	mass	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mass			high	no natural synchronic split
+4310	massacre	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	massacre			high	no natural synchronic split
+4311	massive	cet4,cet4-6,cet6,ielts,kaoyan	derivational	mass + -ive		ive	high	transparent present-day formation
+4312	mast	cet4-6,cet6,ielts	simple_or_opaque	mast			high	no natural synchronic split
+4313	master	cet4,cet4-6,kaoyan	simple_or_opaque	master			high	no natural synchronic split
+4314	masterpiece	cet4,cet4-6,cet6,ielts,kaoyan	compound	master + piece			high	transparent components
+4315	mat	cet4,cet4-6,kaoyan	simple_or_opaque	mat			high	no natural synchronic split
+4316	match	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	match			high	no natural synchronic split
+4317	mate	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mate			high	no natural synchronic split
+4318	material	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	material			high	no natural synchronic split
+4319	materialism	cet4,cet4-6,cet6,ielts	derivational	material + -ism		ism	high	transparent present-day formation
+4320	materialize	cet4-6,cet6	derivational	material + -ize		ize	high	transparent present-day formation
+4321	mathematical	cet4,cet4-6,kaoyan	derivational	mathematics + -al		al	high	transparent present-day formation
+4322	mathematics	cet4,cet4-6,ielts	simple_or_opaque	mathematics			high	stable lexical form; no clear present-day split
+4323	maths	cet4,cet4-6,kaoyan	inflectional	math + -s		s	medium	British plural form
+4324	matter	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	matter			high	no natural synchronic split
+4325	mattress	ielts	simple_or_opaque	mattress			high	no natural synchronic split
+4326	mature	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mature			high	no natural synchronic split
+4327	maturity	cet4-6,cet6,ielts	derivational	mature + -ity		ity	high	transparent present-day formation
+4328	maximum	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	maximum			high	no natural synchronic split
+4329	may	cet4,cet4-6,kaoyan	simple_or_opaque	may			high	no natural synchronic split
+4330	maybe	cet4,cet4-6,kaoyan	compound	may + be			high	transparent components
+4331	mayor	cet4,cet4-6,kaoyan	simple_or_opaque	mayor			high	no natural synchronic split
+4332	me	cet4,cet4-6,kaoyan	simple_or_opaque	me			high	no natural synchronic split
+4333	meadow	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	meadow			high	no natural synchronic split
+4334	meal	cet4,cet4-6,kaoyan	simple_or_opaque	meal			high	no natural synchronic split
+4335	mean	cet4,cet4-6,kaoyan	simple_or_opaque	mean			high	no natural synchronic split
+4336	meaning	cet4,cet4-6,kaoyan	inflectional	mean + -ing		ing	medium	participle or verbal noun
+4337	means	cet4,cet4-6,kaoyan	simple_or_opaque	means			high	whole lexical noun; not a regular plural here
+4338	meantime	cet4,cet4-6,kaoyan	compound	mean + time			high	transparent components
+4339	meanwhile	cet4,cet4-6,kaoyan	compound	mean + while			high	transparent components
+4340	measurable	cet4,cet4-6	derivational	measure + -able		able	high	transparent present-day formation
+4341	measure	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	measure			high	no natural synchronic split
+4342	measurement	cet4,cet4-6,cet6	derivational	measure + -ment		ment	high	transparent present-day formation
+4343	meat	cet4,cet4-6,kaoyan	simple_or_opaque	meat			high	no natural synchronic split
+4344	mechanic	cet4,cet4-6,kaoyan	simple_or_opaque	mechanic			high	no natural synchronic split
+4345	mechanical	cet4,cet4-6,cet6,ielts,kaoyan	derivational	mechanic + -al		al	high	transparent present-day formation
+4346	mechanically	cet4,cet4-6	derivational	mechanical + -ly		ly	high	transparent present-day formation
+4347	mechanics	cet4,cet4-6,cet6,ielts	simple_or_opaque	mechanics			high	no natural synchronic split
+4348	mechanism	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mechanism			high	no natural synchronic split
+4349	medal	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	medal			high	no natural synchronic split
+4350	media	cet4,cet4-6	simple_or_opaque	media			high	no natural synchronic split
+4351	mediate	cet4-6,cet6	simple_or_opaque	mediate			high	no natural synchronic split
+4352	medical	cet4,cet4-6,kaoyan	derivational	medic + -al		al	high	transparent present-day formation
+4353	medication	cet4,cet4-6,cet6	derivational	medicate + -ion		ion	high	transparent present-day formation
+4354	medicine	cet4,cet4-6,kaoyan	simple_or_opaque	medicine			high	no natural synchronic split
+4355	medieval	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	medieval			high	no natural synchronic split
+4356	meditate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	meditate			high	no natural synchronic split
+4357	meditation	ielts,kaoyan	derivational	meditate + -ion		ion	high	transparent present-day formation
+4358	mediterranean	cet4,cet4-6	simple_or_opaque	mediterranean			high	no natural synchronic split
+4359	medium	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	medium			high	no natural synchronic split
+4360	meek	ielts	simple_or_opaque	meek			high	no natural synchronic split
+4361	meet	cet4,cet4-6,kaoyan	simple_or_opaque	meet			high	no natural synchronic split
+4362	meeting	cet4,cet4-6,kaoyan	inflectional	meet + -ing		ing	medium	participle or verbal noun
+4363	melancholy	cet4-6,cet6,ielts	simple_or_opaque	melancholy			high	no natural synchronic split
+4364	melody	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	melody			high	no natural synchronic split
+4365	melon	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	melon			high	no natural synchronic split
+4366	melt	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	melt			high	no natural synchronic split
+4367	member	cet4,cet4-6,kaoyan	simple_or_opaque	member			high	no natural synchronic split
+4368	membership	cet4,cet4-6,cet6,kaoyan	derivational	member + -ship		ship	high	transparent present-day formation
+4369	memo	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	memo			high	no natural synchronic split
+4370	memorable	cet4-6,cet6	derivational	remember + -able		able	high	transparent present-day formation
+4371	memorandum	cet4-6,cet6	simple_or_opaque	memorandum			high	no natural synchronic split
+4372	memorial	cet4,cet4-6,ielts,kaoyan	derivational	memory + -al		al	high	transparent present-day formation
+4373	memorize	cet4,cet4-6,cet6,ielts	derivational	memory + -ize		ize	high	transparent present-day formation
+4374	memory	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	memory			high	no natural synchronic split
+4375	menace	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	menace			high	no natural synchronic split
+4376	mend	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mend			high	no natural synchronic split
+4377	mental	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mental			high	no natural synchronic split
+4378	mentality	ielts	derivational	mental + -ity		ity	high	transparent present-day formation
+4379	mention	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mention			high	no natural synchronic split
+4380	menu	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	menu			high	no natural synchronic split
+4381	mercantile	ielts	simple_or_opaque	mercantile			high	no natural synchronic split
+4382	merchandise	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	merchandise			high	no natural synchronic split
+4383	merchant	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	merchant			high	no natural synchronic split
+4384	merciful	cet4-6,cet6	derivational	mercy + -ful		ful	high	transparent present-day formation
+4385	mercury	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mercury			high	no natural synchronic split
+4386	mercy	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mercy			high	no natural synchronic split
+4387	mere	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mere			high	no natural synchronic split
+4388	merely	cet4,cet4-6,cet6,kaoyan	derivational	mere + -ly		ly	high	transparent present-day formation
+4389	merge	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	merge			high	no natural synchronic split
+4390	merit	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	merit			high	no natural synchronic split
+4391	mermaid	ielts	simple_or_opaque	mermaid			high	no natural synchronic split
+4392	merry	cet4,cet4-6,kaoyan	simple_or_opaque	merry			high	no natural synchronic split
+4393	mesh	cet4-6,cet6,ielts	simple_or_opaque	mesh			high	no natural synchronic split
+4394	mess	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mess			high	no natural synchronic split
+4395	message	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	message			high	no natural synchronic split
+4396	messenger	cet4,cet4-6,cet6,kaoyan	derivational	message + -er		er	high	transparent present-day formation
+4397	metabolic	cet4-6,cet6	simple_or_opaque	metabolic			high	no natural synchronic split
+4398	metal	cet4,cet4-6,kaoyan	simple_or_opaque	metal			high	no natural synchronic split
+4399	metallic	cet4-6,cet6,ielts	derivational	metal + -ic		ic	high	transparent present-day formation
+4400	metallurgy	cet4-6,cet6	simple_or_opaque	metallurgy			high	no natural synchronic split
+4401	metaphor	kaoyan	simple_or_opaque	metaphor			high	no natural synchronic split
+4402	meter	cet4,cet4-6	simple_or_opaque	meter			high	no natural synchronic split
+4403	method	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	method			high	no natural synchronic split
+4404	methodology	ielts	derivational	method + -ology		ology	high	transparent present-day formation
+4405	meticulous	ielts	simple_or_opaque	meticulous			high	no natural synchronic split
+4406	metre	cet4,cet4-6,kaoyan	simple_or_opaque	metre			high	no natural synchronic split
+4407	metric	cet4,cet4-6,ielts,kaoyan	derivational	metre + -ic		ic	high	transparent present-day formation
+4408	metropolitan	cet4-6,cet6,ielts,kaoyan	derivational	metropolis + -an		an	high	transparent present-day formation
+4409	microcomputer	cet4,cet4-6	derivational	micro- + computer	micro		high	productive size-related prefix
+4410	microphone	cet4,cet4-6,kaoyan	derivational	micro- + phone	micro		high	productive size-related prefix
+4411	microprocessor	cet4-6,cet6	derivational	micro- + processor	micro		high	productive size-related prefix
+4412	microscope	cet4,cet4-6,ielts,kaoyan	derivational	micro- + scope	micro		high	productive size-related prefix
+4413	microscopic	cet4-6,cet6	derivational	microscope + -ic		ic	high	transparent present-day formation
+4414	microwave	cet4-6,cet6,ielts	derivational	micro- + wave	micro		high	productive size-related prefix
+4415	midday	cet4,cet4-6	compound	mid + day			high	transparent components
+4416	middle	cet4,cet4-6,kaoyan	simple_or_opaque	middle			high	no natural synchronic split
+4417	midnight	cet4,cet4-6	compound	mid + night			high	transparent components
+4418	midst	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	midst			high	no natural synchronic split
+4419	might	cet4,cet4-6,kaoyan	simple_or_opaque	might			high	no natural synchronic split
+4420	mighty	cet4-6,cet6,ielts	derivational	might + -y		y	high	transparent present-day formation
+4421	migrant	cet4-6,cet6,ielts	derivational	migrate + -ant		ant	high	transparent present-day formation
+4422	migrate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	migrate			high	no natural synchronic split
+4423	migration	cet4,cet4-6,cet6,ielts	derivational	migrate + -ion		ion	high	transparent present-day formation
+4424	mild	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mild			high	no natural synchronic split
+4425	mile	cet4,cet4-6,kaoyan	simple_or_opaque	mile			high	no natural synchronic split
+4426	milestone	cet4-6,cet6,ielts	compound	mile + stone			high	transparent components
+4427	militant	cet4-6,cet6,kaoyan	simple_or_opaque	militant			high	no natural synchronic split
+4428	military	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	military			high	no natural synchronic split
+4429	milk	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	milk			high	no natural synchronic split
+4430	milky	cet4-6,cet6	derivational	milk + -y		y	high	transparent present-day formation
+4431	mill	cet4,cet4-6,kaoyan	simple_or_opaque	mill			high	no natural synchronic split
+4432	miller	ielts	derivational	mill + -er		er	high	transparent present-day formation
+4433	millimeter	kaoyan	simple_or_opaque	millimeter			high	no natural synchronic split
+4434	millimetre	cet4,cet4-6	simple_or_opaque	millimetre			high	no natural synchronic split
+4435	million	cet4,cet4-6,kaoyan	simple_or_opaque	million			high	no natural synchronic split
+4436	millionaire	cet4-6,cet6,ielts,kaoyan	derivational	million + -aire		aire	high	transparent present-day formation
+4437	mince	ielts	simple_or_opaque	mince			high	no natural synchronic split
+4438	mind	cet4,cet4-6,kaoyan	simple_or_opaque	mind			high	no natural synchronic split
+4439	mine	cet4,cet4-6,kaoyan	simple_or_opaque	mine			high	no natural synchronic split
+4440	miner	cet4,cet4-6	derivational	mine + -er		er	high	transparent present-day formation
+4441	mineral	cet4,cet4-6,kaoyan	simple_or_opaque	mineral			high	no natural synchronic split
+4442	mingle	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mingle			high	no natural synchronic split
+4443	miniature	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	miniature			high	no natural synchronic split
+4444	minibus	cet4-6,cet6	derivational	mini- + bus	mini		high	productive size-related prefix
+4445	minimal	cet4-6,cet6	derivational	minimum + -al		al	high	transparent present-day formation
+4446	minimize	cet4,cet4-6,cet6,ielts,kaoyan	derivational	minimum + -ize		ize	high	transparent present-day formation
+4447	minimum	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	minimum			high	no natural synchronic split
+4448	mining	cet4-6,cet6	derivational	mine + -ing		ing	high	transparent present-day formation
+4449	minister	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	minister			high	no natural synchronic split
+4450	ministry	cet4,cet4-6,ielts,kaoyan	derivational	minister + -y		y	high	transparent present-day formation
+4451	minor	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	minor			high	no natural synchronic split
+4452	minority	cet4,cet4-6,cet6,ielts,kaoyan	derivational	minor + -ity		ity	high	transparent present-day formation
+4453	mint	cet4-6,cet6	simple_or_opaque	mint			high	no natural synchronic split
+4454	minus	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	minus			high	no natural synchronic split
+4455	minute	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	minute			high	no natural synchronic split
+4456	miracle	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	miracle			high	no natural synchronic split
+4457	miraculous	ielts	derivational	miracle + -ous		ous	high	transparent present-day formation
+4458	mirror	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mirror			high	no natural synchronic split
+4459	miscalculation	cet4,cet4-6	derivational	mis- + calculation	mis		high	transparent present-day formation
+4460	miscarriage	ielts	derivational	mis- + carry + -age	mis	age	high	transparent present-day formation
+4461	mischief	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mischief			high	no natural synchronic split
+4462	misconception	cet4,cet4-6	derivational	mis- + conception	mis		high	transparent present-day formation
+4463	miser	cet4-6,cet6	simple_or_opaque	miser			high	no natural synchronic split
+4464	miserable	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	miserable			high	no natural synchronic split
+4465	misery	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	misery			high	no natural synchronic split
+4466	misfortune	cet4-6,cet6,ielts,kaoyan	derivational	mis- + fortune	mis		high	transparent present-day formation
+4467	misgiving	ielts	simple_or_opaque	misgiving			high	no natural synchronic split
+4468	misguide	cet4,cet4-6	derivational	mis- + guide	mis		high	transparent present-day formation
+4469	misguided	cet4,cet4-6	mixed	mis- + guide + -ed	mis	ed	high	negative prefix plus participial form
+4470	mishap	ielts	simple_or_opaque	mishap			high	no natural synchronic split
+4471	misinterpret	cet4-6,cet6	derivational	mis- + interpret	mis		high	transparent present-day formation
+4472	mislead	cet4,cet4-6,ielts,kaoyan	derivational	mis- + lead	mis		high	transparent present-day formation
+4473	misled	cet4-6,cet6	inflectional	mislead → misled (irregular past form)			medium	irregular past form
+4474	mismanagement	cet4-6,cet6	derivational	mis- + management	mis		high	transparent present-day formation
+4475	miss	cet4,cet4-6,kaoyan	simple_or_opaque	miss			high	no natural synchronic split
+4476	missile	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	missile			high	no natural synchronic split
+4477	missing	cet4,cet4-6,kaoyan	inflectional	miss + -ing		ing	high	participle/adjectival participle
+4478	mission	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mission			high	no natural synchronic split
+4479	missionary	cet4-6,cet6,kaoyan	derivational	mission + -ary		ary	high	transparent present-day formation
+4480	mist	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mist			high	no natural synchronic split
+4481	mistake	cet4,cet4-6,kaoyan	derivational	mis- + take	mis		high	transparent present-day formation
+4482	mister	cet4,cet4-6	simple_or_opaque	mister			high	no natural synchronic split
+4483	mistress	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mistress			high	no natural synchronic split
+4484	misunderstand	cet4,cet4-6,kaoyan	derivational	mis- + understand	mis		high	transparent present-day formation
+4485	mitten	cet4-6,cet6	simple_or_opaque	mitten			high	no natural synchronic split
+4486	mix	cet4,cet4-6,kaoyan	simple_or_opaque	mix			high	no natural synchronic split
+4487	mixer	cet4-6,cet6	derivational	mix + -er		er	high	transparent present-day formation
+4488	mixture	cet4,cet4-6,kaoyan	derivational	mix + -ure		ure	high	transparent present-day formation
+4489	moan	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	moan			high	no natural synchronic split
+4490	mob	cet4-6,cet6,kaoyan	simple_or_opaque	mob			high	no natural synchronic split
+4491	mobile	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mobile			high	no natural synchronic split
+4492	mobility	cet4-6,cet6	derivational	mobile + -ity		ity	high	transparent present-day formation
+4493	mobilize	cet4-6,cet6,ielts,kaoyan	derivational	mobile + -ize		ize	high	transparent present-day formation
+4494	mock	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mock			high	no natural synchronic split
+4495	mode	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mode			high	no natural synchronic split
+4496	model	cet4,cet4-6,kaoyan	simple_or_opaque	model			high	no natural synchronic split
+4497	moderate	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	moderate			high	no natural synchronic split
+4498	moderately	cet4-6,cet6	derivational	moderate + -ly		ly	high	transparent present-day formation
+4499	modern	cet4,cet4-6,kaoyan	simple_or_opaque	modern			high	no natural synchronic split
+4500	modernization	cet4,cet4-6,kaoyan	derivational	modern + -ize + -ation		ize,ation	high	transparent present-day formation
+4501	modernize	cet4-6,cet6	derivational	modern + -ize		ize	high	transparent present-day formation
+4502	modest	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	modest			high	no natural synchronic split
+4503	modesty	cet4-6,cet6	derivational	modest + -y		y	high	transparent present-day formation
+4504	modification	cet4-6,cet6,ielts	derivational	modify + -ation		ation	high	transparent present-day formation
+4505	modify	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	modify			high	no natural synchronic split
+4506	modulate	cet4-6,cet6,ielts	simple_or_opaque	modulate			high	no natural synchronic split
+4507	module	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	module			high	no natural synchronic split
+4508	moist	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	moist			high	no natural synchronic split
+4509	moisture	cet4,cet4-6,ielts,kaoyan	uncertain	related to moist; ending is not a clear current suffix			medium	no stable synchronic suffix boundary
+4510	mold	cet4,cet4-6	simple_or_opaque	mold			high	no natural synchronic split
+4511	molecular	cet4-6,cet6,ielts	derivational	molecule + -ar		ar	high	transparent present-day formation
+4512	molecule	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	molecule			high	no natural synchronic split
+4513	moment	cet4,cet4-6,kaoyan	simple_or_opaque	moment			high	no natural synchronic split
+4514	momentary	cet4-6,cet6,ielts	derivational	moment + -ary		ary	high	transparent present-day formation
+4515	momentous	ielts	derivational	moment + -ous		ous	high	transparent present-day formation
+4516	momentum	cet4-6,cet6,kaoyan	simple_or_opaque	momentum			high	no natural synchronic split
+4517	monarch	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	monarch			high	no natural synchronic split
+4518	monastery	ielts	simple_or_opaque	monastery			high	no natural synchronic split
+4519	monday	cet4,cet4-6,kaoyan	simple_or_opaque	monday			high	no natural synchronic split
+4520	monetary	cet4-6,cet6,ielts,kaoyan	derivational	money + -ary		ary	high	transparent present-day formation
+4521	money	cet4,cet4-6,kaoyan	simple_or_opaque	money			high	no natural synchronic split
+4522	monitor	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	monitor			high	no natural synchronic split
+4523	monk	cet4-6,cet6	simple_or_opaque	monk			high	no natural synchronic split
+4524	monkey	cet4,cet4-6,kaoyan	simple_or_opaque	monkey			high	no natural synchronic split
+4525	monopolize	cet4-6,cet6,ielts	derivational	monopoly + -ize		ize	high	transparent present-day formation
+4526	monopoly	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	monopoly			high	no natural synchronic split
+4527	monotonous	ielts,kaoyan	derivational	monotony + -ous		ous	high	transparent present-day formation
+4528	monotony	ielts	simple_or_opaque	monotony			high	no natural synchronic split
+4529	monster	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	monster			high	no natural synchronic split
+4530	monstrous	cet4-6,cet6,ielts	derivational	monster + -ous		ous	high	transparent present-day formation
+4531	month	cet4,cet4-6,kaoyan	simple_or_opaque	month			high	no natural synchronic split
+4532	monthly	cet4,cet4-6,kaoyan	derivational	month + -ly		ly	high	transparent present-day formation
+4533	monument	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	monument			high	no natural synchronic split
+4534	monumental	ielts	derivational	monument + -al		al	high	transparent present-day formation
+4535	mood	cet4,cet4-6,kaoyan	simple_or_opaque	mood			high	no natural synchronic split
+4536	moon	cet4,cet4-6,kaoyan	simple_or_opaque	moon			high	no natural synchronic split
+4537	moor	cet4-6,cet6,ielts	simple_or_opaque	moor			high	no natural synchronic split
+4538	mop	cet4-6,cet6	simple_or_opaque	mop			high	no natural synchronic split
+4539	moral	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	moral			high	no natural synchronic split
+4540	morale	ielts	simple_or_opaque	morale			high	no natural synchronic split
+4541	morality	cet4-6,cet6,ielts,kaoyan	derivational	moral + -ity		ity	high	transparent present-day formation
+4542	more	cet4,cet4-6,kaoyan	simple_or_opaque	more			high	no natural synchronic split
+4543	moreover	cet4,cet4-6,cet6,ielts,kaoyan	compound	more + over			high	transparent components
+4544	morning	cet4,cet4-6,kaoyan	simple_or_opaque	morning			high	no natural synchronic split
+4545	mortal	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mortal			high	no natural synchronic split
+4546	mortality	cet4-6,cet6	derivational	mortal + -ity		ity	high	transparent present-day formation
+4547	mortgage	cet4-6,cet6,kaoyan	simple_or_opaque	mortgage			high	no natural synchronic split
+4548	mosaic	kaoyan	simple_or_opaque	mosaic			high	no natural synchronic split
+4549	moslem	cet4-6,cet6	simple_or_opaque	moslem			high	no natural synchronic split
+4550	mosque	cet4-6,cet6	simple_or_opaque	mosque			high	no natural synchronic split
+4551	mosquito	cet4,cet4-6,kaoyan	simple_or_opaque	mosquito			high	no natural synchronic split
+4552	moss	cet4-6,cet6,kaoyan	simple_or_opaque	moss			high	no natural synchronic split
+4553	most	cet4,cet4-6,kaoyan	simple_or_opaque	most			high	no natural synchronic split
+4554	mostly	cet4,cet4-6,kaoyan	derivational	most + -ly		ly	high	transparent present-day formation
+4555	motel	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	motel			high	no natural synchronic split
+4556	mother	cet4,cet4-6,kaoyan	simple_or_opaque	mother			high	no natural synchronic split
+4557	motion	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	motion			high	no natural synchronic split
+4558	motionless	ielts	derivational	motion + -less		less	high	transparent present-day formation
+4559	motivate	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	motivate			high	no natural synchronic split
+4560	motivation	cet4,cet4-6,cet6,ielts	derivational	motivate + -ion		ion	high	transparent present-day formation
+4561	motive	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	motive			high	no natural synchronic split
+4562	motor	cet4,cet4-6,kaoyan	simple_or_opaque	motor			high	no natural synchronic split
+4563	motorway	cet4-6,cet6	simple_or_opaque	motorway			high	no natural synchronic split
+4564	motto	ielts	simple_or_opaque	motto			high	no natural synchronic split
+4565	mould	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mould			high	no natural synchronic split
+4566	mount	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mount			high	no natural synchronic split
+4567	mountain	cet4,cet4-6,kaoyan	simple_or_opaque	mountain			high	no natural synchronic split
+4568	mountainous	cet4-6,cet6	derivational	mountain + -ous		ous	high	transparent present-day formation
+4569	mourn	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mourn			high	no natural synchronic split
+4570	mournful	cet4-6,cet6,ielts	derivational	mourn + -ful		ful	high	transparent present-day formation
+4571	mourning	ielts	inflectional	mourn + -ing		ing	medium	participle or verbal noun
+4572	mouse	cet4,cet4-6,kaoyan	simple_or_opaque	mouse			high	no natural synchronic split
+4573	moustache	ielts	simple_or_opaque	moustache			high	no natural synchronic split
+4574	mouth	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mouth			high	no natural synchronic split
+4575	mouthful	cet4,cet4-6	derivational	mouth + -ful		ful	high	transparent present-day formation
+4576	move	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	move			high	no natural synchronic split
+4577	movement	cet4,cet4-6,ielts,kaoyan	derivational	move + -ment		ment	high	transparent present-day formation
+4578	movie	cet4,cet4-6,kaoyan	simple_or_opaque	movie			high	no natural synchronic split
+4579	much	cet4,cet4-6,kaoyan	simple_or_opaque	much			high	no natural synchronic split
+4580	mud	cet4,cet4-6,kaoyan	simple_or_opaque	mud			high	no natural synchronic split
+4581	muddy	cet4,cet4-6,cet6	derivational	mud + -y		y	high	transparent present-day formation
+4582	muffle	ielts	simple_or_opaque	muffle			high	no natural synchronic split
+4583	muffler	ielts	derivational	muffle + -er		er	high	transparent present-day formation
+4584	mug	cet4,cet4-6,kaoyan	simple_or_opaque	mug			high	no natural synchronic split
+4585	multicultural	cet4,cet4-6	derivational	multi- + culture + -al	multi	al	high	transparent present-day formation
+4586	multiple	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	multiple			high	no natural synchronic split
+4587	multiplication	cet4-6,cet6	derivational	multiply + -ation		ation	high	transparent present-day formation
+4588	multiply	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	multiply			high	no natural synchronic split
+4589	multitude	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	multitude			high	no natural synchronic split
+4590	municipal	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	municipal			high	no natural synchronic split
+4591	murder	cet4,cet4-6,kaoyan	simple_or_opaque	murder			high	no natural synchronic split
+4592	murderer	cet4,cet4-6	derivational	murder + -er		er	high	transparent present-day formation
+4593	murmur	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	murmur			high	no natural synchronic split
+4594	muscle	cet4,cet4-6,kaoyan	simple_or_opaque	muscle			high	no natural synchronic split
+4595	muscular	cet4-6,cet6,ielts,kaoyan	derivational	muscle + -ar		ar	high	transparent present-day formation
+4596	muse	cet4-6,cet6,ielts	simple_or_opaque	muse			high	no natural synchronic split
+4597	museum	cet4,cet4-6,kaoyan	simple_or_opaque	museum			high	no natural synchronic split
+4598	mushroom	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mushroom			high	no natural synchronic split
+4599	music	cet4,cet4-6,kaoyan	simple_or_opaque	music			high	no natural synchronic split
+4600	musical	cet4,cet4-6,kaoyan	derivational	music + -al		al	high	transparent present-day formation
+4601	musician	cet4,cet4-6,kaoyan	derivational	music + -ian		ian	high	transparent present-day formation
+4602	must	cet4,cet4-6,kaoyan	simple_or_opaque	must			high	no natural synchronic split
+4603	mustard	cet4-6,cet6	simple_or_opaque	mustard			high	no natural synchronic split
+4604	mute	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mute			high	no natural synchronic split
+4605	mutter	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mutter			high	no natural synchronic split
+4606	mutton	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	mutton			high	no natural synchronic split
+4607	mutual	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	mutual			high	no natural synchronic split
+4608	mutually	cet4,cet4-6	derivational	mutual + -ly		ly	high	transparent present-day formation
+4609	my	cet4,cet4-6,kaoyan	simple_or_opaque	my			high	no natural synchronic split
+4610	myriad	ielts	simple_or_opaque	myriad			high	no natural synchronic split
+4611	myself	cet4,cet4-6,kaoyan	compound	my + self			high	transparent components
+4612	mysterious	cet4,cet4-6,ielts,kaoyan	derivational	mystery + -ous		ous	high	transparent present-day formation
+4613	mysteriously	cet4-6,cet6	derivational	mysterious + -ly		ly	high	transparent present-day formation
+4614	mystery	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	mystery			high	no natural synchronic split
+4615	myth	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	myth			high	no natural synchronic split
+4616	mythology	ielts	derivational	myth + -ology		ology	high	transparent present-day formation
+4617	nail	cet4,cet4-6,kaoyan	simple_or_opaque	nail			high	no natural synchronic split
+4618	naive	cet4-6,cet6,kaoyan	simple_or_opaque	naive			high	no natural synchronic split
+4619	naked	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	naked			high	no natural synchronic split
+4620	name	cet4,cet4-6,kaoyan	simple_or_opaque	name			high	no natural synchronic split
+4621	namely	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	namely			high	no natural synchronic split
+4622	nap	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nap			high	no natural synchronic split
+4623	napkin	cet4-6,cet6,kaoyan	simple_or_opaque	napkin			high	no natural synchronic split
+4624	narration	cet4-6,cet6	derivational	narrate + -ion		ion	high	transparent present-day formation
+4625	narrative	cet4-6,cet6,kaoyan	derivational	narrate + -ive		ive	high	transparent present-day formation
+4626	narrator	ielts	derivational	narrate + -or		or	high	transparent present-day formation
+4627	narrow	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	narrow			high	no natural synchronic split
+4628	nasty	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nasty			high	no natural synchronic split
+4629	nation	cet4,cet4-6,kaoyan	simple_or_opaque	nation			high	no natural synchronic split
+4630	national	cet4,cet4-6,kaoyan	derivational	nation + -al		al	high	transparent present-day formation
+4631	nationality	cet4,cet4-6,kaoyan	derivational	national + -ity		ity	high	transparent present-day formation
+4632	native	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	native			high	no natural synchronic split
+4633	natural	cet4,cet4-6,kaoyan	derivational	nature + -al		al	high	transparent present-day formation
+4634	naturally	cet4,cet4-6	derivational	natural + -ly		ly	high	transparent present-day formation
+4635	nature	cet4,cet4-6,kaoyan	simple_or_opaque	nature			high	no natural synchronic split
+4636	naughty	cet4,cet4-6,kaoyan	simple_or_opaque	naughty			high	no natural synchronic split
+4637	nausea	ielts	simple_or_opaque	nausea			high	no natural synchronic split
+4638	naval	cet4,cet4-6,ielts,kaoyan	derivational	navy + -al		al	high	transparent present-day formation
+4639	navigable	ielts	derivational	navigate + -able		able	high	transparent present-day formation
+4640	navigate	cet4-6,cet6	simple_or_opaque	navigate			high	no natural synchronic split
+4641	navigation	cet4,cet4-6,cet6,ielts,kaoyan	derivational	navigate + -ion		ion	high	transparent present-day formation
+4642	navy	cet4,cet4-6,kaoyan	simple_or_opaque	navy			high	no natural synchronic split
+4643	near	cet4,cet4-6,kaoyan	simple_or_opaque	near			high	no natural synchronic split
+4644	nearby	cet4,cet4-6,kaoyan	compound	near + by			high	transparent components
+4645	nearly	cet4,cet4-6,kaoyan	derivational	near + -ly		ly	high	transparent present-day formation
+4646	neat	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	neat			high	no natural synchronic split
+4647	necessarily	cet4,cet4-6	derivational	necessary + -ly		ly	high	transparent present-day formation
+4648	necessary	cet4,cet4-6,kaoyan	simple_or_opaque	necessary			high	no natural synchronic split
+4649	necessitate	cet4-6,cet6,ielts,kaoyan	derivational	necessary + -ate		ate	high	transparent present-day formation
+4650	necessity	cet4,cet4-6,cet6,kaoyan	derivational	necessary + -ity		ity	high	transparent present-day formation
+4651	neck	cet4,cet4-6,kaoyan	simple_or_opaque	neck			high	no natural synchronic split
+4652	necklace	cet4,cet4-6,kaoyan	simple_or_opaque	necklace			high	no natural synchronic split
+4653	need	cet4,cet4-6,kaoyan	simple_or_opaque	need			high	no natural synchronic split
+4654	needle	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	needle			high	no natural synchronic split
+4655	needless	cet4,cet4-6	derivational	need + -less		less	high	transparent present-day formation
+4656	needy	cet4,cet4-6,cet6,ielts	derivational	need + -y		y	high	transparent present-day formation
+4657	negate	ielts	simple_or_opaque	negate			high	no natural synchronic split
+4658	negation	ielts	derivational	negate + -ion		ion	high	transparent present-day formation
+4659	negative	cet4,cet4-6,cet6,ielts,kaoyan	derivational	negate + -ive		ive	high	transparent present-day formation
+4660	neglect	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	neglect			high	no natural synchronic split
+4661	negligence	ielts	uncertain	negligence			low	related to neglect/negligent; stem and boundary are unclear
+4662	negligent	ielts	uncertain	negligent			low	related to neglect; stem boundary is not stable
+4663	negligible	cet4-6,cet6,ielts,kaoyan	uncertain	negligible			low	related to neglect; no transparent suffix/base split
+4664	negotiable	ielts	derivational	negotiate + -able		able	high	transparent present-day formation
+4665	negotiate	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	negotiate			high	no natural synchronic split
+4666	negotiation	cet4-6,cet6,ielts	derivational	negotiate + -ion		ion	high	transparent present-day formation
+4667	negro	cet4,cet4-6,kaoyan	simple_or_opaque	negro			high	no natural synchronic split
+4668	neighbor	kaoyan	simple_or_opaque	neighbor			high	no natural synchronic split
+4669	neighborhood	cet4,cet4-6,cet6,kaoyan	derivational	neighbor + -hood		hood	high	transparent present-day formation
+4670	neighbour	cet4,cet4-6	simple_or_opaque	neighbour			high	no natural synchronic split
+4671	neighbourhood	cet4,cet4-6	derivational	neighbour + -hood		hood	high	transparent present-day formation
+4672	neighbouring	cet4-6,cet6	derivational	neighbour + -ing		ing	high	transparent present-day formation
+4673	neither	cet4,cet4-6,kaoyan	simple_or_opaque	neither			high	no natural synchronic split
+4674	nephew	cet4,cet4-6,kaoyan	simple_or_opaque	nephew			high	no natural synchronic split
+4675	nerve	cet4,cet4-6,kaoyan	simple_or_opaque	nerve			high	no natural synchronic split
+4676	nervous	cet4,cet4-6,ielts,kaoyan	derivational	nerve + -ous		ous	high	transparent present-day formation
+4677	nest	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	nest			high	no natural synchronic split
+4678	net	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	net			high	no natural synchronic split
+4679	network	cet4,cet4-6,cet6,ielts,kaoyan	compound	net + work			high	transparent components
+4680	neutral	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	neutral			high	no natural synchronic split
+4681	neutrality	cet4-6,cet6	derivational	neutral + -ity		ity	high	transparent present-day formation
+4682	neutron	cet4-6,cet6,ielts	simple_or_opaque	neutron			high	no natural synchronic split
+4683	never	cet4,cet4-6,kaoyan	simple_or_opaque	never			high	no natural synchronic split
+4684	nevertheless	cet4,cet4-6,ielts,kaoyan	compound	never + the + less			high	transparent components
+4685	new	cet4,cet4-6,kaoyan	simple_or_opaque	new			high	no natural synchronic split
+4686	newly	cet4,cet4-6	derivational	new + -ly		ly	high	transparent present-day formation
+4687	news	cet4,cet4-6,kaoyan	simple_or_opaque	news			high	no natural synchronic split
+4688	newspaper	cet4,cet4-6,kaoyan	compound	news + paper			high	transparent components
+4689	newsstand	cet4,cet4-6	compound	news + stand			high	transparent components
+4690	next	cet4,cet4-6,kaoyan	simple_or_opaque	next			high	no natural synchronic split
+4691	nice	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	nice			high	no natural synchronic split
+4692	nickel	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nickel			high	no natural synchronic split
+4693	nickname	cet4-6,cet6,kaoyan	simple_or_opaque	nickname			high	not transparently composed from nick + name today
+4694	niece	cet4,cet4-6,kaoyan	simple_or_opaque	niece			high	no natural synchronic split
+4695	night	cet4,cet4-6,kaoyan	simple_or_opaque	night			high	no natural synchronic split
+4696	nightmare	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nightmare			high	no natural synchronic split
+4697	nil	cet4-6,cet6	simple_or_opaque	nil			high	no natural synchronic split
+4698	nine	cet4,cet4-6,kaoyan	simple_or_opaque	nine			high	no natural synchronic split
+4699	nineteen	cet4,cet4-6,kaoyan	inflectional	nine + -teen		teen	high	numeral-forming suffix
+4700	ninety	cet4,cet4-6,kaoyan	inflectional	nine + -ty		ty	high	numeral-forming suffix
+4701	ninth	cet4,cet4-6	inflectional	nine + -th		th	high	ordinal form
+4702	nitrogen	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	nitrogen			high	no natural synchronic split
+4703	no	cet4,cet4-6,kaoyan	simple_or_opaque	no			high	no natural synchronic split
+4704	nobility	ielts	derivational	noble + -ity		ity	high	transparent present-day formation
+4705	noble	cet4,cet4-6,kaoyan	simple_or_opaque	noble			high	no natural synchronic split
+4706	nobody	cet4,cet4-6,kaoyan	compound	no + body			high	transparent components
+4707	nod	cet4,cet4-6,kaoyan	simple_or_opaque	nod			high	no natural synchronic split
+4708	noise	cet4,cet4-6,kaoyan	simple_or_opaque	noise			high	no natural synchronic split
+4709	noisy	cet4,cet4-6,ielts,kaoyan	derivational	noise + -y		y	high	transparent present-day formation
+4710	nominal	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nominal			high	no natural synchronic split
+4711	nominate	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nominate			high	no natural synchronic split
+4712	nomination	ielts	derivational	nominate + -ion		ion	high	transparent present-day formation
+4713	none	cet4,cet4-6,kaoyan	simple_or_opaque	none			high	no natural synchronic split
+4714	nonetheless	cet4-6,cet6,kaoyan	simple_or_opaque	nonetheless			high	no natural synchronic split
+4715	nonsense	cet4,cet4-6,ielts,kaoyan	derivational	non- + sense	non		high	transparent present-day formation
+4716	noodle	kaoyan	simple_or_opaque	noodle			high	no natural synchronic split
+4717	noon	cet4,cet4-6,kaoyan	simple_or_opaque	noon			high	no natural synchronic split
+4718	nor	cet4,cet4-6,kaoyan	simple_or_opaque	nor			high	no natural synchronic split
+4719	norm	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	norm			high	no natural synchronic split
+4720	normal	cet4,cet4-6,kaoyan	simple_or_opaque	normal			high	no natural synchronic split
+4721	normalization	cet4-6,cet6,kaoyan	derivational	normal + -ize + -ation		ize,ation	high	transparent present-day formation
+4722	normally	cet4,cet4-6,ielts	derivational	normal + -ly		ly	high	transparent present-day formation
+4723	north	cet4,cet4-6,kaoyan	simple_or_opaque	north			high	no natural synchronic split
+4724	northeast	cet4,cet4-6,kaoyan	compound	north + east			high	transparent components
+4725	northern	cet4,cet4-6,kaoyan	derivational	north + -ern		ern	high	transparent present-day formation
+4726	northwest	cet4,cet4-6,kaoyan	compound	north + west			high	transparent components
+4727	nose	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	nose			high	no natural synchronic split
+4728	not	cet4,cet4-6,kaoyan	simple_or_opaque	not			high	no natural synchronic split
+4729	notable	cet4-6,cet6,ielts,kaoyan	derivational	note + -able		able	high	transparent present-day formation
+4730	notably	cet4-6,cet6,ielts	derivational	notable + -ly		ly	high	transparent present-day formation
+4731	notation	cet4-6,cet6	derivational	note + -ation		ation	high	transparent present-day formation
+4732	note	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	note			high	no natural synchronic split
+4733	notebook	cet4,cet4-6,kaoyan	simple_or_opaque	notebook			high	no natural synchronic split
+4734	noted	cet4-6,cet6	simple_or_opaque	noted			high	no natural synchronic split
+4735	nothing	cet4,cet4-6,kaoyan	compound	no + thing			high	transparent components
+4736	notice	cet4,cet4-6,kaoyan	simple_or_opaque	notice			high	no natural synchronic split
+4737	noticeable	cet4,cet4-6,kaoyan	derivational	notice + -able		able	high	transparent present-day formation
+4738	notification	cet4-6,cet6	derivational	notify + -ation		ation	high	transparent present-day formation
+4739	notify	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	notify			high	no natural synchronic split
+4740	notion	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	notion			high	no natural synchronic split
+4741	notorious	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	notorious			high	no natural synchronic split
+4742	notoriously	cet4-6,cet6	derivational	notorious + -ly		ly	high	transparent present-day formation
+4743	notwithstanding	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	notwithstanding			high	no natural synchronic split
+4744	nought	cet4-6,cet6,ielts	simple_or_opaque	nought			high	no natural synchronic split
+4745	noun	cet4,cet4-6,kaoyan	simple_or_opaque	noun			high	no natural synchronic split
+4746	nourish	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nourish			high	no natural synchronic split
+4747	nourishment	cet4-6,cet6,ielts	derivational	nourish + -ment		ment	high	transparent present-day formation
+4748	novel	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	novel			high	no natural synchronic split
+4749	novelty	cet4-6,cet6,ielts,kaoyan	derivational	novel + -ty		ty	high	transparent present-day formation
+4750	november	cet4,cet4-6,kaoyan	simple_or_opaque	november			high	no natural synchronic split
+4751	now	cet4,cet4-6,kaoyan	simple_or_opaque	now			high	no natural synchronic split
+4752	nowadays	cet4,cet4-6,ielts,kaoyan	compound	now + days			high	transparent components
+4753	nowhere	cet4,cet4-6,ielts,kaoyan	compound	no + where			high	transparent components
+4754	nuclear	cet4,cet4-6,ielts,kaoyan	derivational	nucleus + -ar		ar	medium	transparent present-day formation
+4755	nucleus	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nucleus			high	no natural synchronic split
+4756	nuisance	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	nuisance			high	no natural synchronic split
+4757	null	ielts	simple_or_opaque	null			high	no natural synchronic split
+4758	nullify	ielts	derivational	null + -ify		ify	high	transparent present-day formation
+4759	numb	kaoyan	simple_or_opaque	numb			high	no natural synchronic split
+4760	number	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	number			high	no natural synchronic split
+4761	numerical	cet4-6,cet6,ielts,kaoyan	derivational	number + -ical		ical	high	transparent present-day formation
+4762	numerous	cet4,cet4-6,cet6,ielts,kaoyan	derivational	number + -ous		ous	high	transparent present-day formation
+4763	nun	cet4-6,cet6	simple_or_opaque	nun			high	no natural synchronic split
+4764	nurse	cet4,cet4-6,kaoyan	simple_or_opaque	nurse			high	no natural synchronic split
+4765	nursery	cet4,cet4-6,cet6,ielts,kaoyan	derivational	nurse + -ery		ery	high	transparent present-day formation
+4766	nurture	cet4-6,cet6,kaoyan	simple_or_opaque	nurture			high	no natural synchronic split
+4767	nut	cet4,cet4-6,cet6,kaoyan	simple_or_opaque	nut			high	no natural synchronic split
+4768	nutrition	cet4-6,cet6,kaoyan	simple_or_opaque	nutrition			high	no natural synchronic split
+4769	nutritious	cet4,cet4-6,cet6	derivational	nutrition + -ious		ious	high	transparent present-day formation
+4770	nylon	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	nylon			high	no natural synchronic split
+4771	oak	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	oak			high	no natural synchronic split
+4772	oar	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	oar			high	no natural synchronic split
+4773	oath	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	oath			high	no natural synchronic split
+4774	obedience	cet4-6,cet6,kaoyan	derivational	obey + -ience		ience	high	transparent present-day formation
+4775	obedient	cet4-6,cet6,ielts,kaoyan	derivational	obey + -ient		ient	high	transparent present-day formation
+4776	obesity	cet4-6,cet6	derivational	obese + -ity		ity	high	transparent present-day formation
+4777	obey	cet4,cet4-6,kaoyan	simple_or_opaque	obey			high	no natural synchronic split
+4778	object	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	object			high	no natural synchronic split
+4779	objection	cet4,cet4-6,cet6,ielts,kaoyan	derivational	object + -ion		ion	high	transparent present-day formation
+4780	objective	cet4,cet4-6,cet6,ielts,kaoyan	derivational	object + -ive		ive	high	transparent present-day formation
+4781	obligation	cet4,cet4-6,cet6,ielts,kaoyan	derivational	oblige + -ation		ation	high	transparent present-day formation
+4782	oblige	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	oblige			high	no natural synchronic split
+4783	obliterate	ielts	simple_or_opaque	obliterate			high	no natural synchronic split
+4784	oblong	ielts	simple_or_opaque	oblong			high	no natural synchronic split
+4785	obscene	cet4-6,cet6	simple_or_opaque	obscene			high	no natural synchronic split
+4786	obscure	cet4-6,cet6,ielts,kaoyan	simple_or_opaque	obscure			high	no natural synchronic split
+4787	obscurity	cet4-6,cet6	derivational	obscure + -ity		ity	high	transparent present-day formation
+4788	observance	ielts	derivational	observe + -ance		ance	high	transparent present-day formation
+4789	observation	cet4,cet4-6,cet6,kaoyan	derivational	observe + -ation		ation	high	transparent present-day formation
+4790	observe	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	observe			high	no natural synchronic split
+4791	observer	cet4,cet4-6	derivational	observe + -er		er	high	transparent present-day formation
+4792	obsession	kaoyan	derivational	obsess + -ion		ion	high	transparent present-day formation
+4793	obsolete	kaoyan	simple_or_opaque	obsolete			high	no natural synchronic split
+4794	obstacle	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	obstacle			high	no natural synchronic split
+4795	obstinate	cet4-6,cet6,ielts	simple_or_opaque	obstinate			high	no natural synchronic split
+4796	obstruct	kaoyan	simple_or_opaque	obstruct			high	no natural synchronic split
+4797	obstruction	ielts,kaoyan	derivational	obstruct + -ion		ion	high	transparent present-day formation
+4798	obtain	cet4,cet4-6,cet6,ielts,kaoyan	simple_or_opaque	obtain			high	no natural synchronic split
+4799	obtainable	ielts	derivational	obtain + -able		able	high	transparent present-day formation
+4800	obvious	cet4,cet4-6,ielts,kaoyan	simple_or_opaque	obvious			high	no natural synchronic split

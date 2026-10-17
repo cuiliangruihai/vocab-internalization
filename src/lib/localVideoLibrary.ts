@@ -30,13 +30,28 @@ export type VideoTranscriptionStatus = "idle" | "queued" | "running" | "complete
 export type SharedVideoClip = Omit<LocalVideoSummary, "sentences" | "learnedWords" | "learningSetId"> & {
   sentences: VideoSentence[];
   learnedWords: string[];
+  learningSetId?: string;
   transcriptionStatus: VideoTranscriptionStatus;
   transcriptionError?: string | null;
   transcriptionModel?: string | null;
 };
 
-export async function listSharedVideoClips(): Promise<SharedVideoClip[]> {
-  const response = await fetch("/api/learning/video-library");
+export type SharedVideoSummary = Omit<SharedVideoClip, "sentences" | "learnedWords"> & {
+  sentenceCount: number;
+  learnedWordCount: number;
+};
+
+export function videoSummary(clip: SharedVideoClip): SharedVideoSummary {
+  const { sentences, learnedWords, ...metadata } = clip;
+  return { ...metadata, sentenceCount: sentences.length, learnedWordCount: learnedWords.length };
+}
+
+export function sharedVideoFileUrl(id: string): string {
+  return `/api/learning/video-library/${encodeURIComponent(id)}/file`;
+}
+
+export async function listSharedVideoClips(): Promise<SharedVideoSummary[]> {
+  const response = await fetch("/api/learning/video-library?summary=true");
   if (!response.ok) throw new Error("无法读取共享视频库");
   return (await response.json()).clips;
 }
@@ -50,17 +65,14 @@ export async function uploadSharedVideo(file: File, existingId?: string): Promis
   return response.json();
 }
 
-export async function getSharedVideoClip(id: string): Promise<(LocalVideoClip & SharedVideoClip) | undefined> {
-  const [listResponse, fileResponse] = await Promise.all([
-    fetch("/api/learning/video-library"),
-    fetch(`/api/learning/video-library/${encodeURIComponent(id)}/file`),
-  ]);
-  if (!listResponse.ok || !fileResponse.ok) return undefined;
-  const clip = (await listResponse.json()).clips.find((item: SharedVideoClip) => item.id === id) as SharedVideoClip | undefined;
-  return clip ? { ...clip, video: await fileResponse.blob() } : undefined;
+export async function getSharedVideoClip(id: string): Promise<SharedVideoClip | undefined> {
+  const response = await fetch(`/api/learning/video-library/${encodeURIComponent(id)}`);
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error("无法读取共享视频");
+  return response.json();
 }
 
-export async function updateSharedVideoClip(clip: LocalVideoClip): Promise<void> {
+export async function updateSharedVideoClip(clip: Pick<SharedVideoClip, "id" | "sentences" | "learnedWords">): Promise<void> {
   const response = await fetch(`/api/learning/video-library/${encodeURIComponent(clip.id)}`, {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sentences: clip.sentences, learned_words: clip.learnedWords }),

@@ -1,0 +1,101 @@
+.practice-page .practice-options--gamepad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.practice-options--gamepad [data-gamepad-position="top"] { grid-area: 1 / 2 / 2 / 4; }
+.practice-options--gamepad [data-gamepad-position="left"] { grid-area: 2 / 1 / 3 / 3; }
+.practice-options--gamepad [data-gamepad-position="right"] { grid-area: 2 / 3 / 3 / 5; }
+.practice-options--gamepad [data-gamepad-position="bottom"] { grid-area: 3 / 2 / 4 / 4; }
+
+.practice-page .practice-options--gamepad .practice-answer-option:not(.unknown-choice) {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: center;
+  align-content: center;
+  min-width: 0;
+  min-height: 84px;
+  padding: 12px;
+  gap: 8px;
+}
+
+:is(.practice-page, .word-card-modal) .practice-gamepad-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  flex-shrink: 0;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px !important;
+  border: 1px solid currentColor !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.practice-options--gamepad .practice-answer-meaning {
+  grid-column: 1 / -1;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.practice-options--gamepad .practice-answer-option:not(.unknown-choice) > svg {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.practice-options--gamepad .unknown-choice { grid-column: 1 / -1; }
+
+.practice-gamepad-debug {
+  position: fixed;
+  z-index: 110;
+  right: 12px;
+  bottom: 12px;
+  width: min(520px, calc(100vw - 24px));
+  color: var(--studio-ink, #202124);
+  font-size: 13px;
+}
+
+.practice-gamepad-debug details {
+  border: 1px solid var(--studio-line, #c9c9c9);
+  background: var(--studio-surface, #fff);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .18);
+}
+
+.practice-gamepad-debug summary {
+  cursor: pointer;
+  padding: 9px 12px;
+  font-weight: 800;
+}
+
+.practice-gamepad-debug-content { padding: 0 12px 12px; }
+.practice-gamepad-debug-content > p { margin: 0 0 8px; color: var(--studio-muted, #666); }
+.practice-gamepad-debug-actions { display: flex; gap: 8px; margin-bottom: 8px; }
+.practice-gamepad-debug-actions button { border: 1px solid currentColor; padding: 4px 8px; font-weight: 700; }
+.practice-gamepad-debug pre {
+  max-height: min(48vh, 420px);
+  overflow: auto;
+  margin: 0;
+  padding: 9px;
+  background: var(--studio-soft-surface, #f4f4f4);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 400px) {
+  .practice-page .practice-options--gamepad { gap: 8px; }
+  .practice-page .practice-options--gamepad .practice-answer-option:not(.unknown-choice) {
+    padding: 8px;
+    gap: 4px;
+  }
+}

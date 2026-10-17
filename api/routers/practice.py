@@ -5,6 +5,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 
 from api import deps
+from api.request_diagnostics import collect_request_phases, measure_request_phase
 from api.routers import auth
 from api.schemas import Skill, SubmitPractice
 from api.services import daily_plan as daily_plan_service
@@ -62,14 +63,17 @@ def today_practice(
 
 @router.post("/api/practice/{task_id}/submit")
 def submit_practice(task_id: str, payload: SubmitPractice, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
-    with deps.connect() as conn:
-        if not daily_plan_service.task_is_currently_scheduled(conn, task_id, user_id):
-            raise HTTPException(status_code=409, detail="练习任务已不在今日计划中")
-        try:
-            return practice_submission_service.submit_practice(conn, task_id, payload, user_id)
-        except practice_submission_service.PracticeTaskNotFoundError:
-            raise HTTPException(status_code=404, detail="练习任务不存在")
-        except practice_submission_service.PracticeTaskAlreadyCompletedError:
-            raise HTTPException(status_code=409, detail="练习任务已经提交")
-        except practice_submission_service.PracticeSkillStateNotFoundError:
-            raise HTTPException(status_code=400, detail="能力维度不存在")
+    with collect_request_phases("practice_submit"):
+        with deps.connect() as conn:
+            with measure_request_phase("plan_validation"):
+                if not daily_plan_service.task_is_currently_scheduled(conn, task_id, user_id):
+                    raise HTTPException(status_code=409, detail="练习任务已不在今日计划中")
+            try:
+                with measure_request_phase("submit_logic"):
+                    return practice_submission_service.submit_practice(conn, task_id, payload, user_id)
+            except practice_submission_service.PracticeTaskNotFoundError:
+                raise HTTPException(status_code=404, detail="练习任务不存在")
+            except practice_submission_service.PracticeTaskAlreadyCompletedError:
+                raise HTTPException(status_code=409, detail="练习任务已经提交")
+            except practice_submission_service.PracticeSkillStateNotFoundError:
+                raise HTTPException(status_code=400, detail="能力维度不存在")

@@ -5,9 +5,16 @@ import { UiButton, UiCard, UiLabel, UiSelect, UiTextarea } from "../components/p
 import { request } from "../api/client";
 import type { Item, LearningGoal, LearningPlan, LearningSet, LearningSetEntry, LearningSettings, Today, View } from "../types";
 
-type QueueResponse = { queued_count: number; items: Item[] };
+type QueueResponse = { queued_count: number; items: LearningPlan["waiting_items"] };
 type DraftOverride = { item_type?: string; goal?: LearningGoal };
 const entryPageSize = 40;
+const skillLabels: Record<string, string> = {
+  reading: "阅读",
+  listening: "听力",
+  spelling: "拼写",
+  speaking: "口语",
+  usage: "使用",
+};
 
 const itemTypes: Record<string, string> = {
   word: "单词",
@@ -33,6 +40,8 @@ export function LearningPlanPage({
   const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
   const [expandedSetId, setExpandedSetId] = useState<string | null>(null);
   const [entriesBySet, setEntriesBySet] = useState<Record<string, LearningSetEntry[]>>({});
+  const [entryTotalsBySet, setEntryTotalsBySet] = useState<Record<string, number>>({});
+  const entryLoadSequence = useRef<Record<string, number>>({});
   const [entryPageBySet, setEntryPageBySet] = useState<Record<string, number>>({});
   const [loadingEntriesSetId, setLoadingEntriesSetId] = useState<string | null>(null);
   const [sortingEntriesSetId, setSortingEntriesSetId] = useState<string | null>(null);
@@ -50,16 +59,15 @@ export function LearningPlanPage({
   );
 
   async function refresh() {
-    const [settingsData, setData] = await Promise.all([
-      request<LearningSettings>("/learning/settings"),
+    const [nextPlan, setData] = await Promise.all([
+      request<LearningPlan>("/learning/plan"),
       request<{ learning_sets: LearningSet[] }>("/learning/sets"),
     ]);
-    const nextPlan = await request<LearningPlan>("/learning/plan");
-    const nextQueue = await request<QueueResponse>("/learning/queue");
+    const settingsData = nextPlan.settings;
     setSettings(settingsData);
     setLearningSets(setData.learning_sets);
     setPlan(nextPlan);
-    setQueue(nextQueue);
+    setQueue({ queued_count: nextPlan.waiting_items.length, items: nextPlan.waiting_items });
     setSelectedNewIds(nextPlan.new_items.filter((item) => !item.is_extra).map((item) => item.id));
     setDailyNewLimit(String(settingsData.daily_new_limit));
     setDailyReviewLimit(String(settingsData.daily_review_limit));
@@ -120,45 +128,48 @@ export function LearningPlanPage({
     });
   }
 
+  async function loadSetEntries(setId: string, page: number) {
+    const sequence = (entryLoadSequence.current[setId] || 0) + 1;
+    entryLoadSequence.current[setId] = sequence;
+    setLoadingEntriesSetId(setId);
+    try {
+      const result = await request<{ entries: LearningSetEntry[]; total: number }>(
+        `/learning/sets/${encodeURIComponent(setId)}/entries?limit=${entryPageSize}&offset=${page * entryPageSize}`,
+      );
+      if (entryLoadSequence.current[setId] !== sequence) return;
+      setEntriesBySet((current) => ({ ...current, [setId]: result.entries }));
+      setEntryTotalsBySet((current) => ({ ...current, [setId]: result.total }));
+      setEntryPageBySet((current) => ({ ...current, [setId]: page }));
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "学习集条目加载失败");
+    } finally {
+      if (entryLoadSequence.current[setId] === sequence) setLoadingEntriesSetId(null);
+    }
+  }
+
   async function toggleSetEntries(setId: string) {
     if (expandedSetId === setId) {
       setExpandedSetId(null);
       return;
     }
     setExpandedSetId(setId);
-    if (entriesBySet[setId]) return;
-    setLoadingEntriesSetId(setId);
-    try {
-      const result = await request<{ entries: LearningSetEntry[] }>(`/learning/sets/${encodeURIComponent(setId)}/entries`);
-      setEntriesBySet((current) => ({ ...current, [setId]: result.entries }));
-    } catch (error) {
-      setExpandedSetId(null);
-      flash(error instanceof Error ? error.message : "学习集条目加载失败");
-    } finally {
-      setLoadingEntriesSetId(null);
-    }
+    await loadSetEntries(setId, entryPageBySet[setId] || 0);
   }
 
-  async function moveSetEntry(setId: string, index: number, offset: -1 | 1) {
-    if (sortingEntriesSetId) return;
-    const currentEntries = entriesBySet[setId];
-    if (!currentEntries) return;
-    const nextIndex = index + offset;
-    if (nextIndex < 0 || nextIndex >= currentEntries.length) return;
-    const nextEntries = [...currentEntries];
-    [nextEntries[index], nextEntries[nextIndex]] = [nextEntries[nextIndex], nextEntries[index]];
-    const positionedEntries = nextEntries.map((entry, position) => ({ ...entry, position }));
-    setEntriesBySet((current) => ({ ...current, [setId]: positionedEntries }));
+  async function moveSetEntry(setId: string, localIndex: number, offset: -1 | 1) {
+    if (sortingEntriesSetId || loadingEntriesSetId) return;
+    const entry = entriesBySet[setId]?.[localIndex];
+    if (!entry) return;
     setSortingEntriesSetId(setId);
     try {
-      await request(`/learning/sets/${encodeURIComponent(setId)}/entries/order`, {
+      await request(`/learning/sets/${encodeURIComponent(setId)}/entries/move`, {
         method: "PATCH",
-        body: JSON.stringify({ ordered_terms: positionedEntries.map((entry) => entry.text) }),
+        body: JSON.stringify({ text: entry.text, direction: offset, expected_position: entry.position }),
       });
     } catch (error) {
-      setEntriesBySet((current) => ({ ...current, [setId]: currentEntries }));
       flash(error instanceof Error ? error.message : "条目顺序保存失败");
     } finally {
+      await loadSetEntries(setId, entryPageBySet[setId] || 0);
       setSortingEntriesSetId(null);
     }
   }
@@ -197,9 +208,9 @@ export function LearningPlanPage({
   function toggleNewItem(itemId: string) {
     setSelectedNewIds((current) => {
       if (current.includes(itemId)) return current.filter((id) => id !== itemId);
-      const cap = settings?.daily_new_limit ?? 10;
-      if (current.length >= cap) {
-        flash(`今日新学计划最多选择 ${cap} 条`);
+      const cap = Math.max(dailyNewUnitLimit, plan?.new_item_count ?? 0);
+      if (selectedNewUnitCount >= cap) {
+        flash("今日新学计划最多安排 " + cap + " 个能力单元");
         return current;
       }
       return [...current, itemId];
@@ -261,6 +272,20 @@ export function LearningPlanPage({
 
   const progress = plan?.progress;
   const planCandidates = plan?.new_candidates || [];
+  const dailyNewUnitLimit = settings?.daily_new_limit ?? 10;
+  const selectedNewUnitCount = useMemo(() => {
+    const cap = Math.max(dailyNewUnitLimit, plan?.new_item_count ?? 0);
+    let remaining = cap;
+    let count = 0;
+    for (const id of selectedNewIds) {
+      const candidate = planCandidates.find((item) => item.id === id);
+      const available = candidate?.new_skills?.length ?? 1;
+      const selected = Math.min(available, remaining);
+      count += selected;
+      remaining -= selected;
+    }
+    return count;
+  }, [dailyNewUnitLimit, plan?.new_item_count, planCandidates, selectedNewIds]);
   const todayItems = progress?.today_items ?? { completed: 0, total: 0 };
   const todayPrompts = progress?.today_prompts ?? { completed: 0, total: 0 };
   const itemProgress = todayItems.total ? Math.min(100, Math.round((todayItems.completed / todayItems.total) * 100)) : 0;
@@ -284,10 +309,10 @@ export function LearningPlanPage({
           <section className="studio-learning-overview mb-5" aria-label="今日学习进度">
             <div className="studio-learning-progress">
               <div className="studio-learning-progress-heading">
-                <span>今日条目</span>
+                <span>今日能力单元</span>
                 <strong><b>{todayItems.completed}</b><small> / {todayItems.total} 项</small></strong>
               </div>
-              <ProgressMeter label="今日条目完成度" value={todayItems.completed} max={todayItems.total} />
+              <ProgressMeter label="今日能力单元完成度" value={todayItems.completed} max={todayItems.total} />
               <div className="studio-learning-progress-foot"><span>{itemProgress}% 完成</span><span>新学与复习</span></div>
             </div>
             <div className="studio-learning-prompts">
@@ -319,7 +344,7 @@ export function LearningPlanPage({
                 <div>
                   <UiLabel className="mb-1 block text-ui-accent">今日新学</UiLabel>
                   <h2 className="text-xl font-black">调整推荐条目</h2>
-                  <p className="mt-1 text-sm font-bold text-ui-black/60">选出今天要学的条目，最多 {settings?.daily_new_limit ?? 10} 项。待补释义的条目补全后即可安排。</p>
+                  <p className="mt-1 text-sm font-bold text-ui-black/60">已选 {selectedNewUnitCount} 个能力单元；每日上限 {dailyNewUnitLimit} 个。一个单词的不同练习能力分别计数。</p>
                 </div>
                 <UiButton variant="outline" onClick={() => void savePlan()} disabled={saving}>
                   <Save size={18} />保存计划
@@ -333,13 +358,14 @@ export function LearningPlanPage({
                       <input
                         type="checkbox"
                         checked={selected}
-                        disabled={Boolean(item.needs_definition) || (!selected && selectedNewIds.length >= (settings?.daily_new_limit ?? 10))}
+                        disabled={Boolean(item.needs_definition) || (!selected && (!item.new_skills?.length || selectedNewUnitCount >= Math.max(dailyNewUnitLimit, plan?.new_item_count ?? 0)))}
                         onChange={() => toggleNewItem(item.id)}
                         className="mt-1 h-4 w-4 accent-ui-accent"
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block font-black">{item.text}</span>
                         <span className="block text-sm font-bold text-ui-black/60">{item.meaning_zh || "待补充释义"}</span>
+                        <span className="mt-1 block text-xs font-black text-ui-black/55">新学能力：{item.new_skills?.map((skill) => skillLabels[skill] || skill).join("、") || "暂无可安排能力"}</span>
                       </span>
                       <span className="shrink-0 text-right text-xs font-black text-ui-black/50">
                         {item.started_at ? "已开始" : item.source_type === "wordbook" ? "来自内置词表" : "已收集"}
@@ -358,19 +384,19 @@ export function LearningPlanPage({
                 <h2 className="text-xl font-black">已安排</h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div className="studio-learning-plan-list" tabIndex={0} role="region" aria-label="今日新学列表">
-                    <h3 className="mb-2 font-black">新学 · {plan?.new_items.length ?? 0}</h3>
-                    {plan?.new_items.map((item) => <p key={item.id} className="border-b border-ui-black/10 py-2 text-sm font-bold">{item.text}{Boolean(item.is_extra) && <span className="ml-2 text-xs font-black text-ui-accent">额外安排</span>}</p>)}
+                    <h3 className="mb-2 font-black">新学 · {plan?.new_item_count ?? 0} 个能力单元</h3>
+                    {plan?.new_items.map((item) => <p key={item.id} className="border-b border-ui-black/10 py-2 text-sm font-bold">{item.text}<span className="ml-2 text-xs font-bold text-ui-black/55">{item.planned_skills?.map((skill) => skillLabels[skill] || skill).join("、")}</span>{Boolean(item.is_extra) && <span className="ml-2 text-xs font-black text-ui-accent">额外安排</span>}</p>)}
                     {!plan?.new_items.length && <p className="text-sm font-bold text-ui-black/50">暂无新学条目</p>}
                   </div>
                   <div className="studio-learning-plan-list" tabIndex={0} role="region" aria-label="今日复习列表">
-                    <h3 className="mb-2 font-black">复习 · {plan?.review_items.length ?? 0}</h3>
-                    {plan?.review_items.map((item) => <p key={item.id} className="border-b border-ui-black/10 py-2 text-sm font-bold">{item.text}{Boolean(item.is_extra) && <span className="ml-2 text-xs font-black text-ui-accent">逾期补入</span>}</p>)}
+                    <h3 className="mb-2 font-black">复习 · {plan?.review_item_count ?? 0} 个能力单元</h3>
+                    {plan?.review_items.map((item) => <p key={item.id} className="border-b border-ui-black/10 py-2 text-sm font-bold">{item.text}<span className="ml-2 text-xs font-bold text-ui-black/55">{item.planned_skills?.map((skill) => `${skillLabels[skill] || skill}${item.extra_skills?.includes(skill) && !item.is_extra ? "（补入）" : ""}`).join("、")}</span>{Boolean(item.is_extra) && <span className="ml-2 text-xs font-black text-ui-accent">逾期补入</span>}</p>)}
                     {!plan?.review_items.length && <p className="text-sm font-bold text-ui-black/50">暂无到期复习</p>}
                   </div>
                 </div>
                 {(plan?.overdue_review_count ?? 0) > 0 && (
                   <div className="studio-warning-callout mt-4 border-l border-amber-600 bg-amber-50 p-3 text-sm font-black text-amber-900">
-                    <p>还有 {plan?.overdue_review_count} 项到期复习尚未安排。</p>
+                    <p>还有 {plan?.overdue_review_count} 个能力单元到期复习尚未安排。</p>
                     <UiButton onClick={() => void addUnscheduledDueReviews()} disabled={saving} className="mt-3">
                       把未安排复习加入今天
                     </UiButton>
@@ -464,16 +490,16 @@ export function LearningPlanPage({
               <p className="mt-1 text-sm font-bold text-ui-black/60">新学和复习分别按各自数量安排；候选不足时不凑数。修改后会立即调整今天尚未完成的计划，并用于之后每天。</p>
               <div className="mt-4 space-y-3">
                 <label className="flex flex-col gap-1 text-sm font-black">
-                  每日新学数量
+                  每日新学能力单元
                   <input type="number" min={0} max={200} step={1} value={dailyNewLimit} onChange={(event) => setDailyNewLimit(event.target.value)} className="border border-ui-black bg-white px-3 py-2 text-lg font-black" />
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-black">
-                  每日复习数量
+                  每日复习能力单元
                   <input type="number" min={0} max={500} step={1} value={dailyReviewLimit} onChange={(event) => setDailyReviewLimit(event.target.value)} className="border border-ui-black bg-white px-3 py-2 text-lg font-black" />
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-black">
                   今天学习哪些学习集
-                  <span className="text-xs font-bold text-ui-black/55">按所选顺序安排新学；同一学习项只安排一次。到期复习仍会从所有学习项中安排。</span>
+                  <span className="text-xs font-bold text-ui-black/55">按所选顺序安排新学；同一单词的不同能力分别占用数量。到期复习从所有学习项中安排。</span>
                 </label>
                 <div className="max-h-72 space-y-2 overflow-y-auto border border-ui-black/15 bg-white p-2" role="group" aria-label="选择和排序今日学习集">
                   {learningSets.map((set) => {
@@ -482,7 +508,7 @@ export function LearningPlanPage({
                     const expanded = expandedSetId === set.id;
                     const entries = entriesBySet[set.id];
                     const page = entryPageBySet[set.id] || 0;
-                    const pageCount = Math.ceil((entries?.length || 0) / entryPageSize);
+                    const pageCount = Math.ceil((entryTotalsBySet[set.id] || 0) / entryPageSize);
                     return (
                       <div key={set.id} className={`border ${selected ? "border-ui-black bg-ui-secondary" : "border-ui-black/10 bg-white"}`}>
                         <div className="flex items-center gap-2 p-2">
@@ -515,21 +541,21 @@ export function LearningPlanPage({
                           {loadingEntriesSetId === set.id && <p className="py-2 text-xs font-bold text-ui-black/55">加载学习项…</p>}
                           {entries && <>
                             <div className="max-h-56 space-y-1 overflow-y-auto" role="list" aria-label={`${set.name}中的学习项顺序`}>
-                              {entries.slice(page * entryPageSize, (page + 1) * entryPageSize).map((entry, localIndex) => {
+                              {entries.map((entry, localIndex) => {
                                 const index = page * entryPageSize + localIndex;
                                 return <div key={`${entry.position}-${entry.text}`} className="flex items-center gap-2 border border-ui-black/10 bg-white px-2 py-1">
                                   <span className="w-8 shrink-0 text-right text-xs font-bold text-ui-black/45">{index + 1}</span>
                                   <span className="min-w-0 flex-1 truncate text-sm font-bold" title={entry.text}>{entry.text}</span>
-                                  <button type="button" aria-label={`将${entry.text}上移`} disabled={sortingEntriesSetId !== null || index === 0} onClick={() => void moveSetEntry(set.id, index, -1)} className="rounded border border-ui-black/15 p-1 disabled:opacity-30"><ArrowUp size={13}/></button>
-                                  <button type="button" aria-label={`将${entry.text}下移`} disabled={sortingEntriesSetId !== null || index === entries.length - 1} onClick={() => void moveSetEntry(set.id, index, 1)} className="rounded border border-ui-black/15 p-1 disabled:opacity-30"><ArrowDown size={13}/></button>
+                                  <button type="button" aria-label={`将${entry.text}上移`} disabled={sortingEntriesSetId !== null || loadingEntriesSetId !== null || index === 0} onClick={() => void moveSetEntry(set.id, localIndex, -1)} className="rounded border border-ui-black/15 p-1 disabled:opacity-30"><ArrowUp size={13}/></button>
+                                  <button type="button" aria-label={`将${entry.text}下移`} disabled={sortingEntriesSetId !== null || loadingEntriesSetId !== null || index + 1 >= (entryTotalsBySet[set.id] || 0)} onClick={() => void moveSetEntry(set.id, localIndex, 1)} className="rounded border border-ui-black/15 p-1 disabled:opacity-30"><ArrowDown size={13}/></button>
                                 </div>;
                               })}
                               {!entries.length && <p className="py-2 text-xs font-bold text-ui-black/50">这个学习集还没有条目。</p>}
                             </div>
                             {pageCount > 1 && <div className="mt-2 flex items-center justify-between text-xs font-bold">
-                              <button type="button" disabled={page === 0} onClick={() => setEntryPageBySet((current) => ({ ...current, [set.id]: Math.max(0, page - 1) }))} className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30">上一页</button>
+                              <button type="button" disabled={page === 0 || loadingEntriesSetId !== null || sortingEntriesSetId !== null} onClick={() => void loadSetEntries(set.id, page - 1)} className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30">上一页</button>
                               <span>{page + 1} / {pageCount} 页</span>
-                              <button type="button" disabled={page + 1 >= pageCount} onClick={() => setEntryPageBySet((current) => ({ ...current, [set.id]: Math.min(pageCount - 1, page + 1) }))} className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30">下一页</button>
+                              <button type="button" disabled={page + 1 >= pageCount || loadingEntriesSetId !== null || sortingEntriesSetId !== null} onClick={() => void loadSetEntries(set.id, page + 1)} className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30">下一页</button>
                             </div>}
                           </>}
                         </div>}

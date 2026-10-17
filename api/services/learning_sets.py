@@ -476,17 +476,82 @@ def create_learning_set(conn: sqlite3.Connection, name: str, entries: list[Any],
     return next(set_row for set_row in list_learning_sets(conn, user_id) if set_row["id"] == set_id)
 
 
-def learning_set_entries(conn: sqlite3.Connection, set_id: str, user_id: str | None) -> list[dict[str, Any]] | None:
+def learning_set_entries(
+    conn: sqlite3.Connection, set_id: str, user_id: str | None,
+    *, limit: int | None = None, offset: int = 0,
+) -> list[dict[str, Any]] | None:
     if not _accessible_set(conn, set_id, user_id):
         return None
-    return [
-        dict(row)
-        for row in conn.execute(
-            """SELECT text, item_type, position FROM learning_set_entries
-               WHERE learning_set_id = ? ORDER BY position, rowid""",
-            (set_id,),
+    pagination = " LIMIT ? OFFSET ?" if limit is not None else ""
+    params = [set_id, limit, offset] if limit is not None else [set_id]
+    return [dict(row) for row in conn.execute(
+        "SELECT text, item_type, position FROM learning_set_entries WHERE learning_set_id = ? ORDER BY position, rowid" + pagination,
+        params,
+    )]
+
+
+def move_learning_set_entry(
+    conn: sqlite3.Connection, set_id: str, user_id: str | None,
+    text: str, direction: int, expected_position: int | None,
+) -> None:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if not _accessible_set(conn, set_id, user_id):
+        raise LookupError("learning set not found")
+    current = conn.execute(
+        "SELECT rowid, normalized_text, position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
+        (set_id, normalize_term(text)),
+    ).fetchone()
+    if not current:
+        raise LookupError("entry not found")
+    if expected_position is not None and current["position"] != expected_position:
+        raise ValueError("entry order changed")
+    comparison, ordering = ("<", "DESC") if direction == -1 else (">", "ASC")
+    neighbor = conn.execute(
+        f"""SELECT normalized_text, position FROM learning_set_entries
+            WHERE learning_set_id = ? AND (position, rowid) {comparison} (?, ?)
+            ORDER BY position {ordering}, rowid {ordering} LIMIT 1""",
+        (set_id, current["position"], current["rowid"]),
+    ).fetchone()
+    if not neighbor:
+        return
+    if current["position"] == neighbor["position"]:
+        # Older video imports start each batch at zero. Normalize ties in their
+        # visible order before swapping, without rewriting every row in Python.
+        conn.execute(
+            """WITH ranked AS (
+                 SELECT rowid AS entry_rowid, ROW_NUMBER() OVER (ORDER BY position, rowid) - 1 AS ordinal
+                 FROM learning_set_entries WHERE learning_set_id = ?
+               )
+               UPDATE learning_set_entries
+               SET position = (SELECT ordinal FROM ranked WHERE entry_rowid = learning_set_entries.rowid)
+               WHERE learning_set_id = ?
+                 AND position IS NOT (SELECT ordinal FROM ranked WHERE entry_rowid = learning_set_entries.rowid)""",
+            (set_id, set_id),
         )
-    ]
+        conn.execute(
+            """UPDATE learning_set_memberships SET position = (
+                 SELECT position FROM learning_set_entries WHERE learning_set_id = ?
+                   AND normalized_text = learning_set_memberships.normalized_text
+               ) WHERE learning_set_id = ? AND EXISTS (
+                 SELECT 1 FROM learning_set_entries WHERE learning_set_id = ?
+                   AND normalized_text = learning_set_memberships.normalized_text
+               )""", (set_id, set_id, set_id),
+        )
+        current = conn.execute(
+            "SELECT normalized_text, position FROM learning_set_entries WHERE learning_set_id=? AND normalized_text=?",
+            (set_id, current["normalized_text"]),
+        ).fetchone()
+        neighbor = conn.execute(
+            "SELECT normalized_text, position FROM learning_set_entries WHERE learning_set_id=? AND normalized_text=?",
+            (set_id, neighbor["normalized_text"]),
+        ).fetchone()
+    for term, position in ((current["normalized_text"], neighbor["position"]),
+                           (neighbor["normalized_text"], current["position"])):
+        conn.execute("UPDATE learning_set_entries SET position = ? WHERE learning_set_id = ? AND normalized_text = ?",
+                     (position, set_id, term))
+        conn.execute("UPDATE learning_set_memberships SET position = ? WHERE learning_set_id = ? AND normalized_text = ?",
+                     (position, set_id, term))
 
 
 def reorder_learning_set_entries(conn: sqlite3.Connection, set_id: str, terms: list[str], user_id: str | None) -> None:
@@ -513,24 +578,31 @@ def reorder_learning_set_entries(conn: sqlite3.Connection, set_id: str, terms: l
         )
 
 
-def _video_contexts_for_item(conn: sqlite3.Connection, item_id: str, user_id: str | None) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        """SELECT video_contexts.video_id, learning_sets.name AS video_title,
-                  video_contexts.sentence, video_contexts.start_seconds,
-                  learning_sets.replay_available
-           FROM video_contexts
-           JOIN learning_sets ON learning_sets.id = video_contexts.learning_set_id
-           WHERE video_contexts.item_id = ? AND video_contexts.owner_scope = ?
-           ORDER BY video_contexts.start_seconds, video_contexts.created_at""",
-        (item_id, user_scope(user_id)),
-    ).fetchall()
-    return [
-        {
-            **dict(row),
-            "replay_available": bool(row["replay_available"]),
-        }
-        for row in rows
-    ]
+def decorate_items_video_contexts(
+    conn: sqlite3.Connection,
+    items: list[dict[str, Any]],
+    user_id: str | None,
+) -> None:
+    contexts: dict[str, list[dict[str, Any]]] = {}
+    ids = list(dict.fromkeys(item["id"] for item in items))
+    for start in range(0, len(ids), 500):
+        batch = ids[start:start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        rows = conn.execute(
+            f"""SELECT video_contexts.item_id, video_contexts.video_id, learning_sets.name AS video_title,
+                       video_contexts.sentence, video_contexts.start_seconds, learning_sets.replay_available
+                FROM video_contexts JOIN learning_sets ON learning_sets.id = video_contexts.learning_set_id
+                WHERE video_contexts.item_id IN ({placeholders}) AND video_contexts.owner_scope = ?
+                ORDER BY video_contexts.start_seconds, video_contexts.created_at""",
+            [*batch, user_scope(user_id)],
+        )
+        for row in rows:
+            context = dict(row)
+            item_id = context.pop("item_id")
+            context["replay_available"] = bool(context["replay_available"])
+            contexts.setdefault(item_id, []).append(context)
+    for item in items:
+        item["video_contexts"] = contexts.get(item["id"], [])
 
 
 def decorate_item_video_contexts(
@@ -538,7 +610,7 @@ def decorate_item_video_contexts(
     item: dict[str, Any],
     user_id: str | None,
 ) -> dict[str, Any]:
-    item["video_contexts"] = _video_contexts_for_item(conn, item["id"], user_id)
+    decorate_items_video_contexts(conn, [item], user_id)
     return item
 
 
@@ -822,31 +894,32 @@ def item_entries_for_selected_sets(
     user_id: str | None,
     set_ids: list[str],
 ) -> list[dict[str, Any]]:
-    result = []
+    result: list[dict[str, Any]] = []
     seen_terms: set[str] = set()
     seen_items: set[str] = set()
-    entries = plan_entries(conn, set_ids, user_id)
-    items_by_term = find_user_items_by_terms(
-        conn,
-        user_id,
-        [entry["normalized_text"] for entry in entries],
-    )
-
-    for entry in entries:
-        term = entry["normalized_text"]
-        if term in seen_terms:
+    for set_id in set_ids:
+        if not _accessible_set(conn, set_id, user_id):
             continue
-        seen_terms.add(term)
-        item = items_by_term.get(term)
-        if not item or item["id"] in seen_items:
-            continue
-        if item.get("started_at") is not None or item.get("status") == "archived" or item.get("priority") == "skip":
-            continue
-        items_service.decorate_skill_progress(conn, item)
-        item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
-        parse_item_phonetic_parts(item)
-        result.append(item)
-        seen_items.add(item["id"])
+        rows = conn.execute(
+            """SELECT learning_items.* FROM learning_set_entries
+               JOIN learning_items ON learning_items.normalized_text = learning_set_entries.normalized_text
+               WHERE learning_set_entries.learning_set_id = ? AND learning_items.user_id IS ?
+               ORDER BY learning_set_entries.position, learning_set_entries.rowid,
+                        learning_items.created_at, learning_items.rowid""", (set_id, user_id),
+        )
+        for row in rows:
+            item = dict(row)
+            term = item["normalized_text"]
+            if term in seen_terms:
+                continue
+            seen_terms.add(term)
+            if item["id"] in seen_items or item.get("started_at") is not None or item.get("status") == "archived" or item.get("priority") == "skip":
+                continue
+            item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
+            parse_item_phonetic_parts(item)
+            result.append(item)
+            seen_items.add(item["id"])
+    items_service.decorate_skill_progress_batch(conn, result)
     return result
 
 

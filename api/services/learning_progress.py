@@ -3,10 +3,11 @@ from __future__ import annotations
 import math
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from api.services.study_calendar import next_study_day_at, result_time_multiplier, study_day
+from api.request_diagnostics import measure_request_phase
+from api.services.study_calendar import next_study_day_at, result_time_multiplier, study_day, study_day_start
 from api.utils import clamp_score, parse_iso, row_to_dict
 
 REVIEW_INTERVAL_DAYS = (1, 2, 4, 7, 14, 30, 60, 120, 240, 365)
@@ -37,6 +38,86 @@ def review_interval_days(score: int) -> int:
         if value <= upper_bound:
             return interval_days
     return REVIEW_INTERVAL_DAYS[-1]
+
+
+def next_review_at_with_capacity(
+    conn: sqlite3.Connection,
+    item_id: str,
+    skill: str,
+    interval_days: int,
+    now: datetime | None = None,
+    user_id: str | None = None,
+) -> str:
+    """Choose the next study day and expose the time spent checking capacity."""
+
+    with measure_request_phase("review_capacity"):
+        return _next_review_at_with_capacity(
+            conn,
+            item_id,
+            skill,
+            interval_days,
+            now,
+            user_id,
+        )
+
+
+def _next_review_at_with_capacity(
+    conn: sqlite3.Connection,
+    item_id: str,
+    skill: str,
+    interval_days: int,
+    now: datetime | None = None,
+    user_id: str | None = None,
+) -> str:
+    """Keep the review interval, moving a full day to the next available study day."""
+    operation_time = current_time(now)
+    base_due_at = next_study_day_at(interval_days, operation_time)
+    base_due = parse_iso(base_due_at)
+    if not base_due:
+        return base_due_at
+
+    scope = f"user:{user_id}" if user_id else "anonymous"
+    setting = conn.execute(
+        "SELECT daily_review_limit FROM user_learning_settings WHERE user_scope = ?",
+        (scope,),
+    ).fetchone()
+    daily_limit = int(setting["daily_review_limit"] or 0) if setting else 200
+    if daily_limit <= 0:
+        return base_due_at
+
+    from api.services.items import selected_practice_skills
+
+    scheduled_day = study_day(base_due)
+    while True:
+        # Only the candidate day's capacity matters. Stream its rows so a full
+        # day stops at the limit instead of decoding the entire future schedule.
+        rows = conn.execute(
+            """SELECT learning_items.id, learning_items.practice_skills,
+                      learning_items.priority, learning_items.primary_skill,
+                      item_skill_states.skill, item_skill_states.next_review_at
+               FROM item_skill_states
+               JOIN learning_items ON learning_items.id = item_skill_states.item_id
+                 AND learning_items.user_id IS item_skill_states.user_id
+               WHERE item_skill_states.user_id IS ? AND learning_items.started_at IS NOT NULL
+                 AND learning_items.status != 'archived' AND learning_items.priority != 'skip'
+                 AND trim(COALESCE(learning_items.meaning_zh, '')) != ''
+                 AND learning_items.meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
+                 AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0)
+                 AND item_skill_states.next_review_at IS NOT NULL
+                 AND date(item_skill_states.next_review_at, '+4 hours') = ?
+                 AND NOT (item_skill_states.item_id = ? AND item_skill_states.skill = ?)""",
+            (user_id, scheduled_day.isoformat(), item_id, skill),
+        )
+        count = 0
+        for row in rows:
+            if row["skill"] in selected_practice_skills(dict(row)):
+                count += 1
+                if count >= daily_limit:
+                    break
+        rows.close()
+        if count < daily_limit:
+            return study_day_start(scheduled_day).isoformat()
+        scheduled_day += timedelta(days=1)
 
 
 def item_status(reading_score: int, started: bool = False) -> str:
@@ -193,7 +274,9 @@ def record_self_report(
                WHERE id = ?""",
             (
                 next_score,
-                next_study_day_at(review_interval_days(next_score), operation_time),
+                next_review_at_with_capacity(
+                    conn, item_id, skill, review_interval_days(next_score), operation_time, user_id
+                ),
                 operation_time_text,
                 state["id"],
             ),
@@ -235,7 +318,9 @@ def record_wordbook_recognition(
         (
             next_score,
             operation_time_text,
-            next_study_day_at(review_interval_days(next_score), operation_time),
+            next_review_at_with_capacity(
+                conn, item_id, "reading", review_interval_days(next_score), operation_time, user_id
+            ),
             operation_time_text,
             state["id"],
         ),
@@ -306,9 +391,13 @@ def apply_completed_learning_unit(
         interval_days = actual_interval_days(state, operation_time)
         score = int(state["score"] or 0)
         first_skill_review = int(state.get("review_count") or 0) == 0
-        skill_next_review_at = next_study_day_at(
+        skill_next_review_at = next_review_at_with_capacity(
+            conn,
+            item["id"],
+            skill,
             1 if first_skill_review else review_interval_days(score),
             operation_time,
+            user_id,
         )
         conn.execute(
             """UPDATE item_skill_states

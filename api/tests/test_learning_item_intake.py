@@ -6,6 +6,7 @@ from api.schemas import ItemCreate
 from api.services.learning_item_intake import (
     SQLiteIntakePersistence,
     intake_learning_item,
+    lookup_missing_meanings,
 )
 from api.tests.helpers import fresh_app
 
@@ -73,9 +74,12 @@ def test_single_item_intake_reuses_normalized_item_and_preserves_progress(
     assert reused["item"]["senses"] == [
         {"meaning_zh": "舰船", "part_of_speech": None, "is_primary": 0}
     ]
-    assert reused["item"]["examples"] == [
-        {"sentence": "The ship crossed the bay.", "translation": "船驶过了海湾。"}
-    ]
+    examples = reused["item"]["examples"]
+    assert [
+        {key: example[key] for key in ("sentence", "translation")}
+        for example in examples
+    ] == [{"sentence": "The ship crossed the bay.", "translation": "船驶过了海湾。"}]
+    assert examples[0]["source_type"] == "ai"
     assert lookup_calls == ["ship"]
 
     upgraded = intake_learning_item(
@@ -114,7 +118,7 @@ def test_skipped_item_stays_skipped_until_edited_separately(tmp_path, monkeypatc
     assert repeated["item"]["priority"] == "skip"
 
 
-def test_default_lookup_uses_the_same_term_normalization_as_intake(tmp_path, monkeypatch):
+def test_single_and_batch_lookup_share_term_normalization(tmp_path, monkeypatch):
     fresh_app(tmp_path, monkeypatch)
     from api import deps
     from api.services import agent as agent_service
@@ -126,18 +130,22 @@ def test_default_lookup_uses_the_same_term_normalization_as_intake(tmp_path, mon
                WHERE book_id = 'cet4-6' AND text = 'apple'"""
         )
 
-    def unexpected_lookup(*_args, **_kwargs):
+    def unexpected_external_lookup(*_args, **_kwargs):
         raise AssertionError("规范化后应命中本地词书释义")
 
-    monkeypatch.setattr(agent_service, "sensenova_lookup", unexpected_lookup)
+    monkeypatch.setattr(agent_service, "sensenova_lookup", unexpected_external_lookup)
+    monkeypatch.setattr(agent_service, "sensenova_lookup_batch", unexpected_external_lookup)
     result = intake_learning_item(
         ItemCreate(text="don't stop", item_type="phrase", meaning_zh="待补充释义"),
         persistence=SQLiteIntakePersistence(tmp_path / "test.sqlite"),
     )
+    with deps.connect() as conn:
+        batch_results = lookup_missing_meanings(conn, [("DON'T   STOP", "phrase")])
 
     assert result["outcome"] == "created"
     assert result["item"]["text"] == "don't stop"
     assert result["item"]["meaning_zh"] == "不要停"
+    assert batch_results["don't stop"]["meaning_zh"] == "不要停"
 
 
 def test_concurrent_normalized_intakes_create_one_item_per_user_scope(tmp_path, monkeypatch):

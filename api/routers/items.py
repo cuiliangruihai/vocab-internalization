@@ -6,12 +6,12 @@ from pathlib import Path
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
 from api import deps
 from api.routers import auth
-from api.schemas import ItemCreate, ItemUpdate, LookupRequest, Skill
+from api.schemas import ItemCreate, ItemTermMatches, ItemUpdate, LookupRequest, Skill
 from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services import learning_progress as learning_progress_service
@@ -20,7 +20,7 @@ from api.services.learning_item_intake import intake_learning_item
 from api.services import pronunciation as pronunciation_service
 from api.services import wordbook as wordbook_service
 from api.services.progression import is_skill_unlocked
-from api.services.study_calendar import study_day
+from api.services.study_calendar import study_day, study_day_range
 from api.utils import normalize_term, row_to_dict, parse_item_phonetic_parts
 
 router = APIRouter()
@@ -192,31 +192,22 @@ def list_items(
     item_type: str | None = None,
     filter: str | None = None,
     sort: str = "recent",
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user_id: str | None = Depends(auth.optional_user),
 ) -> dict[str, Any]:
-    where = ["learning_items.user_id IS ?"]
-    params: list[Any] = [user_id]
-    for key, value in (("status", status), ("priority", priority), ("item_type", item_type)):
-        if value:
-            where.append(f"{key} = ?")
-            params.append(value)
-    if filter == "mistakes":
-        where.append("(SELECT COUNT(*) FROM mistakes WHERE item_id = learning_items.id) > 0")
-    order_by = {
-        "next_review": "(SELECT MIN(next_review_at) FROM item_skill_states WHERE item_id = learning_items.id AND (review_count > 0 OR linked_review_count > 0) AND skill IN (SELECT value FROM json_each(learning_items.practice_skills))) ASC",
-        "lowest_score": "(SELECT score FROM item_skill_states WHERE item_id = learning_items.id AND skill = 'reading') ASC",
-        "mistakes": "(SELECT COUNT(*) FROM mistakes WHERE item_id = learning_items.id) DESC",
-        "recent": "created_at DESC",
-    }.get(sort, "created_at DESC")
-    sql = f"SELECT * FROM learning_items {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY {order_by}"
+    from api.services.item_listing import list_page
+
     with deps.connect() as conn:
-        items = [dict(row) for row in conn.execute(sql, params).fetchall()]
-        for item in items:
-            items_service.decorate_skill_progress(conn, item)
-            learning_sets_service.decorate_item_video_contexts(conn, item, user_id)
-            item["word_book"] = wordbook_service.word_book_match(conn, item["text"])
-            item["mistake_count"] = conn.execute("SELECT COUNT(*) AS count FROM mistakes WHERE item_id = ?", (item["id"],)).fetchone()["count"]
-            parse_item_phonetic_parts(item)
+        return list_page(conn, user_id, status=status, priority=priority, item_type=item_type,
+                         filter=filter, sort=sort, limit=limit, offset=offset)
+
+
+@router.post("/api/items/matches")
+def match_items(payload: ItemTermMatches, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    with deps.connect() as conn:
+        items = list(learning_sets_service.find_user_items_by_terms(conn, user_id, payload.terms).values())
+        items_service.decorate_skill_progress_batch(conn, items, include_states=False)
         return {"items": items}
 
 
@@ -237,8 +228,8 @@ def get_item(item_id: str, user_id: str | None = Depends(auth.optional_user)) ->
         ]
         item["practiced_today"] = bool(conn.execute(
             """SELECT 1 FROM practice_results
-               WHERE item_id = ? AND date(created_at, '+4 hours') = ? LIMIT 1""",
-            (item_id, study_day().isoformat()),
+               WHERE item_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?) LIMIT 1""",
+            (item_id, *study_day_range()),
         ).fetchone())
         item["word_book"] = wordbook_service.word_book_match(conn, item["text"])
         item["mistakes"] = [

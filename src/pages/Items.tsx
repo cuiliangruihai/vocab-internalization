@@ -110,6 +110,9 @@ export function NewItem({ setView, flash }: { setView: (view: View) => void; fla
 
 export function ItemsList({ setView, flash }: { setView: (view: View) => void; flash: (message: string) => void }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const pageSize = 50;
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -126,17 +129,20 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
     if (["core", "recognize"].includes(filter)) qs.set("priority", filter);
     if (filter === "mistakes") qs.set("filter", "mistakes");
     qs.set("sort", sort);
-    request<{ items: Item[] }>(`/items?${qs.toString()}`)
-      .then((data) => { if (active) setItems(data.items); })
+    qs.set("limit", String(pageSize));
+    qs.set("offset", String(page * pageSize));
+    request<{ items: Item[]; total: number }>(`/items?${qs.toString()}`)
+      .then((data) => { if (active) { setItems(data.items); setTotal(data.total); } })
       .catch((error) => { if (active) setListError(error instanceof Error ? error.message : "学习项加载失败"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [filter, sort, reloadKey]);
+  }, [filter, sort, page, reloadKey]);
 
   async function remove(id: string) {
     try {
       await request(`/items/${id}`, { method: "DELETE" });
-      setItems((prev) => prev.filter((item) => item.id !== id));
+      if (items.length === 1 && page > 0) setPage(page - 1);
+      else setReloadKey((key) => key + 1);
       flash("已删除学习项");
     } catch (error) {
       flash(error instanceof Error ? error.message : "删除失败，请重试");
@@ -160,7 +166,7 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
           <h1 className="text-3xl font-black uppercase tracking-tight">学习项列表</h1>
         </div>
         <div className="studio-items-filters flex gap-3">
-          <UiSelect aria-label="按状态或优先级筛选" value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <UiSelect aria-label="按状态或优先级筛选" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(0); }}>
             <option value="">全部</option>
             <option value="new">未开始</option>
             <option value="learning">学习中</option>
@@ -169,7 +175,7 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
             <option value="core">核心掌握</option>
             <option value="recognize">认识即可</option>
           </UiSelect>
-          <UiSelect aria-label="学习项排序" value={sort} onChange={(event) => setSort(event.target.value)}>
+          <UiSelect aria-label="学习项排序" value={sort} onChange={(event) => { setSort(event.target.value); setPage(0); }}>
             <option value="recent">最近添加</option>
             <option value="next_review">下次复习时间</option>
             <option value="lowest_score">阅读分最低</option>
@@ -230,6 +236,11 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
         {loading && <div className="p-8 text-center font-bold text-ui-black/60" role="status">正在加载学习项…</div>}
         {!loading && !listError && !items.length && <div className="p-8 text-center font-bold text-ui-black/60">还没有学习项</div>}
       </UiCard>
+      {!loading && !listError && total > 0 && <nav aria-label="学习项分页" className="mt-4 flex items-center justify-between gap-3 text-sm font-bold">
+        <UiButton variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</UiButton>
+        <span>{page + 1} / {Math.max(1, Math.ceil(total / pageSize))} 页 · 共 {total} 项</span>
+        <UiButton variant="outline" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>下一页</UiButton>
+      </nav>}
       {wordCardItem && <WordCardModal
         item={wordCardItem}
         setView={setView}

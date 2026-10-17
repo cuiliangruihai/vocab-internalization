@@ -75,11 +75,13 @@ export function startWebVitals(report: Reporter = defaultReporter): () => void {
   });
   if (clsObserver) observers.push(clsObserver);
 
-  const interactionDurations: number[] = [];
+  const interactionDurations = new Map<number, number>();
   const eventObserver = observe("event", (entries) => {
     for (const entry of entries) {
       const event = entry as PerformanceEntry & { duration?: number; interactionId?: number };
-      if (event.interactionId && typeof event.duration === "number") interactionDurations.push(event.duration);
+      if (event.interactionId && typeof event.duration === "number") {
+        interactionDurations.set(event.interactionId, Math.max(event.duration, interactionDurations.get(event.interactionId) ?? 0));
+      }
     }
   });
   if (eventObserver) observers.push(eventObserver);
@@ -90,21 +92,20 @@ export function startWebVitals(report: Reporter = defaultReporter): () => void {
     flushed = true;
     if (largestContentfulPaint) emit("LCP", largestContentfulPaint.startTime);
     if (hasLayoutShift) emit("CLS", clsValue);
-    if (interactionDurations.length) {
-      const sorted = [...interactionDurations].sort((a, b) => a - b);
+    if (interactionDurations.size) {
+      const sorted = [...interactionDurations.values()].sort((a, b) => a - b);
       const p98Index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98));
       emit("INP", sorted[p98Index]);
     }
     for (const observer of observers) observer.disconnect();
   };
 
-  const timer = window.setTimeout(flush, 10_000);
-  window.addEventListener("visibilitychange", flush, { once: true });
+  const onVisibilityChange = () => { if (document.visibilityState === "hidden") flush(); };
+  window.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("pagehide", flush, { once: true });
 
   return () => {
-    window.clearTimeout(timer);
-    window.removeEventListener("visibilitychange", flush);
+    window.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("pagehide", flush);
     flush();
   };
