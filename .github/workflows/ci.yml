@@ -114,7 +114,7 @@ jobs:
         with:
           name: browser-evidence
           path: |
-            work/ui-qa/report
-            work/ui-qa/results
+            work/ui-qa/runs/**/report
+            work/ui-qa/runs/**/results
             work/browser-reading/extension-qa
           retention-days: 7

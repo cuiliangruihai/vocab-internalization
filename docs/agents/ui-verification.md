@@ -4,17 +4,21 @@
 
 ## 运行
 
-首次安装测试浏览器：`npx playwright install chromium`。浏览器报告 API 超时后，先运行 `python -m scripts.dev_doctor`，再按其输出的端口归属、健康请求 ID 和耗时检查启动日志；由 launchd 管理时，日志位于 `work/logs/launchd-dev.log` 与 `work/logs/launchd-dev-error.log`。前台 `npm run dev` 的日志保留在对应终端中。
+首次安装测试浏览器：`npm run pretest:ui && npx playwright install chromium`。浏览器报告 API 超时后，先运行 `python -m scripts.dev_doctor`，再按其输出的端口归属、健康请求 ID 和耗时检查启动日志；由 launchd 管理时，日志位于 `work/logs/launchd-dev.log` 与 `work/logs/launchd-dev-error.log`。前台 `npm run dev` 的日志保留在对应终端中。
 
-先针对改动运行相关的单个 Playwright 用例，例如 `npx playwright test tests/ui/<相关文件>.spec.ts`，并检查失败 trace。确认目标用例通过后，最终验收运行 `npm run verify:web`，依次构建客户端、运行 UI 静态检查和完整 Playwright 测试。Playwright 会启动固定数据 API 与前端，健康检查通过后运行测试，结束时关闭两项服务；端口已占用会失败，不复用未知服务。完整套件失败时，记录通过、失败、中断和未运行项，结合对应 trace 与任务起点区分页面断言、测试服务和运行环境问题；修复原因后再运行最终全量验收。
+先针对改动运行相关的单个 Playwright 用例，例如 `npm run test:ui -- tests/ui/<相关文件>.spec.ts`，并检查失败 trace。该命令和 `npm run verify:web` 都经过 Node 版本门禁。`verify:web` 依次构建客户端、运行 UI 静态检查、截图工具安全回归和完整 Playwright 测试；它会写共享的 `dist/`，应串行运行。通过这些 npm 命令启动的 Playwright 会使用独立的 QA API 与前端，健康检查通过后运行测试，结束时关闭两项服务；端口已占用会失败，不复用未知服务。完整套件失败时，记录通过、失败、中断和未运行项，结合对应 trace 与任务起点区分页面断言、测试服务和运行环境问题；修复原因后再运行最终全量验收。
 
-本地一次只运行一个 Playwright 命令。即使测试文件不同，多个 `npx playwright test` 或 `npm run test:ui` 进程也会争用同一组固定端口；等待上一条命令完全退出后再启动下一条。遇到端口冲突时先检查监听进程，只停止本次 QA 启动且确认归属的进程。
+多个单独的 `npm run test:ui` 和 `npm run qa` 可以并行运行。共享启动器通过按端口原子创建租约文件分配不同的 API/Web 端口，并为每次运行分配独立的 QA 数据、Playwright 结果、HTML 报告和 Vite 缓存目录；启动日志会列出实际端口和路径。人工核验访问日志输出的 Web URL。若端口在探测后被其他进程抢占，人工启动会检查冲突并换端口重试；自动测试则快速失败并报告端口及产物路径，不会复用未知服务。端口由 QA 服务实际绑定前仍有极短的竞争窗口，启动器以严格端口绑定检测冲突，不会接管已有服务。
 
-人工核验使用 `npm run qa`，访问 `http://127.0.0.1:5513/`。空学习记录使用 `python -m scripts.ui_qa --scenario empty` 配合 `npm run qa:web`。实体手柄排查时，在本地开发地址加 `?gamepadDebug=1`，进入练习后展开右下角的诊断面板；记录仅驻留当前页内存，包含设备映射、按键和摇杆变化、焦点与练习状态切换，可复制后与复现步骤一起检查。手动服务停止后再运行自动测试。
+如果 UI 测试进程被强制终止，`work/ui-qa/.port-leases/<port>.json` 可能留下端口租约。启动器会跳过并显示租约文件路径；确认该端口没有 QA 服务监听后，删除对应文件即可释放本地预留。
+
+人工核验使用 `npm run qa`，按 Ctrl+C 会同时停止 API/Web 服务并释放本次端口租约。启动日志提供本次 Web 地址。空学习记录可继续使用 `python -m scripts.ui_qa --scenario empty` 配合 `npm run qa:web`；这组独立命令使用默认的 5514/5513 端口。实体手柄排查时，在本地开发地址加 `?gamepadDebug=1`，进入练习后展开右下角的诊断面板；记录仅驻留当前页内存，包含设备映射、按键和摇杆变化、焦点与练习状态切换，可复制后与复现步骤一起检查。
+
+需要导出稳定截图时，使用 `npm run qa:capture -- <URL> --width <CSS像素> --height <CSS像素>`；默认截图和 JSON 元数据写入 `work/ui-qa/captures/`，元数据包含视口、URL 和源码哈希，`--full-page` 可截取整页，`--wait-for` 可等待目标元素。该工具只访问本机 HTTP(S) 页面，使用临时无登录状态的浏览器上下文，并拒绝覆盖已有文件；URL 与选择器中的敏感查询值会在元数据和错误中脱敏。运行 `npm run qa:capture -- --help` 查看全部参数。
 
 验收 Zen 中的浏览器扩展时，按 [浏览器扩展验收](browser-extension-verification.md) 操作。
 
-QA 从新建数据库和虚构词条启动，每次使用不同的 `work/ui-qa/run-*` 目录，覆盖 0、72、84 分和长列表。数据库、环境设置、词表、视频、发音、音频和试卷目录全部隔离；不复制用户数据库。新目录保留到人工清理，已有数据库不会被自动重置。`/__qa__/manifest` 只存在于 QA 服务，用于确认场景和运行路径。
+QA 从新建数据库和虚构词条启动，覆盖 0、72、84 分和长列表。自动 Playwright 与手动 QA 每次各自使用 `work/ui-qa/runs/<run-id>/data`；数据库、环境设置、词表、视频、发音、音频和试卷目录全部隔离，不复制用户数据库。运行目录保留到人工清理，已有数据库不会被自动重置。`/__qa__/manifest` 只存在于 QA 服务，用于确认场景和运行路径。
 
 ## 检查范围
 
@@ -24,7 +28,7 @@ QA 从新建数据库和虚构词条启动，每次使用不同的 `work/ui-qa/r
 
 ## 证据与完成标准
 
-- 报告位于 `work/ui-qa/report/index.html`，失败截图与 trace 位于 `work/ui-qa/results/`；CI 保存相同产物。
+- 自动验收报告位于 `work/ui-qa/runs/<run-id>/report/index.html`，失败截图与 trace 位于同一运行目录下的 `results/`；CI 会保存所有运行的这些产物。
 - 场景截图附带视口、URL 和源文件哈希。证据生成后修改相关源文件，应重新运行检查，以新哈希的截图为准。
 - 验证会写入学习数据的流程时，要重新读取页面或真实 API，确认保存后的条目和数量已经落地；成功提示或单次请求成功不足以证明流程完成。截图只保留能说明关键决策状态的页面，例如批量导入的全选预览和重新读取后的结果。
 - `evidence()` 已等待页面稳定并保存截图；调用它前不要再紧挨着重复调用 `ready()`。需要检查截图以外的布局或动画条件时，再单独等待对应条件。

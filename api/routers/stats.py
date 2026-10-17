@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from api import deps
 from api.routers import auth
 from api.schemas import SKILLS
+from api.services import learning_sets as learning_sets_service
 from api.services import wordbook as wordbook_service
 from api.utils import now_iso
 
@@ -71,6 +72,7 @@ def activity_overview(
 @router.get("/api/stats")
 def stats(
     book_id: str | None = None,
+    learning_set_id: str | None = None,
     activity_only: bool = False,
     user_id: str | None = Depends(auth.optional_user),
 ) -> dict[str, Any]:
@@ -91,6 +93,13 @@ def stats(
             raise HTTPException(status_code=404, detail="词书不存在")
         conn.create_function("current_user_id", 0, lambda: user_id)
         if activity_only:
+            learning_set = None
+            if learning_set_id is not None:
+                learning_set = learning_sets_service.learning_set_progress(
+                    conn, learning_set_id, user_id
+                )
+                if learning_set is None:
+                    raise HTTPException(status_code=404, detail="学习集不存在")
             heatmap, streak = activity_overview(conn, tenant_clause, result_skill_clause, scope_clause)
             skill_count_columns = ",\n                ".join(
                 f"COUNT(DISTINCT CASE WHEN item_skill_states.skill = '{skill}' AND item_skill_states.score >= {SKILL_MASTERY_SCORE_THRESHOLD} THEN learning_items.id END) AS {skill}_count"
@@ -107,7 +116,7 @@ def stats(
                 {tenant_clause}
                 """
             ).fetchone()
-            return {
+            response = {
                 "word_book": wordbook_service.word_book_overview(conn, user_id, selected_book_id),
                 "skill_mastery": {
                     "counts": {skill: mastery_row[f"{skill}_count"] or 0 for skill in SKILLS},
@@ -117,6 +126,9 @@ def stats(
                 "heatmap": heatmap,
                 "streak": streak,
             }
+            if learning_set is not None:
+                response["learning_set"] = learning_set
+            return response
         summary_row = conn.execute(
             f"""
             SELECT

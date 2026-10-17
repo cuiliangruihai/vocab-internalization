@@ -33,7 +33,15 @@ STAGES = (
     Stage("api", (sys.executable, "-m", "scripts.performance_report"), "api.json"),
     Stage(
         "browser-card",
-        ("npx", "playwright", "test", "tests/ui/performance.spec.ts", "--grep", "答题后词卡可见延迟"),
+        (
+            "npm",
+            "run",
+            "test:ui",
+            "--",
+            "tests/ui/performance.spec.ts",
+            "--grep",
+            "答题后词卡可见延迟",
+        ),
         "browser.json",
     ),
 )

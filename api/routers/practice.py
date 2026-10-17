@@ -65,12 +65,11 @@ def today_practice(
 def submit_practice(task_id: str, payload: SubmitPractice, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     with collect_request_phases("practice_submit"):
         with deps.connect() as conn:
-            with measure_request_phase("plan_validation"):
-                if not daily_plan_service.task_is_currently_scheduled(conn, task_id, user_id):
-                    raise HTTPException(status_code=409, detail="练习任务已不在今日计划中")
             try:
                 with measure_request_phase("submit_logic"):
                     return practice_submission_service.submit_practice(conn, task_id, payload, user_id)
+            except practice_submission_service.PracticeTaskNotScheduledError:
+                raise HTTPException(status_code=409, detail="练习任务已不在今日计划中")
             except practice_submission_service.PracticeTaskNotFoundError:
                 raise HTTPException(status_code=404, detail="练习任务不存在")
             except practice_submission_service.PracticeTaskAlreadyCompletedError:

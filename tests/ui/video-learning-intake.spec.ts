@@ -86,8 +86,134 @@ test("完整字幕单词先全选预览，确认后写入视频学习集并可�
 
   await navigate(page, "学习计划");
   const learningSets = page.getByRole("group", { name: "选择和排序今日学习集", exact: true });
+  const dailySettings = page.getByRole("button", { name: "每日设置", exact: true });
+  await expect(learningSets.or(dailySettings).filter({ visible: true }).first()).toBeVisible();
+  if (await dailySettings.isVisible()) await dailySettings.click();
   const videoSet = learningSets.locator(":scope > div").filter({ hasText: clip.title });
   await expect(videoSet).toHaveCount(1);
   await expect(videoSet.getByText("6 项 · 视频语境", { exact: true })).toBeVisible();
   await evidence(page, info, "video-learning-set-count");
+});
+
+async function openIntakeVideo(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext, name: string, sentence: string) {
+  const registration = await request.post("/api/auth/register", { data: {
+    email: `${name}-${Date.now()}@example.test`, password: "qa-only-password",
+  } });
+  expect(registration.ok()).toBeTruthy();
+  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(auth);
+  const uploaded = await request.post("/api/learning/video-library", {
+    headers: auth,
+    multipart: { file: {
+      name: `${name}.mp4`, mimeType: "video/mp4",
+      buffer: Buffer.from("QA fixture; video decoding is outside this test"),
+    } },
+  });
+  expect(uploaded.status()).toBe(201);
+  const clip = await uploaded.json() as { id: string };
+  expect((await request.put(`/api/learning/video-library/${clip.id}`, { headers: auth, data: {
+    sentences: [{ id: "intake-sentence", text: sentence, start: 0, end: 5 }], learned_words: [],
+  } })).ok()).toBeTruthy();
+  await page.goto("/");
+  await navigate(page, "视频学习");
+  await page.locator(".video-library-open").filter({ hasText: name }).click();
+  await expect(page.getByText(sentence, { exact: true })).toBeVisible();
+  return { clip, auth };
+}
+
+test("视频批量纳入部分失败仅标记成功项，保留失败候选重试后真实保存", async ({ page, request }, info) => {
+  const { clip, auth } = await openIntakeVideo(page, request, "partial-video-intake", "Apple banana.");
+  let firstAttempt = true;
+  const attempts: string[][] = [];
+  await page.route("**/api/learning/videos/import", async route => {
+    const payload = route.request().postDataJSON() as { items: Array<{ text: string }> };
+    attempts.push(payload.items.map(item => item.text));
+    if (!firstAttempt) return route.continue();
+    firstAttempt = false;
+    // Persist only the successful entry; the rejected candidate never reaches the real server.
+    const response = await route.fetch({ postData: JSON.stringify({ ...payload, items: payload.items.slice(0, 1) }) });
+    expect(response.status()).toBe(201);
+    const result = await response.json();
+    await route.fulfill({ response, json: { ...result, failed_count: 1, items: [
+      ...result.items, { text: payload.items[1].text, import_result: "failed", error: "本条纳入失败" },
+    ] } });
+  });
+  await page.getByRole("button", { name: "提取全部单词", exact: true }).click();
+  const preview = page.getByRole("region", { name: "自动提取学习项预览", exact: true });
+  await preview.getByRole("button", { name: "加入 2 项到视频学习集", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("失败 1 项，已保留在预览中，可重试");
+  await expect(preview.locator("article")).toHaveCount(1);
+  await expect(preview.locator("article strong")).toHaveText("banana");
+  await expect(page.getByRole("button", { name: "查询 Apple", exact: true })).toHaveClass(/is-learned/);
+  await expect(page.getByRole("button", { name: "查询 banana", exact: true })).not.toHaveClass(/is-learned/);
+  const stats = page.locator(".video-learning-stats > div").nth(1).locator("strong");
+  await expect(stats).toHaveText("1");
+  const firstSavedClip = await (await request.get(`/api/learning/video-library/${clip.id}`, { headers: auth })).json();
+  expect(firstSavedClip.learnedWords).toEqual(["apple"]);
+  const firstSets = (await (await request.get("/api/learning/sets", { headers: auth })).json()).learning_sets as Array<{ id: string; source_id: string; item_count: number }>;
+  const firstSet = firstSets.find(set => set.source_id === clip.id);
+  expect(firstSet?.item_count).toBe(1);
+  expect((await (await request.get(`/api/learning/sets/${firstSet!.id}/entries`, { headers: auth })).json()).entries.map((entry: { text: string }) => entry.text)).toEqual(["apple"]);
+  await evidence(page, info, "video-partial-import-retains-failed-candidate");
+
+  await preview.getByRole("button", { name: "加入 1 项到视频学习集", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(stats).toHaveText("2");
+  expect(attempts).toEqual([["Apple", "banana"], ["banana"]]);
+  const finalEntries = (await (await request.get(`/api/learning/sets/${firstSet!.id}/entries`, { headers: auth })).json()).entries as Array<{ text: string }>;
+  expect(finalEntries.map(entry => entry.text).sort()).toEqual(["apple", "banana"]);
+  await page.reload();
+  await navigate(page, "视频学习");
+  await page.locator(".video-library-open").filter({ hasText: "partial-video-intake" }).click();
+  await expect(stats).toHaveText("2");
+  expect((await (await request.get(`/api/learning/video-library/${clip.id}`, { headers: auth })).json()).learnedWords).toEqual(["apple", "banana"]);
+  await evidence(page, info, "video-partial-import-retry-saved");
+});
+
+test("视频单词纳入失败保留原词卡，重试成功后才标记学习并保存视频归属", async ({ page, request }, info) => {
+  const { clip, auth } = await openIntakeVideo(page, request, "single-video-intake", "Marigold.");
+  const created = await request.post("/api/items", { headers: auth, data: {
+    text: "marigold", item_type: "word", meaning_zh: "金盏花（原释义）", priority: "recognize",
+  } });
+  expect(created.status()).toBe(201);
+  const item = await created.json() as { id: string };
+  let reject = true;
+  await page.route("**/api/learning/videos/import", async route => {
+    if (!reject) return route.continue();
+    reject = false;
+    await route.fulfill({ status: 201, json: {
+      learning_set: { id: "not-persisted" }, created_count: 0, reused_count: 0, failed_count: 1, skipped_count: 0,
+      items: [{ text: "marigold", import_result: "failed", error: "本条纳入失败" }],
+    } });
+  });
+  await page.getByRole("button", { name: "查询 Marigold", exact: true }).click();
+  const card = page.getByRole("dialog", { name: "marigold单词卡", exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("金盏花（原释义）", { exact: true })).toBeVisible();
+  const addButton = card.getByRole("button", { name: "加入视频学习集", exact: true });
+  await expect(addButton).toBeEnabled();
+  await addButton.click();
+  await expect(page.locator(".studio-toast[role=status]")).toContainText("加入学习失败：本条纳入失败，请重试");
+  await expect(card).toBeVisible();
+  await expect(card.getByText("金盏花（原释义）", { exact: true })).toBeVisible();
+  await expect(addButton).toBeEnabled();
+  await expect(card.getByRole("button", { name: "已在视频学习集", exact: true })).toHaveCount(0);
+  expect((await (await request.get(`/api/learning/video-library/${clip.id}`, { headers: auth })).json()).learnedWords).toEqual([]);
+  const setsBefore = (await (await request.get("/api/learning/sets", { headers: auth })).json()).learning_sets as Array<{ source_id: string }>;
+  expect(setsBefore.find(set => set.source_id === clip.id)).toBeUndefined();
+  await evidence(page, info, "video-single-import-failure-keeps-word-card");
+
+  await addButton.click();
+  await expect(page.locator(".studio-toast[role=status]")).toContainText("已复用原学习项，并保存视频语境");
+  await expect(card.getByRole("button", { name: "已在视频学习集", exact: true })).toBeVisible();
+  const savedItem = await (await request.get(`/api/items/${item.id}`, { headers: auth })).json();
+  expect(savedItem.video_contexts.map((context: { video_id: string }) => context.video_id)).toEqual([clip.id]);
+  expect((await (await request.get(`/api/learning/video-library/${clip.id}`, { headers: auth })).json()).learnedWords).toEqual(["marigold"]);
+  await card.getByRole("button", { name: "返回字幕", exact: true }).click();
+  await page.reload();
+  await navigate(page, "视频学习");
+  await page.locator(".video-library-open").filter({ hasText: "single-video-intake" }).click();
+  await expect(page.locator(".video-learning-stats > div").nth(1).locator("strong")).toHaveText("1");
+  await expect(page.getByRole("button", { name: "查询 Marigold", exact: true })).toHaveClass(/is-learned/);
+  await evidence(page, info, "video-single-import-retry-saved");
 });

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
+from api.request_diagnostics import measure_request_phase
 from api.schemas import SubmitPractice
 from api.services import daily_plan as daily_plan_service
 from api.services import learning_progress as learning_progress_service
-from api.services.study_calendar import study_day_range
+from api.services.study_calendar import next_study_day_at, study_day_range
 from api.utils import normalize_answer, row_to_dict
 
 
@@ -19,47 +21,12 @@ class PracticeTaskAlreadyCompletedError(ValueError):
     """A completed prompt cannot be submitted again for additional score."""
 
 
+class PracticeTaskNotScheduledError(ValueError):
+    """The task is no longer an active ability in today's plan."""
+
+
 class PracticeSkillStateNotFoundError(LookupError):
     """The task does not have a corresponding learner skill state."""
-
-
-def _pending_task_count(
-    conn: sqlite3.Connection,
-    task: dict[str, Any],
-    user_id: str | None,
-    skill: str | None = None,
-) -> int:
-    binding = conn.execute(
-        "SELECT user_scope, plan_date FROM learning_daily_plan_tasks WHERE task_id = ?",
-        (task["id"],),
-    ).fetchone()
-    skill_clause = " AND skill = ?" if skill is not None else ""
-    skill_params = (skill,) if skill is not None else ()
-    if not binding:
-        return int(conn.execute(
-            f"""SELECT COUNT(*) AS count FROM practice_tasks
-               WHERE item_id = ? AND user_id IS ? AND status = 'pending'{skill_clause}""",
-            (task["item_id"], user_id, *skill_params),
-        ).fetchone()["count"])
-    return int(conn.execute(
-        """SELECT COUNT(*) AS count
-           FROM learning_daily_plan_tasks
-           JOIN practice_tasks ON practice_tasks.id = learning_daily_plan_tasks.task_id
-           WHERE learning_daily_plan_tasks.user_scope = ?
-             AND learning_daily_plan_tasks.plan_date = ?
-             AND practice_tasks.item_id = ?
-             AND practice_tasks.user_id IS ?
-             AND practice_tasks.status = 'pending'""" + skill_clause.replace("skill", "practice_tasks.skill"),
-        (binding["user_scope"], binding["plan_date"], task["item_id"], user_id, *skill_params),
-    ).fetchone()["count"])
-
-
-def _unit_is_complete(conn: sqlite3.Connection, task: dict[str, Any], user_id: str | None) -> bool:
-    return _pending_task_count(conn, task, user_id) == 0
-
-
-def _skill_is_complete(conn: sqlite3.Connection, task: dict[str, Any], user_id: str | None) -> bool:
-    return _pending_task_count(conn, task, user_id, task["skill"]) == 0
 
 
 def submit_practice(
@@ -68,6 +35,10 @@ def submit_practice(
     payload: SubmitPractice,
     user_id: str | None = None,
 ) -> dict[str, Any]:
+    """Submit one prompt, including plan eligibility, retries and unit completion."""
+    with measure_request_phase("plan_validation"):
+        if not daily_plan_service.task_is_currently_scheduled(conn, task_id, user_id):
+            raise PracticeTaskNotScheduledError
     task = row_to_dict(conn.execute("SELECT * FROM practice_tasks WHERE id = ? AND user_id IS ?", (task_id, user_id)).fetchone())
     if not task:
         raise PracticeTaskNotFoundError
@@ -259,18 +230,10 @@ def submit_practice(
         )
         daily_plan_service.bind_task_to_existing_plan(conn, retry_task_id, task_id)
 
-    unit_complete = _skill_is_complete(conn, task, user_id)
-    item_plan_complete = _unit_is_complete(conn, task, user_id)
-    if unit_complete:
-        skill_outcome, interval_step, next_due = learning_progress_service.apply_completed_learning_unit(
-            conn,
-            item,
-            user_id,
-            plan_binding["plan_date"] if plan_binding else None,
-            operation_time,
-            completed_skills={task["skill"]},
-            update_item_summary=item_plan_complete,
-        )
+    completion = _complete_learning_unit(conn, task, item, user_id, plan_binding, operation_time)
+    unit_complete = completion is not None
+    if completion is not None:
+        skill_outcome, interval_step, next_due = completion
         final_state = row_to_dict(
             conn.execute(
                 "SELECT score, next_review_at FROM item_skill_states WHERE item_id = ? AND skill = ?",
@@ -313,3 +276,174 @@ def submit_practice(
         "retry_task_id": retry_task_id,
         "feedback": feedback,
     }
+
+
+def _complete_learning_unit(
+    conn: sqlite3.Connection,
+    task: dict[str, Any],
+    item: dict[str, Any],
+    user_id: str | None,
+    plan_binding: sqlite3.Row | None,
+    operation_time: datetime,
+) -> tuple[str, int, str] | None:
+    """Finish only this ability; update the item summary after its last ability."""
+    if plan_binding:
+        pending = conn.execute(
+            """SELECT practice_tasks.skill FROM practice_tasks
+               JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
+               WHERE learning_daily_plan_tasks.user_scope = ?
+                 AND learning_daily_plan_tasks.plan_date = ?
+                 AND practice_tasks.item_id = ? AND practice_tasks.user_id IS ?
+                 AND practice_tasks.status = 'pending'""",
+            (plan_binding["user_scope"], plan_binding["plan_date"], task["item_id"], user_id),
+        ).fetchall()
+    else:
+        pending = conn.execute(
+            """SELECT skill FROM practice_tasks
+               WHERE item_id = ? AND user_id IS ? AND status = 'pending'""",
+            (task["item_id"], user_id),
+        ).fetchall()
+    if any(row["skill"] == task["skill"] for row in pending):
+        return None
+    update_item_summary = not pending
+    from api.services import items as items_service
+
+    operation_time_text = operation_time.isoformat()
+    learning_day = plan_binding["plan_date"] if plan_binding else learning_progress_service.study_day(operation_time).isoformat()
+    results = conn.execute(
+        """SELECT * FROM practice_results
+           WHERE item_id = ? AND date(created_at, '+4 hours') = ?
+           ORDER BY created_at ASC""",
+        (item["id"], learning_day),
+    ).fetchall()
+    if not results:
+        return (
+            item.get("memory_last_result") or "success",
+            int(item.get("memory_interval_step") or 0),
+            item.get("memory_next_review_at") or next_study_day_at(now=operation_time),
+        )
+
+    result_rows = [dict(row) for row in results]
+    by_skill: dict[str, list[dict[str, Any]]] = {}
+    for result in result_rows:
+        by_skill.setdefault(result["skill"], []).append(result)
+    selected = items_service.selected_practice_skills(item)
+    first_review_at = next_study_day_at(1, operation_time)
+    scheduled_dates: list[tuple[datetime, str, int]] = []
+    outcomes: list[str] = []
+
+    for skill, skill_results in by_skill.items():
+        if skill not in selected:
+            continue
+        last_result = skill_results[-1]
+        skill_failed = not last_result["is_correct"] and last_result.get("self_rating") != "almost"
+        skill_result = "failed" if skill_failed else "almost" if last_result.get("self_rating") == "almost" else "success"
+        outcomes.append(skill_result)
+        if skill != task["skill"]:
+            continue
+        state = row_to_dict(
+            conn.execute(
+                "SELECT * FROM item_skill_states WHERE item_id = ? AND skill = ?",
+                (item["id"], skill),
+            ).fetchone()
+        )
+        if not state:
+            continue
+        failure = next(
+            (row for row in reversed(skill_results) if not row["is_correct"] and row.get("self_rating") != "almost"),
+            None,
+        )
+        mistake_type = learning_progress_service.mistake_type_for_task(failure["task_type"]) if failure else None
+        next_focus = learning_progress_service.focus_for_mistake(mistake_type) if failure and mistake_type else None
+        interval_days = learning_progress_service.actual_interval_days(state, operation_time)
+        score = int(state["score"] or 0)
+        first_skill_review = int(state.get("review_count") or 0) == 0
+        skill_next_review_at = learning_progress_service.next_review_at_with_capacity(
+            conn,
+            item["id"],
+            skill,
+            1 if first_skill_review else learning_progress_service.review_interval_days(score),
+            operation_time,
+            user_id,
+        )
+        conn.execute(
+            """UPDATE item_skill_states
+               SET review_count = review_count + 1,
+                   retrieval_count = retrieval_count + ?,
+                   mistake_count = mistake_count + ?, lapse_count = lapse_count + ?,
+                   consecutive_successes = CASE WHEN ? = 'success' THEN consecutive_successes + 1 ELSE 0 END,
+                   last_result = ?, last_interval_days = ?,
+                   last_success_at = CASE WHEN ? = 'success' THEN ? ELSE last_success_at END,
+                   last_mistake_type = ?, next_practice_focus = ?,
+                   last_reviewed_at = ?, next_review_at = ?, updated_at = ?
+               WHERE id = ?""",
+            (
+                int(skill_result == "success"),
+                sum(1 for row in skill_results if not row["is_correct"] and row.get("self_rating") != "almost"),
+                int(skill_failed),
+                skill_result,
+                skill_result,
+                interval_days,
+                skill_result,
+                operation_time_text,
+                mistake_type,
+                next_focus,
+                operation_time_text,
+                skill_next_review_at,
+                operation_time_text,
+                state["id"],
+            ),
+        )
+        scheduled_interval_days = 1 if first_skill_review else learning_progress_service.review_interval_days(score)
+        scheduled_dates.append(
+            (
+                learning_progress_service.current_time(datetime.fromisoformat(skill_next_review_at)),
+                skill_next_review_at,
+                scheduled_interval_days,
+            )
+        )
+    outcome = "failed" if "failed" in outcomes else "almost" if "almost" in outcomes else "success"
+    if update_item_summary:
+        practiced_states = conn.execute(
+            """SELECT score, next_review_at FROM item_skill_states
+               WHERE item_id = ? AND skill IN (%s) AND review_count > 0"""
+            % ",".join("?" for _ in selected),
+            (item["id"], *selected),
+        ).fetchall() if selected else []
+        scheduled_dates = [
+            (learning_progress_service.current_time(datetime.fromisoformat(row["next_review_at"])), row["next_review_at"], learning_progress_service.review_interval_days(int(row["score"] or 0)))
+            for row in practiced_states if row["next_review_at"]
+        ]
+    if scheduled_dates:
+        _, next_due, interval_days = min(scheduled_dates, key=lambda row: row[0])
+        interval_step = learning_progress_service.REVIEW_INTERVAL_DAYS.index(interval_days)
+    else:
+        next_due = first_review_at
+        interval_step = 0
+
+    if update_item_summary:
+        conn.execute(
+            """UPDATE learning_items
+               SET memory_interval_step = ?, memory_next_review_at = ?, memory_last_result = ?,
+                   memory_last_reviewed_at = ?, memory_review_count = memory_review_count + 1,
+                   started_at = COALESCE(started_at, ?), updated_at = ?
+               WHERE id = ? AND user_id IS ?""",
+            (
+                interval_step,
+                next_due,
+                outcome,
+                operation_time_text,
+                operation_time_text,
+                operation_time_text,
+                item["id"],
+                user_id,
+            ),
+        )
+    learning_progress_service.refresh_item_status(conn, item["id"], operation_time)
+    return _result_outcome(by_skill[task["skill"]][-1]), interval_step, next_due
+
+
+def _result_outcome(result: dict[str, Any]) -> str:
+    if not result["is_correct"] and result.get("self_rating") != "almost":
+        return "failed"
+    return "almost" if result.get("self_rating") == "almost" else "success"

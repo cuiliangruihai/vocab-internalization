@@ -35,8 +35,9 @@ flowchart LR
 - **阅读**与**试卷**保留各自的材料、处理任务和交互模型。它们可连接到学习域，不把材料记录本身当作学习进度。
 - 项目继续采用本地优先的单体部署方式。**当前实现**将卡组服务拆分为 `overview.py`（列表与组合预览）、`review.py`（快速复习）、`enrichment.py`（补全与后台任务）、`study.py`（练习任务）和 `common.py`（共享查询与来源词条查找）；`api/services/decks/__init__.py` 保留路由使用的导入接口。这些文件职责不构成独立于学习集的目标领域模型。
 - **当前遗留实现**中的 `api/services/wordbook_workflow.py` 处理词书流程和 `QuickReviewState`；统一模型不保留单独的认识标记，掌握情况由 `LearningItem` 的能力进度表达。`api/routers/wordbook.py` 暂时保留现有 HTTP 契约与状态码适配。
-- `api/services/daily_plan.py` 负责每日计划生成与调整、学习项安排和学习进度汇总，以及 `/practice/today` 的任务组装；目标模型按所选学习集的并集安排新学。`api/routers/learning.py` 和 `api/routers/practice.py` 提供 HTTP 适配。
-- `api/services/practice_submission.py` 处理答题判定、结果记录和分技能状态更新；`api/services/progression.py` 同时负责技能解锁规则及其 SQL 条件生成。`api/routers/practice.py` 保留 HTTP 请求校验和领域错误到状态码的映射。
+- `api/services/daily_plan.py` 负责每日计划生成与调整、学习项安排和学习进度汇总，以及 `/practice/today` 的任务组装；目标模型按所选学习集的并集安排新学。`api/services/learning_unit_selection.py` 集中学习单位的能力选择规则，在 module 内批量读取能力状态、视频语境、当天未完成任务和作答记录。今日摘要、今日任务和单项练习共用该规则；摘要保留不创建任务的读取路径。`api/routers/learning.py` 和 `api/routers/practice.py` 提供 HTTP adapter。
+- `api/services/practice_submission.py` 的提交 interface 包含计划资格检查、答题判定、结果记录、重试归属和能力完成排程。能力完成与整项进度汇总的调用顺序留在该 module 内部，`api/services/learning_progress.py` 保留证据计分与复习日期计算。`api/services/progression.py` 同时负责能力解锁规则及其 SQL 条件生成。`api/routers/practice.py` 保留 HTTP 请求校验和领域错误到状态码的映射。
+- `api/services/learning_item_intake.py` 通过单项纳入 interface 处理规范化复用、进度和来源保留，以及指定学习集归属。SQLite adapter 将单项新增或修改与归属写入放在同一事务或 savepoint 内；归属失败会回滚本条变更，批量入口记录失败并继续处理后续条目。缺失释义在写入前通过 lookup adapter 解析，来源入口负责解析批量内容和视频语境。
 
 ## 每日计划变更导航
 
@@ -76,6 +77,7 @@ flowchart LR
 | `src/components/editorial/editorial-assets.css` | 字母、折页进度与能力刻度尺的唯一资产样式来源 |
 | `src/components/editorial/editorial-prototype.css` | 独立样例的布局与控件，不复制共享资产基础规则 |
 | `src/video-learning.css`、`src/components/progress/progress.css` | 对应业务页面和适配组件的样式 |
+| `src/pages/learning-workbench.css` | 学习计划与进度页的排版、词条列表、编辑弹窗和统计区布局；`LearningWorkbench.tsx` 提供弹窗焦点管理与键盘标签切换 |
 | `src/components/progress/practice-progress-frame.css` | 练习四周轨道的布局、窄屏留白与三维场景降级；`cube/scene.ts` 和 `cube/shaders.ts` 负责共享相机、地面、接触阴影和翻滚 |
 
 审查视觉变更时，对照 `docs/design/visual-direction-interview.md` 和样例，检查默认及可选主题、正文与 portal、普通及反馈状态是否一致。用户操作和布局验收见 `docs/agents/ui-verification.md`。字体、间距和构图的审美判断仍由样例与人工截图审查完成。

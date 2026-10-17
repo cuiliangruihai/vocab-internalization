@@ -43,25 +43,33 @@ export function getCachedStatsBoardData(bookId: string): StatsBoardPayload | nul
   return { stats: entry.stats };
 }
 
-export function loadStatsBoardData(bookId: string): Promise<StatsBoardPayload> {
-  const cached = getCachedStatsBoardData(bookId);
+export function loadStatsBoardData(collectionId: string): Promise<StatsBoardPayload> {
+  const cached = getCachedStatsBoardData(collectionId);
   if (cached) return Promise.resolve(cached);
 
-  const inFlight = statsBoardRequests.get(bookId);
+  const inFlight = statsBoardRequests.get(collectionId);
   if (inFlight?.revision === statsBoardCacheRevision) return inFlight.promise;
 
   const revision = statsBoardCacheRevision;
+  const isLearningSet = collectionId.startsWith("set:");
+  const isWordBook = collectionId.startsWith("book:");
+  const id = isLearningSet
+    ? collectionId.slice("set:".length)
+    : isWordBook
+      ? collectionId.slice("book:".length)
+      : collectionId;
+  const scope = isLearningSet ? "learning_set_id" : "book_id";
   let requestPromise: Promise<StatsBoardPayload>;
-  requestPromise = request<StatsActivity>(`/stats?book_id=${encodeURIComponent(bookId)}&activity_only=true`)
+  requestPromise = request<StatsActivity>(`/stats?${scope}=${encodeURIComponent(id)}&activity_only=true`)
     .then((stats) => {
-      if (revision === statsBoardCacheRevision) cacheStatsBoardData(bookId, stats, Date.now());
+      if (revision === statsBoardCacheRevision) cacheStatsBoardData(collectionId, stats, Date.now());
       return { stats };
     })
     .finally(() => {
-      if (statsBoardRequests.get(bookId)?.promise === requestPromise) statsBoardRequests.delete(bookId);
+      if (statsBoardRequests.get(collectionId)?.promise === requestPromise) statsBoardRequests.delete(collectionId);
     });
 
-  statsBoardRequests.set(bookId, { revision, promise: requestPromise });
+  statsBoardRequests.set(collectionId, { revision, promise: requestPromise });
   return requestPromise;
 }
 

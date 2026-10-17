@@ -10,6 +10,7 @@ from api import config, deps
 from api.schemas import Skill
 from api.services import items as items_service
 from api.services.progression import is_skill_unlocked
+from api.services.learning_unit_selection import LearningUnitSelection
 from api.services.study_calendar import study_day_range
 from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
 
@@ -175,140 +176,10 @@ def task_type_for_skill(skill: Skill) -> str:
     }[skill]
 
 
-def unpracticed_video_initial_forms(conn: sqlite3.Connection, item: dict[str, Any]) -> list[str]:
-    """Return video listening/speaking forms that have not had a first practice yet."""
-    if not item.get("id") or item.get("priority") == "skip" or item.get("status") == "archived":
-        return []
-    user_scope = f"user:{item.get('user_id')}" if item.get("user_id") else "anonymous"
-    if not conn.execute(
-        "SELECT 1 FROM video_contexts WHERE item_id = ? AND owner_scope = ? LIMIT 1",
-        (item["id"], user_scope),
-    ).fetchone():
-        return []
-    selected = items_service.selected_practice_skills(item)
-    states = {
-        row["skill"]: int(row["review_count"] or 0)
-        for row in conn.execute(
-            "SELECT skill, review_count FROM item_skill_states WHERE item_id = ?",
-            (item["id"],),
-        )
-    }
-    return [
-        skill for skill in config.VIDEO_INITIAL_SKILLS
-        if skill in selected and states.get(skill, 0) == 0
-    ]
-
-
 def forms_for_learning_unit(conn: sqlite3.Connection, item: dict[str, Any], kind: str) -> list[str]:
-    """Choose the primary form for new learning and all due forms for review."""
-    selected = items_service.selected_practice_skills(item)
-    primary = item["primary_skill"]
-    scores = item.get("skills") or items_service.get_skill_scores(conn, item["id"])
-    enabled = set(deps.mixed_practice_skills())
-    progressive = deps.progressive_practice_settings()
-    is_video_item = bool(item.get("_plan_is_video_item", False))
-    video_priority_forms: list[str] = []
-    if "_plan_is_video_item" not in item and item.get("id"):
-        user_scope = f"user:{item.get('user_id')}" if item.get("user_id") else "anonymous"
-        is_video_item = bool(conn.execute(
-            "SELECT 1 FROM video_contexts WHERE item_id = ? AND owner_scope = ? LIMIT 1",
-            (item["id"], user_scope),
-        ).fetchone())
-    if is_video_item:
-        if "_plan_video_priority_forms" in item:
-            video_priority_forms = list(item["_plan_video_priority_forms"])
-        else:
-            video_priority_forms = unpracticed_video_initial_forms(conn, item)
-    if is_video_item and (kind == "new" or not item.get("started_at")):
-        candidate_forms = video_priority_forms
-    elif kind == "new" or not item.get("started_at"):
-        from api.services.learning_progress import READING_MASTERED_THRESHOLD
+    """Choose abilities through the same selection module as today's summary."""
+    return LearningUnitSelection(conn, [item]).forms_for(item, kind)
 
-        if primary == "reading" and int(scores.get("reading", 0) or 0) >= READING_MASTERED_THRESHOLD:
-            candidate_forms = [
-                skill for skill in selected
-                if skill != "reading"
-                and skill in enabled
-                and is_skill_unlocked(skill, scores, progressive)
-            ][:1]
-        else:
-            candidate_forms = [primary]
-    else:
-        from api.services.learning_progress import current_time
-        from api.utils import parse_iso
-
-        due_at = item.get("due_skills")
-        if due_at is None:
-            now = current_time()
-            states = {
-                row["skill"]: row_to_dict(row)
-                for row in conn.execute(
-                    "SELECT skill, next_review_at, review_count, linked_review_count FROM item_skill_states WHERE item_id = ?",
-                    (item["id"],),
-                )
-            }
-            due_at = [
-                skill for skill in selected
-                if (int(states.get(skill, {}).get("review_count") or 0) > 0
-                    or int(states.get(skill, {}).get("linked_review_count") or 0) > 0)
-                and parse_iso(states.get(skill, {}).get("next_review_at")) is not None
-                and parse_iso(states[skill]["next_review_at"]) <= now
-            ]
-        candidate_forms = list(due_at)
-
-    if is_video_item:
-        candidate_forms = list(dict.fromkeys([*video_priority_forms, *candidate_forms]))
-    candidate_forms = [
-        skill for skill in candidate_forms
-        if skill in video_priority_forms
-        or (skill in enabled and is_skill_unlocked(skill, scores, progressive))
-    ]
-
-    if item.get("id"):
-        user_id = item.get("user_id")
-        user_scope = f"user:{user_id}" if user_id else "anonymous"
-        if "_plan_pending_forms" in item:
-            pending_forms = set(item["_plan_pending_forms"])
-        else:
-            pending_forms = {
-                row["skill"]
-                for row in conn.execute(
-                    """SELECT DISTINCT practice_tasks.skill
-                       FROM practice_tasks
-                       JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
-                       WHERE practice_tasks.item_id = ? AND practice_tasks.user_id IS ?
-                         AND practice_tasks.status = 'pending'
-                         AND learning_daily_plan_tasks.user_scope = ?
-                         AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')""",
-                    (item["id"], user_id, user_scope),
-                )
-            }
-        if "_plan_practiced_forms" in item:
-            already_practiced = set(item["_plan_practiced_forms"])
-        else:
-            already_practiced = {
-                row["skill"]
-                for row in conn.execute(
-                    """SELECT DISTINCT skill FROM practice_results
-                       WHERE item_id = ? AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
-                    (item["id"], *study_day_range()),
-                )
-            }
-        if pending_forms:
-            candidate_forms = [
-                skill for skill in selected
-                if skill in pending_forms
-                or (skill in candidate_forms and skill not in already_practiced)
-            ]
-        else:
-            candidate_forms = [skill for skill in candidate_forms if skill not in already_practiced]
-    if is_video_item:
-        priority_set = set(video_priority_forms)
-        candidate_forms = [
-            *[skill for skill in config.VIDEO_INITIAL_SKILLS if skill in candidate_forms and skill in priority_set],
-            *[skill for skill in candidate_forms if skill not in priority_set],
-        ]
-    return list(dict.fromkeys(candidate_forms))
 
 def has_practice_meaning(item: dict[str, Any] | None) -> bool:
     if not item:

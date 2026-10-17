@@ -1,5 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
+const apiPort = Number(process.env.UI_QA_API_PORT ?? 5514);
+const webPort = Number(process.env.UI_QA_WEB_PORT ?? 5513);
+const resultsDir = process.env.UI_QA_RESULTS_DIR ?? "work/ui-qa/results";
+const reportDir = process.env.UI_QA_REPORT_DIR ?? "work/ui-qa/report";
+
 export default defineConfig({
   testDir: "./tests/ui",
   fullyParallel: false,
@@ -7,10 +12,10 @@ export default defineConfig({
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 30_000,
-  outputDir: "work/ui-qa/results",
-  reporter: [["list"], ["html", { outputFolder: "work/ui-qa/report", open: "never" }]],
+  outputDir: resultsDir,
+  reporter: [["list"], ["html", { outputFolder: reportDir, open: "never" }]],
   use: {
-    baseURL: "http://127.0.0.1:5513",
+    baseURL: `http://127.0.0.1:${webPort}`,
     viewport: { width: 1280, height: 800 },
     locale: "zh-CN",
     timezoneId: "Asia/Shanghai",
@@ -18,9 +23,9 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: [
-    { command: "python -m scripts.ui_qa", url: "http://127.0.0.1:5514/api/health", reuseExistingServer: false,
+    { command: "python -m scripts.ui_qa", url: `http://127.0.0.1:${apiPort}/api/health`, reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 } },
-    { command: "node scripts/ui-qa-web.mjs", url: "http://127.0.0.1:5513", reuseExistingServer: false,
+    { command: "node scripts/ui-qa-web.mjs", url: `http://127.0.0.1:${webPort}`, reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 } },
   ],
 });

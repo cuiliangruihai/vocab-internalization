@@ -16,7 +16,7 @@ from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services import learning_progress as learning_progress_service
 from api.services import learning_sets as learning_sets_service
-from api.services.learning_item_intake import intake_learning_item
+from api.services.learning_item_intake import LearningSetTarget, intake_learning_item
 from api.services import pronunciation as pronunciation_service
 from api.services import wordbook as wordbook_service
 from api.services.progression import is_skill_unlocked
@@ -89,13 +89,11 @@ def create_item(payload: ItemCreate, user_id: str | None = Depends(auth.optional
         payload,
         user_id=user_id,
         source_type="manual",
+        learning_set=LearningSetTarget(include_skipped=True),
         explicit_priority="priority" in payload.model_fields_set,
         explicit_import=True,
         allow_new_sense=not items_service.meaning_is_missing(payload.meaning_zh),
     )["item"]
-    with deps.connect() as conn:
-        set_id = learning_sets_service.ensure_personal_set(conn, user_id)
-        learning_sets_service.add_item_to_set(conn, set_id=set_id, user_id=user_id, item=item)
     return item
 
 

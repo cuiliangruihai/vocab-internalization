@@ -17,6 +17,7 @@ from api.services.learning_item_intake import (
     lookup_missing_meanings,
 )
 from api.services.progression import is_skill_unlocked
+from api.services.learning_unit_selection import LearningUnitSelection
 from api.services.plan_versions import input_version
 from api.services.study_calendar import overdue_study_days, study_day, study_day_range
 from api.utils import normalize_term, now_iso, parse_iso, parse_item_phonetic_parts, row_to_dict
@@ -195,52 +196,10 @@ def _decorate_item(conn: sqlite3.Connection, row: sqlite3.Row | dict[str, Any]) 
     item = dict(row)
     items_service.decorate_skill_progress(conn, item)
     learning_sets_service.decorate_item_video_contexts(conn, item, item.get("user_id"))
-    item["due_skills"] = _available_due_skills(conn, item)
+    item["due_skills"] = LearningUnitSelection(conn, [item]).due_skills_for(item)
     item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
     parse_item_phonetic_parts(item)
     return item
-
-
-def _available_due_skills(
-    conn: sqlite3.Connection,
-    item: dict[str, Any],
-    now=None,
-    *,
-    skill_states: dict[str, dict[str, Any]] | None = None,
-    enabled_skills: set[str] | None = None,
-    progressive_settings: dict[str, Any] | None = None,
-) -> list[str]:
-    from api.services.learning_progress import current_time
-
-    selected = items_service.selected_practice_skills(item)
-    if not item.get("started_at"):
-        return []
-    states = skill_states
-    if states is None:
-        states = {
-            row["skill"]: row_to_dict(row)
-            for row in conn.execute(
-                "SELECT skill, next_review_at, review_count, linked_review_count FROM item_skill_states WHERE item_id = ?",
-                (item["id"],),
-            )
-        }
-    scores = item.get("skills") or items_service.get_skill_scores(conn, item["id"])
-    enabled = enabled_skills if enabled_skills is not None else set(deps.mixed_practice_skills())
-    progressive = progressive_settings if progressive_settings is not None else deps.progressive_practice_settings()
-    current = current_time(now)
-    due = []
-    for skill in selected:
-        due_at = parse_iso(states.get(skill, {}).get("next_review_at"))
-        if (
-            (int(states.get(skill, {}).get("review_count") or 0) > 0
-             or int(states.get(skill, {}).get("linked_review_count") or 0) > 0)
-            and due_at is not None
-            and current_time(due_at) <= current
-            and skill in enabled
-            and is_skill_unlocked(skill, scores, progressive)
-        ):
-            due.append(skill)
-    return due
 
 
 def start_learning_item(conn: sqlite3.Connection, item_id: str) -> None:
@@ -324,14 +283,6 @@ def _decode_planned_skills(value: Any) -> list[str]:
 
 def _planned_unit_count(items: list[dict[str, Any]]) -> int:
     return sum(len(_decode_planned_skills(item.get("planned_skills"))) for item in items)
-
-
-def _learning_unit_skills(
-    conn: sqlite3.Connection,
-    item: dict[str, Any],
-    kind: str,
-) -> list[str]:
-    return _decode_planned_skills(practice_service.forms_for_learning_unit(conn, item, kind))
 
 
 def _take_plan_units(items: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
@@ -495,8 +446,7 @@ def _decorate_items(
             context["replay_available"] = bool(context["replay_available"])
             video_contexts_by_item.setdefault(item_id, []).append(context)
 
-    enabled_skills = set(deps.mixed_practice_skills())
-    progressive = deps.progressive_practice_settings()
+    selection = LearningUnitSelection(conn, items)
     for item in items:
         item_id = str(item["id"])
         items_service.selected_practice_skills(item)
@@ -517,26 +467,19 @@ def _decorate_items(
             default=None,
         )
         item["video_contexts"] = video_contexts_by_item.get(item_id, [])
-        item["due_skills"] = _available_due_skills(
-            conn,
-            item,
-            skill_states=states,
-            enabled_skills=enabled_skills,
-            progressive_settings=progressive,
-        )
+        item["due_skills"] = selection.due_skills_for(item)
         item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
         item["planned_skills"] = _decode_planned_skills(item.get("planned_skills"))
         item["extra_skills"] = _decode_planned_skills(item.get("extra_skills"))
-        if item.get("plan_kind") and not item["planned_skills"]:
-            item["planned_skills"] = practice_service.forms_for_learning_unit(
-                conn, item, item["plan_kind"]
-            )
         for key in (
             "mastery_score", "memory_interval_step", "memory_next_review_at",
             "memory_last_result", "memory_last_reviewed_at", "memory_review_count",
         ):
             item.pop(key, None)
         parse_item_phonetic_parts(item)
+    legacy_items = [item for item in items if item.get("plan_kind") and not item["planned_skills"]]
+    for item in legacy_items:
+        item["planned_skills"] = selection.forms_for(item, item["plan_kind"])
     return items
 
 
@@ -626,8 +569,9 @@ def _fill_new_plan(
         if item["id"] not in selected_ids and practice_ready(item)
     ]
     additions: list[tuple[str, list[str]]] = []
+    selection = LearningUnitSelection(conn, candidates)
     for item in candidates:
-        forms = _learning_unit_skills(conn, item, "new")
+        forms = selection.forms_for(item, "new")
         selected_forms = forms[:remaining_units]
         if not selected_forms:
             continue
@@ -702,7 +646,7 @@ def _fill_new_plan(
                 })
             if not practice_ready(item) or item["id"] in selected_ids:
                 continue
-            forms = _learning_unit_skills(conn, item, "new")
+            forms = LearningUnitSelection(conn, [item]).forms_for(item, "new")
             selected_forms = forms[:remaining_units]
             if not selected_forms:
                 continue
@@ -720,21 +664,15 @@ def _review_candidates(
     excluded_ids: set[str],
     now: str,
 ) -> list[dict[str, Any]]:
-    video_scope = _user_scope(user_id)
     rows = conn.execute(
-        """SELECT learning_items.*,
-                  EXISTS (
-                    SELECT 1 FROM video_contexts
-                    WHERE video_contexts.item_id = learning_items.id
-                      AND video_contexts.owner_scope = ?
-                  ) AS has_video_context
+        """SELECT learning_items.*
            FROM learning_items
            WHERE user_id IS ? AND started_at IS NOT NULL
              AND status != 'archived' AND priority != 'skip'
              AND trim(COALESCE(meaning_zh, '')) != ''
              AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
            ORDER BY created_at ASC, rowid ASC""",
-        (video_scope, user_id),
+        (user_id,),
     ).fetchall()
     now_value = parse_iso(now)
     if not rows or not now_value:
@@ -754,12 +692,10 @@ def _review_candidates(
         (user_id,),
     ).fetchall()
     states_by_item: dict[str, dict[str, dict[str, Any]]] = {}
-    scores_by_item: dict[str, dict[str, int]] = {}
     for state_row in state_rows:
         item_id = str(state_row["item_id"])
         state = row_to_dict(state_row)
         states_by_item.setdefault(item_id, {})[state["skill"]] = state
-        scores_by_item.setdefault(item_id, {})[state["skill"]] = int(state["score"] or 0)
 
     practice_scope_terms = None
     if deps.practice_item_scope() == "cet4_6_only":
@@ -767,51 +703,22 @@ def _review_candidates(
             normalize_term(row["text"])
             for row in conn.execute("SELECT text FROM word_book_entries WHERE book_id = 'cet4-6'")
         }
-    enabled_skills = set(deps.mixed_practice_skills())
-    progressive = deps.progressive_practice_settings()
-    from api.services.learning_progress import current_time
-
-    current = current_time(now_value)
+    selection = LearningUnitSelection(conn, [dict(row) for row in rows], now_value)
     candidates: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
         item_id = str(item["id"])
         if item_id in excluded_ids:
             continue
-        has_video_context = bool(item.pop("has_video_context"))
         started_at = parse_iso(item.get("started_at"))
         skill_states = states_by_item.get(item_id, {})
-        scores = scores_by_item.get(item_id, {})
-        item["skills"] = {skill: scores.get(skill, 0) for skill in SKILLS}
-        item["_plan_is_video_item"] = has_video_context
-        item["_plan_video_priority_forms"] = []
-        selected_skills = items_service.selected_practice_skills(item)
-        unpracticed_video_forms = []
-        if has_video_context:
-            unpracticed_video_forms = [
-                skill
-                for skill in config.VIDEO_INITIAL_SKILLS
-                if skill in selected_skills
-                and int(skill_states.get(skill, {}).get("review_count") or 0) == 0
-            ]
-            item["_plan_video_priority_forms"] = unpracticed_video_forms
+        item["skills"] = selection.scores_for(item)
+        unpracticed_video_forms = selection.unpracticed_video_skills(item)
         if started_at and study_day(started_at) == study_day(now_value) and not unpracticed_video_forms:
             continue
         if practice_scope_terms is not None and normalize_term(item["text"]) not in practice_scope_terms:
             continue
-        due_skills = []
-        for skill in selected_skills:
-            state = skill_states.get(skill, {})
-            due_at = parse_iso(state.get("next_review_at"))
-            if (
-                (int(state.get("review_count") or 0) > 0
-                 or int(state.get("linked_review_count") or 0) > 0)
-                and due_at is not None
-                and current_time(due_at) <= current
-                and skill in enabled_skills
-                and is_skill_unlocked(skill, scores, progressive)
-            ):
-                due_skills.append(skill)
+        due_skills = selection.due_skills_for(item)
         if not due_skills and not unpracticed_video_forms:
             continue
         due_dates = [parse_iso(skill_states[skill]["next_review_at"]) for skill in due_skills]
@@ -822,42 +729,10 @@ def _review_candidates(
             default=0,
         )
         item["high_risk"] = item["overdue_days"] >= 3
+        item["available_skills"] = selection.forms_for(item, "review")
         candidates.append(item)
     random.shuffle(candidates)
 
-    # Cache the per-item task/result inputs used by forms_for_learning_unit so
-    # inserting a large due-review batch does not issue two reads per item.
-    candidate_ids = [str(item["id"]) for item in candidates]
-    pending_by_item: dict[str, set[str]] = {}
-    practiced_by_item: dict[str, set[str]] = {}
-    for start in range(0, len(candidate_ids), 500):
-        item_id_batch = candidate_ids[start:start + 500]
-        placeholders = ",".join("?" for _ in item_id_batch)
-        pending_rows = conn.execute(
-            f"""SELECT practice_tasks.item_id, practice_tasks.skill
-                FROM practice_tasks
-                JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
-                WHERE practice_tasks.item_id IN ({placeholders})
-                  AND practice_tasks.user_id IS ? AND practice_tasks.status = 'pending'
-                  AND learning_daily_plan_tasks.user_scope = ?
-                  AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')""",
-            [*item_id_batch, user_id, _user_scope(user_id)],
-        ).fetchall()
-        for row in pending_rows:
-            pending_by_item.setdefault(str(row["item_id"]), set()).add(row["skill"])
-        practiced_rows = conn.execute(
-            f"""SELECT DISTINCT item_id, skill
-                FROM practice_results
-                WHERE item_id IN ({placeholders})
-                  AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
-            [*item_id_batch, *study_day_range()],
-        ).fetchall()
-        for row in practiced_rows:
-            practiced_by_item.setdefault(str(row["item_id"]), set()).add(row["skill"])
-    for item in candidates:
-        item_id = str(item["id"])
-        item["_plan_pending_forms"] = pending_by_item.get(item_id, set())
-        item["_plan_practiced_forms"] = practiced_by_item.get(item_id, set())
     return candidates
 
 
@@ -877,7 +752,7 @@ def _fill_review_plan(conn: sqlite3.Connection, user_id: str | None, limit: int)
     for candidate in _review_candidates(conn, user_id, excluded, now):
         if remaining_units <= 0:
             break
-        forms = _learning_unit_skills(conn, candidate, "review")
+        forms = candidate["available_skills"]
         selected_forms = forms[:remaining_units]
         if not selected_forms:
             continue
@@ -1040,7 +915,7 @@ def _rebuild_daily_plan(
         planned_skills = list(item["planned_skills"])
         if candidate is not None and review_slots > 0:
             additional_skills = [
-                skill for skill in _learning_unit_skills(conn, candidate, "review")
+                skill for skill in candidate["available_skills"]
                 if skill not in planned_skills
             ][:review_slots]
             planned_skills.extend(additional_skills)
@@ -1056,7 +931,7 @@ def _rebuild_daily_plan(
     for item in ordered_reviews:
         if review_slots <= 0:
             continue
-        forms = _learning_unit_skills(conn, item, "review")
+        forms = item["available_skills"]
         chosen = forms[:review_slots]
         if chosen:
             selected_reviews.append({**item, "planned_skills": chosen})
@@ -1115,7 +990,7 @@ def _rebuild_daily_plan(
     ) + 1
     for item in previous_extra_reviews:
         candidate = current_due_reviews.get(item["id"])
-        currently_due = set(_learning_unit_skills(conn, candidate, "review")) if candidate else set()
+        currently_due = set(candidate["available_skills"]) if candidate else set()
         keep_skills = [
             skill for skill in item["planned_skills"]
             if (item["id"], skill, "review") in active_units or skill in currently_due
@@ -1227,7 +1102,7 @@ def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -
     added_unit_count = 0
     next_position = len(scheduled_review_ids)
     for item in candidates:
-        skills = _learning_unit_skills(conn, item, "review")
+        skills = item["available_skills"]
         scheduled = scheduled_reviews.get(item["id"])
         current_skills = _decode_planned_skills(scheduled.get("planned_skills")) if scheduled else []
         missing_skills = [skill for skill in skills if skill not in current_skills]
@@ -1327,10 +1202,11 @@ def update_plan(
         item_id: sorted(skills, key=SKILLS.index)
         for item_id, skills in protected_by_id.items()
     }
+    selection = LearningUnitSelection(conn, [eligible_items[item_id] for item_id in item_ids])
     for item_id in item_ids:
         if item_id in protected_ids:
             continue
-        forms = _learning_unit_skills(conn, eligible_items[item_id], "new")
+        forms = selection.forms_for(eligible_items[item_id], "new")
         selected = forms[:remaining_units]
         if selected:
             selected_skills_by_id[item_id] = selected
@@ -1404,8 +1280,9 @@ def get_plan(
     candidates_by_id.update({item["id"]: item for item in new_items if not item.get("is_extra")})
     candidates_by_id.update({item["id"]: item for item in candidates if item["id"] not in extra_ids})
     new_candidates = list(candidates_by_id.values())
+    selection = LearningUnitSelection(conn, new_candidates)
     for item in new_candidates:
-        item["new_skills"] = _learning_unit_skills(conn, item, "new")
+        item["new_skills"] = selection.forms_for(item, "new")
     progress = _progress_summary(conn, user_id)
     scheduled_new_ids = {item["id"] for item in new_items}
     waiting = [
@@ -1424,75 +1301,6 @@ def get_plan(
         "overdue_review_count": progress["overdue_review_count"],
         "progress": progress,
     }
-
-
-def _stored_summary_forms(
-    conn: sqlite3.Connection,
-    item: dict[str, Any],
-    kind: str,
-    *,
-    enabled_skills: set[str],
-    progressive_settings: dict[str, Any],
-    video_item_ids: set[str],
-    pending_forms: dict[str, set[str]],
-    already_practiced: dict[str, set[str]],
-) -> list[str]:
-    selected = items_service.selected_practice_skills(item)
-    scores = item.get("skills") or {}
-    is_video_item = item["id"] in video_item_ids
-    video_priority_forms = []
-    if is_video_item and item.get("priority") != "skip" and item.get("status") != "archived":
-        video_priority_forms = [
-            skill for skill in config.VIDEO_INITIAL_SKILLS
-            if skill in selected
-            and int(item["_skill_states"].get(skill, {}).get("review_count") or 0) == 0
-        ]
-
-    if is_video_item and (kind == "new" or not item.get("started_at")):
-        candidate_forms = video_priority_forms
-    elif kind == "new" or not item.get("started_at"):
-        from api.services.learning_progress import READING_MASTERED_THRESHOLD
-
-        if item["primary_skill"] == "reading" and int(scores.get("reading", 0) or 0) >= READING_MASTERED_THRESHOLD:
-            candidate_forms = [
-                skill for skill in selected
-                if skill != "reading"
-                and skill in enabled_skills
-                and is_skill_unlocked(skill, scores, progressive_settings)
-            ][:1]
-        else:
-            candidate_forms = [item["primary_skill"]]
-    else:
-        candidate_forms = list(item.get("due_skills") or [])
-
-    if is_video_item:
-        candidate_forms = list(dict.fromkeys([*video_priority_forms, *candidate_forms]))
-    priority_set = set(video_priority_forms)
-    candidate_forms = [
-        skill for skill in candidate_forms
-        if skill in priority_set
-        or (skill in enabled_skills and is_skill_unlocked(skill, scores, progressive_settings))
-    ]
-    planned_skills = set(_decode_planned_skills(item.get("planned_skills")))
-    candidate_forms = [skill for skill in candidate_forms if skill in planned_skills]
-
-    item_pending_forms = pending_forms.get(item["id"], set())
-    item_already_practiced = already_practiced.get(item["id"], set())
-    if item_pending_forms:
-        candidate_forms = [
-            skill for skill in selected
-            if skill in planned_skills and skill in item_pending_forms
-            or (skill in candidate_forms and skill not in item_already_practiced)
-        ]
-    else:
-        candidate_forms = [skill for skill in candidate_forms if skill not in item_already_practiced]
-
-    if is_video_item:
-        candidate_forms = [
-            *[skill for skill in config.VIDEO_INITIAL_SKILLS if skill in candidate_forms and skill in priority_set],
-            *[skill for skill in candidate_forms if skill not in priority_set],
-        ]
-    return list(dict.fromkeys(candidate_forms))
 
 
 def _stored_today_summary(
@@ -1515,15 +1323,9 @@ def _stored_today_summary(
                   learning_daily_plan_items.prompt_count,
                   learning_daily_plan_items.planned_skills,
                   learning_daily_plan_items.extra_skills,
-                  learning_items.*,
-                  item_skill_states.skill AS state_skill,
-                  item_skill_states.score AS state_score,
-                  item_skill_states.review_count AS state_review_count,
-                  item_skill_states.linked_review_count AS state_linked_review_count,
-                  item_skill_states.next_review_at AS state_next_review_at
+                  learning_items.*
            FROM learning_daily_plan_items
            JOIN learning_items ON learning_items.id = learning_daily_plan_items.item_id
-           LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
            WHERE learning_daily_plan_items.user_scope = ?
              AND learning_daily_plan_items.plan_date = date('now','+4 hours')
              AND learning_daily_plan_items.is_active = 1
@@ -1533,77 +1335,20 @@ def _stored_today_summary(
                     learning_items.created_at""",
         (_user_scope(user_id), user_id),
     ).fetchall()
-    planned_items: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in plan_rows:
-        key = (row["item_id"], row["plan_kind"])
-        item = planned_items.get(key)
-        if item is None:
-            item = dict(row)
-            for field in (
-                "state_skill",
-                "state_score",
-                "state_review_count",
-                "state_linked_review_count",
-                "state_next_review_at",
-            ):
-                item.pop(field, None)
-            item["skills"] = {}
-            item["_skill_states"] = {}
-            item["due_skills"] = []
-            item["planned_skills"] = _decode_planned_skills(row["planned_skills"])
-            item["extra_skills"] = _decode_planned_skills(row["extra_skills"])
-            planned_items[key] = item
-        skill = row["state_skill"]
-        if skill:
-            item["skills"][skill] = int(row["state_score"] or 0)
-            item["_skill_states"][skill] = {
-                "score": int(row["state_score"] or 0),
-                "review_count": int(row["state_review_count"] or 0),
-                "linked_review_count": int(row["state_linked_review_count"] or 0),
-                "next_review_at": row["state_next_review_at"],
-            }
-
-    for (_item_id, kind), item in planned_items.items():
+    planned_items = [dict(row) for row in plan_rows]
+    selection = LearningUnitSelection(conn, planned_items)
+    for item in planned_items:
+        item["skills"] = selection.scores_for(item)
+        item["planned_skills"] = _decode_planned_skills(item["planned_skills"])
+        item["extra_skills"] = _decode_planned_skills(item["extra_skills"])
         if not item["planned_skills"]:
-            item["planned_skills"] = _learning_unit_skills(conn, item, kind)
+            item["planned_skills"] = selection.forms_for(item, item["plan_kind"])
 
-    enabled_skills = set(deps.mixed_practice_skills())
-    progressive_settings = deps.progressive_practice_settings()
     from api.services.learning_progress import current_time
 
     now = current_time()
-    new_items = [item for (item_id, kind), item in planned_items.items() if kind == "new"]
-    review_items = [item for (item_id, kind), item in planned_items.items() if kind == "review"]
-    planned_item_ids = {item["id"] for item in [*new_items, *review_items]}
-    video_item_ids = {
-        row["item_id"] for row in conn.execute(
-            "SELECT DISTINCT item_id FROM video_contexts WHERE owner_scope = ?",
-            (_user_scope(user_id),),
-        )
-    }
-    pending_forms: dict[str, set[str]] = {}
-    already_practiced: dict[str, set[str]] = {}
-    if planned_item_ids:
-        placeholders = ",".join("?" for _ in planned_item_ids)
-        for row in conn.execute(
-            f"""SELECT practice_tasks.item_id, practice_tasks.skill
-                FROM practice_tasks
-                JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
-                WHERE practice_tasks.item_id IN ({placeholders})
-                  AND practice_tasks.user_id IS ?
-                  AND practice_tasks.status = 'pending'
-                  AND learning_daily_plan_tasks.user_scope = ?
-                  AND learning_daily_plan_tasks.plan_date = date('now','+4 hours')""",
-            [*planned_item_ids, user_id, _user_scope(user_id)],
-        ):
-            pending_forms.setdefault(row["item_id"], set()).add(row["skill"])
-        for row in conn.execute(
-            f"""SELECT DISTINCT item_id, skill FROM practice_results
-                WHERE item_id IN ({placeholders})
-                  AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
-            [*planned_item_ids, *study_day_range()],
-        ):
-            already_practiced.setdefault(row["item_id"], set()).add(row["skill"])
+    new_items = [item for item in planned_items if item["plan_kind"] == "new"]
+    review_items = [item for item in planned_items if item["plan_kind"] == "review"]
     skill_counts = {name: 0 for name in SKILLS}
     selected_states: list[tuple[str, int]] = []
     review_count = 0
@@ -1612,25 +1357,7 @@ def _stored_today_summary(
             if item.get("priority") == "skip" or not practice_service.has_practice_meaning(item):
                 continue
             items_service.selected_practice_skills(item)
-            if kind == "review":
-                item["due_skills"] = _available_due_skills(
-                    conn,
-                    item,
-                    now,
-                    skill_states=item["_skill_states"],
-                    enabled_skills=enabled_skills,
-                    progressive_settings=progressive_settings,
-                )
-            forms = _stored_summary_forms(
-                conn,
-                item,
-                kind,
-                enabled_skills=enabled_skills,
-                progressive_settings=progressive_settings,
-                video_item_ids=video_item_ids,
-                pending_forms=pending_forms,
-                already_practiced=already_practiced,
-            )
+            forms = selection.forms_for(item, kind, planned_skills=item["planned_skills"])
             for skill in forms:
                 if skill in SKILLS:
                     skill_counts[skill] += 1
@@ -1661,8 +1388,6 @@ def _stored_today_summary(
         user_id,
         scheduled_units,
         now,
-        enabled_skills,
-        progressive_settings,
     )
     task_counts = {
         (row["item_id"], row["skill"]): (int(row["task_count"] or 0), int(row["pending_count"] or 0))
@@ -1761,77 +1486,30 @@ def _stored_overdue_review_count(
     user_id: str | None,
     excluded_units: set[tuple[str, str]],
     now,
-    enabled_skills: set[str],
-    progressive_settings: dict[str, Any],
 ) -> int:
-    query = """SELECT learning_items.*,
-                      item_skill_states.skill AS state_skill,
-                      item_skill_states.score AS state_score,
-                      item_skill_states.review_count AS state_review_count,
-                      item_skill_states.linked_review_count AS state_linked_review_count,
-                      item_skill_states.next_review_at AS state_next_review_at
-               FROM learning_items
-               JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
-               WHERE learning_items.user_id IS ?
-                 AND learning_items.started_at IS NOT NULL
-                 AND learning_items.status != 'archived'
-                 AND learning_items.priority != 'skip'
-                 AND trim(COALESCE(learning_items.meaning_zh, '')) != ''
-                 AND learning_items.meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')"""
-    rows = conn.execute(query, (user_id,)).fetchall()
-    items: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        item_id = row["id"]
-        item = items.get(item_id)
-        if item is None:
-            item = dict(row)
-            for field in (
-                "state_skill",
-                "state_score",
-                "state_review_count",
-                "state_linked_review_count",
-                "state_next_review_at",
-            ):
-                item.pop(field, None)
-            item["skills"] = {}
-            item["_skill_states"] = {}
-            items[item_id] = item
-        skill = row["state_skill"]
-        if skill:
-            item["skills"][skill] = int(row["state_score"] or 0)
-            item["_skill_states"][skill] = {
-                "score": int(row["state_score"] or 0),
-                "review_count": int(row["state_review_count"] or 0),
-                "linked_review_count": int(row["state_linked_review_count"] or 0),
-                "next_review_at": row["state_next_review_at"],
-            }
-
-    video_item_ids = {
-        row["item_id"] for row in conn.execute(
-            "SELECT DISTINCT item_id FROM video_contexts WHERE owner_scope = ?",
-            (_user_scope(user_id),),
-        )
-    }
-    cet_terms: set[str] | None = None
+    rows = conn.execute(
+        """SELECT * FROM learning_items
+           WHERE user_id IS ? AND started_at IS NOT NULL
+             AND status != 'archived' AND priority != 'skip'
+             AND trim(COALESCE(meaning_zh, '')) != ''
+             AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
+             AND EXISTS (SELECT 1 FROM item_skill_states WHERE item_id = learning_items.id)""",
+        (user_id,),
+    ).fetchall()
+    items = [dict(row) for row in rows]
     if deps.practice_item_scope() == "cet4_6_only":
         cet_terms = {
             normalize_term(row["text"])
             for row in conn.execute("SELECT text FROM word_book_entries WHERE book_id = 'cet4-6'")
         }
+        items = [item for item in items if normalize_term(item["text"]) in cet_terms]
     from api.services.learning_progress import current_time
 
     now_value = current_time(now)
+    selection = LearningUnitSelection(conn, items, now_value)
     overdue_count = 0
-    for item_id, item in items.items():
-        if cet_terms is not None and normalize_term(item["text"]) not in cet_terms:
-            continue
-        selected = items_service.selected_practice_skills(item)
-        unpracticed_video_forms = [
-            skill for skill in config.VIDEO_INITIAL_SKILLS
-            if item_id in video_item_ids
-            and skill in selected
-            and int(item["_skill_states"].get(skill, {}).get("review_count") or 0) == 0
-        ]
+    for item in items:
+        unpracticed_video_forms = selection.unpracticed_video_skills(item)
         started_at = parse_iso(item.get("started_at"))
         if (
             started_at
@@ -1839,18 +1517,8 @@ def _stored_overdue_review_count(
             and not unpracticed_video_forms
         ):
             continue
-        due_skills = _available_due_skills(
-            conn,
-            item,
-            now,
-            skill_states=item["_skill_states"],
-            enabled_skills=enabled_skills,
-            progressive_settings=progressive_settings,
-        )
-        unscheduled_skills = set([*due_skills, *unpracticed_video_forms]) - {
-            skill for scheduled_item_id, skill in excluded_units if scheduled_item_id == item_id
-        }
-        overdue_count += len(unscheduled_skills)
+        available = set([*selection.due_skills_for(item), *unpracticed_video_forms])
+        overdue_count += sum((item["id"], skill) not in excluded_units for skill in available)
     return overdue_count
 
 
@@ -2044,6 +1712,7 @@ def get_today_practice(
     task_specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]] = []
     filtered_task_specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]] = []
     skill_counts = {name: 0 for name in SKILLS}
+    selection = LearningUnitSelection(conn, [*plan["new_items"], *plan["review_items"]])
     for kind, items in (("new", plan["new_items"]), ("review", plan["review_items"])):
         specs_by_skill: dict[str, list[tuple[dict[str, Any], Skill, dict[str, Any] | None]]] = {
             name: [] for name in SKILLS
@@ -2051,9 +1720,9 @@ def get_today_practice(
         for item in items:
             if item.get("priority") == "skip" or not practice_service.has_practice_meaning(item):
                 continue
-            forms = practice_service.forms_for_learning_unit(conn, item, kind)
-            planned_skills = set(_decode_planned_skills(item.get("planned_skills")))
-            forms = [form for form in forms if form in planned_skills]
+            forms = selection.forms_for(
+                item, kind, planned_skills=_decode_planned_skills(item.get("planned_skills"))
+            )
             for form in forms:
                 if form not in SKILLS:
                     continue

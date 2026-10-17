@@ -2,19 +2,36 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
 
-from api import deps
+from api import config, deps
 from api.db import connect
 from api.schemas import ItemCreate
 from api.services import agent as agent_service
 from api.services import items as items_service
-from api.services import learning_progress as learning_progress_service
 from api.utils import normalize_term, parse_item_phonetic_parts, parse_phonetic_parts, row_to_dict
 
 LookupAdapter = Callable[[str, str], dict[str, Any] | None]
+
+
+@dataclass(frozen=True)
+class VideoIntakeContext:
+    video_id: str
+    sentence: str
+    start_seconds: float
+
+
+@dataclass(frozen=True)
+class LearningSetTarget:
+    """A destination for one intake; an omitted ID means the personal set."""
+
+    set_id: str | None = None
+    position: int | None = None
+    video_context: VideoIntakeContext | None = None
+    include_skipped: bool = False
 
 
 def _oldest(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -61,7 +78,13 @@ def lookup_missing_meanings(
     unresolved_terms = list(unresolved)
     for offset in range(0, len(unresolved_terms), 40):
         batch_terms = unresolved_terms[offset:offset + 40]
-        batch_results, _provider = agent_service.sensenova_lookup_batch(batch_terms, deps.load_env_file)
+        try:
+            batch_results, _provider = agent_service.sensenova_lookup_batch(batch_terms, deps.load_env_file)
+        except Exception:
+            # A failed provider batch must not discard local definitions or
+            # prevent later batches from resolving. Unresolved terms receive
+            # the same local fallback below as an incomplete provider result.
+            continue
         for raw_text, result in batch_results.items():
             text = normalize_term(raw_text)
             item_type = unresolved.get(text)
@@ -77,13 +100,37 @@ def lookup_missing_meanings(
     return lookups
 
 
+def prepare_intake_lookups(
+    conn: sqlite3.Connection,
+    terms: list[tuple[str, str]],
+    user_id: str | None,
+) -> dict[str, dict[str, Any]]:
+    """Resolve a batch's missing definitions before any item writes begin."""
+    persistence = SQLiteIntakePersistence(connection=conn)
+    unresolved = []
+    for text, item_type in terms:
+        existing = persistence.find(text, user_id)
+        if existing is None or (
+            existing.get("priority") != "skip"
+            and items_service.meaning_is_missing(existing.get("meaning_zh"))
+        ):
+            unresolved.append((text, item_type))
+    conn.commit()
+    try:
+        return lookup_missing_meanings(conn, unresolved) if unresolved else {}
+    except Exception:
+        # Definition lookup is best effort; keep the items available for later
+        # definition editing even when the batch provider is unavailable.
+        return {}
+
+
 class SQLiteIntakePersistence:
-    """SQLite adapter for the single-item intake boundary.
+    """SQLite adapter for the single-item intake seam.
 
     Production callers use a database path so every item gets its own
     transaction. A connection-backed adapter is also available to compose the
-    same operation into a caller-owned SQLite unit of work; it isolates the
-    item write with a savepoint.
+    same operation into a caller-owned transaction; its savepoint includes the
+    item, its destination membership, and any video-specific learning state.
     """
 
     def __init__(
@@ -116,6 +163,7 @@ class SQLiteIntakePersistence:
         resolved_example_sentence: str | None,
         resolved_example_translation: str | None,
         append_distinct_example: bool,
+        learning_set: LearningSetTarget | None = None,
     ) -> dict[str, Any]:
         args = {
             "payload": payload,
@@ -130,6 +178,7 @@ class SQLiteIntakePersistence:
             "resolved_example_sentence": resolved_example_sentence,
             "resolved_example_translation": resolved_example_translation,
             "append_distinct_example": append_distinct_example,
+            "learning_set": learning_set,
         }
         if self._connection is not None:
             savepoint = f"learning_intake_{uuid4().hex}"
@@ -147,6 +196,70 @@ class SQLiteIntakePersistence:
             return self._persist(conn, **args)
 
     def _persist(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        learning_set: LearningSetTarget | None,
+        **args: Any,
+    ) -> dict[str, Any]:
+        payload = args["payload"]
+        user_id = args["user_id"]
+        video = learning_set.video_context if learning_set else None
+        if video:
+            existing = self._find(conn, payload.text, user_id)
+            if existing is None:
+                args["payload"] = payload.model_copy(update={
+                    "primary_skill": "listening", "practice_skills": config.SKILLS,
+                })
+            elif existing.get("priority") == "skip":
+                # Explicit video selection opts this item back into study. This
+                # belongs to the same item transaction as its set membership.
+                conn.execute("UPDATE learning_items SET priority = 'core' WHERE id = ?", (existing["id"],))
+        result = self._persist_item(conn, **args)
+        if learning_set is None or (result["outcome"] == "skipped" and not learning_set.include_skipped):
+            return result
+
+        from api.services import learning_sets
+
+        item = result["item"]
+        set_id = learning_set.set_id or learning_sets.ensure_personal_set(conn, user_id)
+        set_item = item
+        if video:
+            # Video sets retain the imported entry description; reusing an item
+            # must not replace its first source or its primary example.
+            set_item = {
+                **item,
+                **payload.model_dump(),
+                "id": item["id"],
+                "meaning_zh": args["resolved_meaning"],
+                "phonetic": payload.phonetic or args["resolved_phonetic"],
+                "phonetic_parts": payload.phonetic_parts or args["resolved_phonetic_parts"],
+            }
+            for skill in config.VIDEO_INITIAL_SKILLS:
+                items_service.ensure_practice_skill(conn, item["id"], skill, user_id)
+        learning_sets.add_item_to_set(
+            conn,
+            set_id=set_id,
+            user_id=user_id,
+            item=set_item,
+            position=learning_set.position,
+        )
+        if video:
+            conn.execute(
+                """INSERT INTO video_contexts
+                     (id, owner_scope, video_id, learning_set_id, item_id, sentence, start_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(owner_scope, video_id, item_id) DO UPDATE SET
+                     sentence = CASE WHEN excluded.start_seconds < video_contexts.start_seconds
+                                     THEN excluded.sentence ELSE video_contexts.sentence END,
+                     start_seconds = MIN(video_contexts.start_seconds, excluded.start_seconds)""",
+                (str(uuid4()), learning_sets.user_scope(user_id), video.video_id, set_id,
+                 item["id"], video.sentence, video.start_seconds),
+            )
+            result["item"] = self._decorate(conn, self._load_by_id(conn, item["id"]))
+        return result
+
+    def _persist_item(
         self,
         conn: sqlite3.Connection,
         *,
@@ -324,8 +437,9 @@ def intake_learning_item(
     explicit_import: bool = False,
     allow_new_sense: bool = False,
     append_distinct_example: bool = True,
+    learning_set: LearningSetTarget | None = None,
 ) -> dict[str, Any]:
-    """Create or reuse one learning item without exposing SQLite to callers."""
+    """Atomically create/reuse one item and, when supplied, join its learning set."""
     text = normalize_term(payload.text)
     if not text:
         raise ValueError("学习条目不能为空")
@@ -363,4 +477,5 @@ def intake_learning_item(
         resolved_example_sentence=lookup.get("example_sentence"),
         resolved_example_translation=lookup.get("example_translation"),
         append_distinct_example=append_distinct_example,
+        learning_set=learning_set,
     )

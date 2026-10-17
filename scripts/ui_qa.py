@@ -121,11 +121,21 @@ def create_qa_app(root: Path, scenario: str = "populated") -> FastAPI:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=5514)
+    parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--data-dir", type=Path, default=None)
     parser.add_argument("--scenario", choices=("populated", "empty"), default="populated")
     args = parser.parse_args()
     parent = Path(__file__).resolve().parent.parent / "work" / "ui-qa"
-    parent.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
+    port = args.port if args.port is not None else int(os.environ.get("UI_QA_API_PORT", "5514"))
+    data_dir = args.data_dir
+    if data_dir is None and os.environ.get("UI_QA_DATA_DIR"):
+        data_dir = Path(os.environ["UI_QA_DATA_DIR"])
+    if data_dir is None:
+        parent.mkdir(parents=True, exist_ok=True)
+        root = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
+    else:
+        root = data_dir.resolve()
+        root.mkdir(parents=True, exist_ok=False)
+    print(f"UI QA API listening on http://127.0.0.1:{port}; data directory: {root}", flush=True)
     import uvicorn
-    uvicorn.run(create_qa_app(root, args.scenario), host="127.0.0.1", port=args.port)
+    uvicorn.run(create_qa_app(root, args.scenario), host="127.0.0.1", port=port)

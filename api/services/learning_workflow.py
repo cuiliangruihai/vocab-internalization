@@ -5,12 +5,12 @@ from typing import Any
 
 from api.schemas import ItemCreate, LearningBatchInput
 from api.services import items as items_service
-from api.services import learning_sets as learning_sets_service
 from api.services import wordbook as wordbook_service
 from api.services.learning_item_intake import (
+    LearningSetTarget,
     SQLiteIntakePersistence,
     intake_learning_item,
-    lookup_missing_meanings,
+    prepare_intake_lookups,
 )
 from api.utils import normalize_term
 
@@ -21,20 +21,10 @@ def add_batch(conn: sqlite3.Connection, payload: LearningBatchInput, user_id: st
         for entry in payload.items
         if items_service.meaning_is_missing(entry.meaning_zh)
     ]
-    lookup_cache: dict[str, dict[str, Any]] | None = None
+    lookup_cache = prepare_intake_lookups(conn, lookup_terms, user_id)
 
     def lookup_adapter(text: str, item_type: str) -> dict[str, Any] | None:
-        nonlocal lookup_cache
-        if lookup_cache is None:
-            # The batch adapter may use a batched provider call, but it is
-            # reached only when the intake module determines lookup is needed.
-            lookup_cache = lookup_missing_meanings(conn, lookup_terms)
         return lookup_cache.get(normalize_term(text))
-
-    # Resolve lookups before writing. Intake uses savepoints on the request
-    # connection so adding each result to the personal set cannot hold a writer
-    # lock while the next item opens its own database transaction.
-    conn.commit()
 
     results: list[dict[str, Any]] = []
     created_count = 0
@@ -63,6 +53,7 @@ def add_batch(conn: sqlite3.Connection, payload: LearningBatchInput, user_id: st
                 user_id=user_id,
                 source_type=payload.source,
                 persistence=persistence,
+                learning_set=LearningSetTarget(),
                 lookup_adapter=lookup_adapter,
                 explicit_priority=(entry.goal == "core") or (payload.goal == "core" and "goal" in payload.model_fields_set),
                 explicit_import=True,
@@ -78,14 +69,6 @@ def add_batch(conn: sqlite3.Connection, payload: LearningBatchInput, user_id: st
             failed_count += 1
             continue
         item = result["item"]
-        if result["outcome"] != "skipped":
-            personal_set_id = learning_sets_service.ensure_personal_set(conn, user_id)
-            learning_sets_service.add_item_to_set(
-                conn,
-                set_id=personal_set_id,
-                user_id=user_id,
-                item=item,
-            )
         item["word_book"] = wordbook_service.word_book_match(conn, item["text"])
         item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
         item["result"] = result["outcome"]

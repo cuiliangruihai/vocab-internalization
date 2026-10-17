@@ -6,20 +6,17 @@ import sqlite3
 from typing import Any
 from uuid import uuid4
 
-from api import config
-from api.schemas import ItemCreate
+from api.schemas import ItemCreate, SKILLS
 from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services.learning_item_intake import (
+    LearningSetTarget,
     SQLiteIntakePersistence,
+    VideoIntakeContext,
     intake_learning_item,
     lookup_missing_meanings,
 )
 from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
-
-CORE_SKILLS = config.SKILLS
-VIDEO_INITIAL_SKILLS = config.VIDEO_INITIAL_SKILLS
-
 
 def user_scope(user_id: str | None) -> str:
     return f"user:{user_id}" if user_id else "anonymous"
@@ -421,6 +418,51 @@ def _accessible_set(conn: sqlite3.Connection, set_id: str, user_id: str | None) 
     )
 
 
+def learning_set_progress(
+    conn: sqlite3.Connection, set_id: str, user_id: str | None
+) -> dict[str, Any] | None:
+    learning_set = _accessible_set(conn, set_id, user_id)
+    if not learning_set:
+        return None
+    mastery_columns = ",\n                  ".join(
+        f"""COUNT(DISTINCT CASE
+                      WHEN items.status != 'archived' AND items.priority != 'skip'
+                       AND states.skill = '{skill}' AND states.score >= 80
+                      THEN entries.normalized_text END) AS {skill}_count"""
+        for skill in SKILLS
+    )
+    progress = conn.execute(
+        f"""SELECT COUNT(DISTINCT entries.normalized_text) AS total_entries,
+                  COUNT(DISTINCT CASE WHEN items.id IS NOT NULL
+                                      THEN entries.normalized_text END) AS matched_items,
+                  {mastery_columns}
+           FROM learning_set_entries AS entries
+           LEFT JOIN learning_set_memberships AS memberships
+             ON memberships.learning_set_id = entries.learning_set_id
+            AND memberships.normalized_text = entries.normalized_text
+            AND memberships.user_scope = ?
+           LEFT JOIN learning_items AS items
+             ON items.id = memberships.item_id AND items.user_id IS ?
+           LEFT JOIN item_skill_states AS states ON states.item_id = items.id
+           WHERE entries.learning_set_id = ?""",
+        (user_scope(user_id), user_id, set_id),
+    ).fetchone()
+    total_entries = int(progress["total_entries"] or 0)
+    matched_items = int(progress["matched_items"] or 0)
+    skill_counts = {skill: int(progress[f"{skill}_count"] or 0) for skill in SKILLS}
+    mastered_items = skill_counts["reading"]
+    return {
+        "id": learning_set["id"],
+        "name": learning_set["name"],
+        "total_entries": total_entries,
+        "matched_items": matched_items,
+        "mastered_items": mastered_items,
+        "skill_mastery": {"counts": skill_counts, "threshold": 80},
+        "coverage_percent": round(matched_items * 100 / total_entries, 1) if total_entries else 0,
+        "mastery_percent": round(mastered_items * 100 / total_entries, 1) if total_entries else 0,
+    }
+
+
 def list_learning_sets(conn: sqlite3.Connection, user_id: str | None) -> list[dict[str, Any]]:
     rows = conn.execute(
         """SELECT learning_sets.*,
@@ -666,83 +708,48 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
     created_count = 0
     reused_count = 0
     skipped_count = 0
+    failed_count = 0
     persistence = SQLiteIntakePersistence(connection=conn)
     for position, entry in enumerate(entries):
         text = normalize_term(entry.text)
-        existing = persistence.find(text, user_id)
-        if existing and existing.get("priority") == "skip":
-            # Selecting an item for this explicit import opts it back into study.
-            conn.execute("UPDATE learning_items SET priority = 'core' WHERE id = ?", (existing["id"],))
-
         lookup = lookups.get(text) or {}
         meaning = entry.meaning_zh or lookup.get("meaning_zh") or "待补充释义"
-        is_new = existing is None
-        result = intake_learning_item(
-            ItemCreate(
-                text=text,
-                item_type=entry.item_type,
-                meaning_zh=meaning,
-                phonetic=entry.phonetic or lookup.get("phonetic"),
-                phonetic_parts=entry.phonetic_parts or lookup.get("phonetic_parts"),
-                example_sentence=None,
-                example_translation=None,
-                priority="core",
-                primary_skill="listening" if is_new else None,
-                practice_skills=CORE_SKILLS if is_new else None,
-            ),
-            user_id=user_id,
-            source_type="video",
-            persistence=persistence,
-            explicit_priority=True,
-            explicit_import=False,
-            allow_new_sense=not items_service.meaning_is_missing(entry.meaning_zh),
-            append_distinct_example=False,
-        )
+        try:
+            result = intake_learning_item(
+                ItemCreate(
+                    text=text,
+                    item_type=entry.item_type,
+                    meaning_zh=meaning,
+                    phonetic=entry.phonetic or lookup.get("phonetic"),
+                    phonetic_parts=entry.phonetic_parts or lookup.get("phonetic_parts"),
+                    example_sentence=None,
+                    example_translation=None,
+                    priority="core",
+                ),
+                user_id=user_id,
+                source_type="video",
+                persistence=persistence,
+                learning_set=LearningSetTarget(
+                    set_id=set_id,
+                    position=position,
+                    video_context=VideoIntakeContext(payload.video_id, entry.sentence, entry.start_seconds),
+                ),
+                explicit_priority=True,
+                explicit_import=False,
+                allow_new_sense=not items_service.meaning_is_missing(entry.meaning_zh),
+                append_distinct_example=False,
+            )
+        except Exception:
+            results.append({
+                "text": text,
+                "import_result": "failed",
+                "needs_definition": False,
+                "error": "本条纳入失败",
+            })
+            failed_count += 1
+            continue
         item = result["item"]
         if result["outcome"] != "skipped":
-            for skill in VIDEO_INITIAL_SKILLS:
-                items_service.ensure_practice_skill(conn, item["id"], skill, user_id)
-            _insert_entry(
-                conn,
-                set_id,
-                text=text,
-                position=position,
-                item_type=entry.item_type,
-                meaning_zh=meaning,
-                phonetic=entry.phonetic or lookup.get("phonetic"),
-                phonetic_parts=entry.phonetic_parts or lookup.get("phonetic_parts"),
-                example_sentence=None,
-                example_translation=None,
-            )
-            normalized = normalize_term(text)
-            set_entry = conn.execute(
-                "SELECT position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
-                (set_id, normalized),
-            ).fetchone()
-            conn.execute(
-                """INSERT OR IGNORE INTO learning_set_memberships
-                     (user_scope, learning_set_id, item_id, normalized_text, position)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (owner, set_id, item["id"], normalized, set_entry["position"] if set_entry else position),
-            )
-            conn.execute(
-                """INSERT INTO video_contexts
-                     (id, owner_scope, video_id, learning_set_id, item_id, sentence, start_seconds)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(owner_scope, video_id, item_id) DO UPDATE SET
-                     sentence = CASE WHEN excluded.start_seconds < video_contexts.start_seconds
-                                     THEN excluded.sentence ELSE video_contexts.sentence END,
-                     start_seconds = MIN(video_contexts.start_seconds, excluded.start_seconds)""",
-                (
-                    str(uuid4()),
-                    owner,
-                    payload.video_id,
-                    set_id,
-                    item["id"],
-                    entry.sentence,
-                    entry.start_seconds,
-                ),
-            )
             item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ?", (item["id"],)).fetchone()) or item
             items_service.decorate_skill_progress(conn, item)
             item = decorate_item_video_contexts(conn, item, user_id)
@@ -755,6 +762,7 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
                     (item["id"],),
                 )
             ]
+        item["needs_definition"] = result["needs_definition"]
         item["import_result"] = result["outcome"]
         results.append(item)
         created_count += result["outcome"] == "created"
@@ -767,6 +775,7 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
         "created_count": created_count,
         "reused_count": reused_count,
         "skipped_count": skipped_count,
+        "failed_count": failed_count,
         "items": results,
     }
 
@@ -870,19 +879,13 @@ def materialize_entry(
         user_id=user_id,
         source_type=entry.get("source_kind") or "manual",
         persistence=SQLiteIntakePersistence(connection=conn),
+        learning_set=LearningSetTarget(set_id=entry["learning_set_id"], position=entry["position"]),
         lookup_adapter=lookup_adapter,
         explicit_priority=False,
         explicit_import=False,
         allow_new_sense=False,
     )
     item = intake["item"]
-    if item.get("priority") != "skip":
-        conn.execute(
-            """INSERT OR IGNORE INTO learning_set_memberships
-                 (user_scope, learning_set_id, item_id, normalized_text, position)
-               VALUES (?, ?, ?, ?, ?)""",
-            (user_scope(user_id), entry["learning_set_id"], item["id"], entry["normalized_text"], entry["position"]),
-        )
     items_service.decorate_skill_progress(conn, item)
     item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
     parse_item_phonetic_parts(item)

@@ -12,7 +12,7 @@ for (const width of [320, 375, 618, 1280]) {
       ["学习计划", ".studio-learning-overview"],
       ["学习项", ".studio-items-row"],
       ["视频学习", ".video-first-import"],
-      ["学习进度", ".daily-practice-chart"],
+      ["学习进度", ".lp-abilities"],
       ["设置", ".studio-theme-preview--classic"],
     ]) {
       await navigate(page, label);
@@ -23,11 +23,14 @@ for (const width of [320, 375, 618, 1280]) {
       expect(audit.violations, JSON.stringify(audit.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ target: n.target, reason: n.failureSummary })) })), null, 2)).toEqual([]);
       await evidence(page, info, label);
       if (label === "学习计划") {
+        await page.getByRole("button", { name: "查看条目", exact: true }).click();
         const queue = page.getByRole("region", { name: "未安排学习项列表", exact: true });
         await queue.focus(); await page.keyboard.press("End");
         await expect.poll(() => queue.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+        await page.keyboard.press("Escape");
       }
       if (label === "学习进度") {
+        await page.getByText("查看完整练习记录").click();
         const calendar = page.locator(".heatmap-calendar-scroll");
         await calendar.scrollIntoViewIfNeeded();
         const end = await calendar.evaluate(element => {

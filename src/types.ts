@@ -1,5 +1,10 @@
 export type SkillName = "reading" | "listening" | "spelling" | "speaking" | "usage";
 
+export type CollectionSkillMastery = {
+  counts: Record<SkillName, number>;
+  threshold: number;
+};
+
 export type WordBookMatch = {
   id: string;
   name: string;
@@ -16,6 +21,7 @@ export type WordBook = {
   started_at?: string;
   matched_items: number;
   mastered_items: number;
+  skill_mastery?: CollectionSkillMastery;
   reading_mastered_items?: number;
   fully_mastered_items?: number;
   today_new_items: number;
@@ -357,6 +363,16 @@ export type Stats = {
 
 export type StatsActivity = {
   word_book: WordBook;
+  learning_set?: {
+    id: string;
+    name: string;
+    total_entries: number;
+    matched_items: number;
+    mastered_items: number;
+    skill_mastery?: CollectionSkillMastery;
+    coverage_percent: number;
+    mastery_percent: number;
+  };
   skill_mastery?: {
     counts: Partial<Record<SkillName, number>>;
     total_items: number;

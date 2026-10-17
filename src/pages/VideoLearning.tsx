@@ -49,6 +49,25 @@ type Setter = (view: View) => void;
 type SelectedWord = { text: string; lemma: string; sentence: VideoSentence };
 type VideoTranscriptionJob = { video_id: string; status: VideoTranscriptionStatus; error?: string | null; model?: string | null };
 
+type ImportedVideoItem = Item & { import_result: "created" | "reused" };
+type VideoImportItem = ImportedVideoItem | {
+  text: string;
+  import_result: "failed" | "skipped";
+  error?: string;
+};
+type VideoImportResult = {
+  learning_set: { id: string };
+  created_count: number;
+  reused_count: number;
+  failed_count: number;
+  skipped_count: number;
+  items: VideoImportItem[];
+};
+
+function importedSuccessfully(item: VideoImportItem): item is ImportedVideoItem {
+  return item.import_result === "created" || item.import_result === "reused";
+}
+
 function normalizeLookupWord(word: string) {
   const normalized = word.toLocaleLowerCase().replace(/’/g, "'");
   const irregularContractions: Record<string, string> = {
@@ -451,12 +470,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     if (!current || !candidates.length || importingCandidates) return;
     setImportingCandidates(true);
     try {
-      const result = await request<{
-        learning_set: { id: string };
-        created_count: number;
-        reused_count: number;
-        items: Array<{ text: string; import_result?: string }>;
-      }>("/learning/videos/import", {
+      const result = await request<VideoImportResult>("/learning/videos/import", {
         method: "POST",
         body: JSON.stringify({
           video_id: current.id,
@@ -469,16 +483,23 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
           })),
         }),
       });
-      const addedTerms = result.items.map((item) => normalizeLearningTerm(item.text));
-      await saveCurrentClip({
-        ...current,
-        learningSetId: result.learning_set.id,
-        learnedWords: [...new Set([...current.learnedWords, ...addedTerms])],
-        updatedAt: new Date().toISOString(),
-      });
-      setImportCandidates([]);
-      setImportPreviewClipId(null);
-      flash(`已加入视频学习集：新建 ${result.created_count} 项，复用 ${result.reused_count} 项`);
+      const addedTerms = result.items.filter(importedSuccessfully).map((item) => normalizeLearningTerm(item.text));
+      if (addedTerms.length) {
+        await saveCurrentClip({
+          ...current,
+          learningSetId: result.learning_set.id,
+          learnedWords: [...new Set([...current.learnedWords, ...addedTerms])],
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      const added = new Set(addedTerms);
+      const remaining = candidates.filter((candidate) => !added.has(normalizeLearningTerm(candidate.text)));
+      setImportCandidates(remaining);
+      if (!remaining.length) setImportPreviewClipId(null);
+      const summary = `已加入视频学习集：新建 ${result.created_count} 项，复用 ${result.reused_count} 项`;
+      flash(remaining.length
+        ? `${summary}；${result.failed_count ? `失败 ${result.failed_count} 项` : `${remaining.length} 项未加入`}，已保留在预览中，可重试`
+        : summary);
     } catch (error) {
       flash(error instanceof Error ? error.message : "批量加入学习失败");
     } finally {
@@ -545,12 +566,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     if (!wordCardItem || !selectedWord || !current) return;
     setLookupLoading(true);
     try {
-      const result = await request<{
-        learning_set: { id: string };
-        created_count: number;
-        reused_count: number;
-        items: Item[];
-      }>("/learning/videos/import", {
+      const result = await request<VideoImportResult>("/learning/videos/import", {
         method: "POST",
         body: JSON.stringify({
           video_id: current.id,
@@ -567,11 +583,15 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
         }),
       });
       const imported = result.items[0];
-      if (imported) setWordCardItem(imported);
+      if (!imported || !importedSuccessfully(imported)) {
+        const reason = imported?.error || "本条未加入视频学习集";
+        throw new Error(`加入学习失败：${reason}，请重试`);
+      }
+      setWordCardItem(imported);
       await saveCurrentClip({
         ...current,
         learningSetId: result.learning_set.id,
-        learnedWords: [...new Set([...current.learnedWords, normalizeLearningTerm(imported?.text || selectedWord.lemma)])],
+        learnedWords: [...new Set([...current.learnedWords, normalizeLearningTerm(imported.text)])],
         updatedAt: new Date().toISOString(),
       });
       flash(result.created_count ? "已加入视频学习集，并保存字幕例句" : "已复用原学习项，并保存视频语境");

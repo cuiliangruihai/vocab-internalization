@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from api.tests.helpers import fresh_app
 
 
@@ -97,3 +99,60 @@ def test_stats_respects_cet4_6_practice_scope(tmp_path, monkeypatch):
     assert scoped["summary"]["total_items"] == 1
     assert scoped["summary"]["due_today"] == 1
     assert scoped["review_load_by_skill"] == [{"skill": "reading", "due_count": 1}]
+
+
+@pytest.mark.parametrize("collection_kind", ["wordbook", "video"])
+def test_collection_mastery_counts_skills_within_collection_and_user(tmp_path, monkeypatch, collection_kind):
+    from api import deps
+    from api.schemas import SKILLS
+
+    client = fresh_app(tmp_path, monkeypatch)
+    terms = ["apple", "banana", "according to", "ache achieve"]
+    if collection_kind == "video":
+        response = client.post("/api/learning/videos/import", json={
+            "video_id": "skill-progress-video", "title": "分项能力视频", "items": [
+                {"text": term, "meaning_zh": "测试释义", "sentence": term, "start_seconds": index}
+                for index, term in enumerate(terms)
+            ],
+        })
+        assert response.status_code == 201
+        set_id = response.json()["learning_set"]["id"]
+        query = {"learning_set_id": set_id, "activity_only": True}
+        items = response.json()["items"]
+    else:
+        query = {"book_id": "cet4-6", "activity_only": True}
+        items = [client.post("/api/items", json={"text": term, "item_type": "word", "meaning_zh": "测试释义"}).json() for term in terms]
+
+    outside = client.post("/api/items", json={"text": "outside collection", "item_type": "phrase", "meaning_zh": "集合外"}).json()
+    foreign_auth = client.post("/api/auth/register", json={
+        "email": "another-learner@example.test", "password": "test-password",
+    }).json()
+    foreign_headers = {"Authorization": f"Bearer {foreign_auth['access_token']}"}
+    foreign_item = client.post("/api/items", headers=foreign_headers, json={
+        "text": "apple", "item_type": "word", "meaning_zh": "另一位学习者",
+    }).json()
+    with deps.connect() as conn:
+        for item in [*items, outside, foreign_item]:
+            conn.execute("UPDATE item_skill_states SET score = 100 WHERE item_id = ?", (item["id"],))
+        for item, scores in zip(items[:2], [(80, 79, 79, 80, 0), (79, 80, 0, 80, 81)]):
+            for skill, score in zip(SKILLS, scores):
+                conn.execute("UPDATE item_skill_states SET score = ? WHERE item_id = ? AND skill = ?",
+                             (score, item["id"], skill))
+        conn.execute("UPDATE learning_items SET status = 'archived' WHERE id = ?", (items[2]["id"],))
+        conn.execute("UPDATE learning_items SET priority = 'skip' WHERE id = ?", (items[3]["id"],))
+
+    response = client.get("/api/stats", params=query)
+    assert response.status_code == 200
+    data = response.json()
+    collection = data["learning_set"] if collection_kind == "video" else data["word_book"]
+    total = collection["total_entries"] if collection_kind == "video" else collection["total_words"]
+    assert total == (8 if collection_kind == "wordbook" else 4)
+    assert collection["matched_items"] == 4
+    assert collection["mastered_items"] == 1
+    assert collection["skill_mastery"] == {
+        "counts": {"reading": 1, "listening": 1, "spelling": 0, "speaking": 2, "usage": 1},
+        "threshold": 80,
+    }
+    assert data["skill_mastery"]["total_items"] == 3
+    if collection_kind == "video":
+        assert client.get("/api/stats", params=query, headers=foreign_headers).status_code == 404

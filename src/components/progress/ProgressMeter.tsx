@@ -10,6 +10,7 @@ export type ProgressMeterProps = {
   variant?: "rail" | "segmented" | "layered";
   /** A subset of value, measured against the same maximum. */
   secondaryValue?: number;
+  secondaryLabel?: string;
   valueText?: string;
   threshold?: number;
   compact?: boolean;
@@ -25,7 +26,7 @@ export type ProgressMeterProps = {
 const clean = (n: number) => Number.isFinite(n) ? Math.max(0, n) : 0;
 
 /** Completion and subset assets share a denominator; ability scores use ScoreRuler. */
-export function ProgressMeter({ label, value, max = 100, variant = "rail", secondaryValue = 0,
+export function ProgressMeter({ label, value, max = 100, variant = "rail", secondaryValue = 0, secondaryLabel = "阅读掌握",
   valueText, compact = false, indeterminate = false, rolling = false, rollingPaused = false, scaleSegments, className = "" }: ProgressMeterProps) {
   const ceiling = clean(max);
   const current = Math.min(ceiling, clean(value));
@@ -36,8 +37,8 @@ export function ProgressMeter({ label, value, max = 100, variant = "rail", secon
     {variant === "layered" && <div className="progress-meter__row-label"><span>已纳入学习</span><span>{current} / {ceiling}</span></div>}
     <FoldProgress label={label} value={current} max={ceiling} valueText={text} compact={compact} indeterminate={indeterminate} scaleSegments={scaleSegments} />
     {variant === "layered" && <div className="progress-meter__mastered">
-      <div className="progress-meter__row-label"><span>阅读掌握</span><span>{subset} / {ceiling}</span></div>
-      <FoldProgress label={`${label} · 阅读掌握`} value={subset} max={ceiling} compact={compact} indeterminate={indeterminate} />
+      <div className="progress-meter__row-label"><span>{secondaryLabel}</span><span>{subset} / {ceiling}</span></div>
+      <FoldProgress label={`${label} · ${secondaryLabel}`} value={subset} max={ceiling} compact={compact} indeterminate={indeterminate} />
     </div>}
   </div>;
 }

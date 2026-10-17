@@ -37,6 +37,7 @@ test("学习计划只请求计划和学习集，排序可跨页移动", async ({
   await expect(page.getByRole("region", { name: "今日新学列表", exact: true })).toBeVisible();
   expect(requests).not.toContain("/api/learning/settings");
   expect(requests).not.toContain("/api/learning/queue");
+  await page.getByRole("button", { name: "每日设置", exact: true }).click();
   await page.getByRole("button", { name: "排序分页排序验收中的学习项", exact: true }).click();
   const list = page.getByRole("list", { name: "分页排序验收中的学习项顺序" });
   await expect(list.locator(":scope > div")).toHaveCount(40);
@@ -102,12 +103,14 @@ test("未安排列表排除今日已安排和已开始的词", async ({ page, re
   });
   await page.goto("/");
   await navigate(page, "学习计划");
+  await page.getByRole("button", { name: "查看条目", exact: true }).click();
   const waiting = page.getByRole("region", { name: "未安排学习项列表", exact: true });
   await expect(waiting.locator(":scope > div")).toHaveCount(2);
   await expect(waiting.getByText(initialPlan.new_items[0].text, { exact: true })).toHaveCount(0);
   await request.get("/api/practice/today", { headers });
   await page.reload();
   await navigate(page, "学习计划");
+  await page.getByRole("button", { name: "查看条目", exact: true }).click();
   await expect(waiting.locator(":scope > div")).toHaveCount(2);
   await expect(waiting.getByText(initialPlan.new_items[0].text, { exact: true })).toHaveCount(0);
   await evidence(page, info, "waiting-list-consistency");

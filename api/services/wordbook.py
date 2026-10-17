@@ -6,7 +6,7 @@ import threading
 from typing import Any
 
 from api import config
-from api.schemas import ItemCreate
+from api.schemas import ItemCreate, SKILLS
 from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
@@ -241,6 +241,7 @@ def word_book_overview(
             "daily_new_goal": 10,
             "matched_items": 0,
             "mastered_items": 0,
+            "skill_mastery": {"counts": {skill: 0 for skill in SKILLS}, "threshold": 80},
             "reading_mastered_items": 0,
             "fully_mastered_items": 0,
             "today_new_items": 0,
@@ -253,10 +254,14 @@ def word_book_overview(
             "sample_words": [],
             "next_words": [],
         }
+    skill_columns = ",\n               ".join(
+        f"COALESCE(MAX(CASE WHEN item_skill_states.skill = '{skill}' THEN item_skill_states.score END), 0) AS {skill}_score"
+        for skill in SKILLS
+    )
     progress_rows = conn.execute(
-        """
+        f"""
         SELECT learning_items.id, learning_items.status, learning_items.priority,
-               COALESCE(MAX(CASE WHEN item_skill_states.skill = 'reading' THEN item_skill_states.score END), 0) AS reading_score
+               {skill_columns}
         FROM learning_items
         JOIN word_book_entries ON word_book_entries.text = lower(trim(learning_items.text))
         LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
@@ -267,10 +272,14 @@ def word_book_overview(
         (book_id, user_id),
     ).fetchall()
     matched_items = len(progress_rows)
-    reading_mastered_items = sum(
-        1 for row in progress_rows
-        if row["status"] != "archived" and row["priority"] != "skip" and int(row["reading_score"] or 0) >= 80
-    )
+    skill_counts = {
+        skill: sum(
+            1 for row in progress_rows
+            if row["status"] != "archived" and row["priority"] != "skip" and int(row[f"{skill}_score"] or 0) >= 80
+        )
+        for skill in SKILLS
+    }
+    reading_mastered_items = skill_counts["reading"]
     fully_mastered_items = reading_mastered_items
     today_new_items = conn.execute(
         """
@@ -327,6 +336,7 @@ def word_book_overview(
         "started_at": book["started_at"],
         "matched_items": matched_items or 0,
         "mastered_items": fully_mastered_items,
+        "skill_mastery": {"counts": skill_counts, "threshold": 80},
         "reading_mastered_items": reading_mastered_items,
         "fully_mastered_items": fully_mastered_items,
         "today_new_items": today_new_items or 0,
