@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -253,7 +254,15 @@ def _cache_path(source_url: str) -> Path:
 def _run_ffprobe(path: Path) -> tuple[int, str]:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
-        raise RuntimeError("找不到 ffprobe，无法校验下载的听力文件")
+        import av
+
+        with av.open(str(path)) as container:
+            stream = next(iter(container.streams.audio), None)
+            duration = float(container.duration or 0) / av.time_base
+            codec = stream.codec_context.name if stream is not None else ""
+        if duration <= 0 or path.stat().st_size <= 1024 or codec not in {"aac", "mp3", "alac", "opus", "vorbis"}:
+            raise RuntimeError("音频文件校验失败")
+        return round(duration * 1000), codec
     result = subprocess.run(
         [ffprobe, "-v", "error", "-show_entries", "format=duration:stream=codec_name", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
         check=True,
@@ -272,7 +281,7 @@ def _run_ffprobe(path: Path) -> tuple[int, str]:
 
 
 def _download_audio(source_url: str, target: Path) -> tuple[int, str, str]:
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = os.environ.get("VOCAB_FFMPEG") or shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("找不到 ffmpeg，无法下载 CET4/CET6 真题听力")
     target.parent.mkdir(parents=True, exist_ok=True)

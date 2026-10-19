@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { View } from "../types";
+import { DesktopNetworkStatus } from "./desktop/DesktopRuntime";
 
 type Destination = "dashboard" | "learning" | "stats" | "items" | "decks" | "courses" | "videos" | "exams" | "notes" | "agent" | "settings";
 type NavigationItem = { key: Destination; label: string; icon: LucideIcon };
@@ -63,6 +64,7 @@ const moreItems = allItems
 function destinationFor(view: View): Destination {
   switch (view.name) {
     case "practice":
+    case "coursePractice":
     case "semanticDemo":
       return "dashboard";
     case "wordbook":
@@ -82,6 +84,7 @@ function destinationFor(view: View): Destination {
 }
 
 function viewTitle(view: View) {
+  if (view.name === "coursePractice") return "课程练习";
   if (view.name === "practice") return "今日练习";
   if (view.name === "semanticDemo") return "语意训练";
   if (view.name === "new") return "添加学习项";
@@ -95,11 +98,13 @@ function viewTitle(view: View) {
 export function AppShell({
   view,
   setView,
+  preloadView,
   toast,
   children,
 }: {
   view: View;
   setView: (view: View) => void;
+  preloadView?: (view: View) => void;
   toast: string;
   children: ReactNode;
 }) {
@@ -109,7 +114,7 @@ export function AppShell({
   const moreCloseRef = useRef<HTMLButtonElement>(null);
   const morePanelRef = useRef<HTMLDivElement>(null);
   const active = destinationFor(view);
-  const focused = view.name === "practice" || view.name === "semanticDemo";
+  const focused = view.name === "practice" || view.name === "coursePractice" || view.name === "semanticDemo";
   const todayLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
 
   useEffect(() => setMoreOpen(false), [view.name]);
@@ -156,6 +161,9 @@ export function AppShell({
         type="button"
         className={`studio-nav-item studio-nav-item--${location}${active === item.key ? " is-active" : ""}`}
         aria-current={active === item.key ? "page" : undefined}
+        onPointerEnter={() => preloadView?.({ name: item.key } as View)}
+        onFocus={() => preloadView?.({ name: item.key } as View)}
+        onTouchStart={() => preloadView?.({ name: item.key } as View)}
         onClick={() => navigate(item.key)}
       >
         {active === item.key && <motion.span
@@ -166,6 +174,7 @@ export function AppShell({
         />}
         <Icon size={location === "mobile" ? 20 : 19} strokeWidth={1.9} aria-hidden="true" />
         <span>{item.label}</span>
+        {item.key === "agent" && window.vocabDesktop && <small className="desktop-online-label">需联网</small>}
       </button>
     );
   }
@@ -185,7 +194,7 @@ export function AppShell({
             {group.items.map((item) => navigationButton(item, "sidebar"))}
           </nav>)}
         </div>
-        <button type="button" className="studio-sidebar-add" onClick={() => setView({ name: "new" })}>
+        <button type="button" className="studio-sidebar-add" onPointerEnter={() => preloadView?.({ name: "new" })} onFocus={() => preloadView?.({ name: "new" })} onClick={() => setView({ name: "new" })}>
           <Plus size={19} aria-hidden="true" /> 添加学习项 <ArrowUpRight size={17} aria-hidden="true" />
         </button>
       </aside>}
@@ -196,8 +205,9 @@ export function AppShell({
             aria-label="返回今日任务"><span className="studio-letter-brand" aria-hidden="true">a</span></button>
           <div className="studio-page-context"><span>学习工作台</span><strong>{viewTitle(view)}</strong></div>
           <div className="studio-topbar-right">
+            <DesktopNetworkStatus />
             <span className="studio-date">{todayLabel}</span>
-            <button type="button" className="studio-topbar-add" aria-label="添加学习项" onClick={() => setView({ name: "new" })}>
+            <button type="button" className="studio-topbar-add" aria-label="添加学习项" onPointerEnter={() => preloadView?.({ name: "new" })} onFocus={() => preloadView?.({ name: "new" })} onClick={() => setView({ name: "new" })}>
               <Plus size={18} aria-hidden="true" /><span>添加学习项</span>
             </button>
           </div>
@@ -211,7 +221,7 @@ export function AppShell({
           <div ref={morePanelRef} id="studio-more-menu" className="studio-more-panel" role="dialog" aria-modal="true" aria-label="更多页面">
             <div className="studio-more-header"><strong>更多</strong><button ref={moreCloseRef} type="button" onClick={closeMore} aria-label="关闭更多菜单"><X size={21} /></button></div>
             <div className="studio-more-links">{moreItems.map((item) => navigationButton(item, "more"))}</div>
-            <button type="button" className="studio-more-add" onClick={() => { setMoreOpen(false); setView({ name: "new" }); }}><Plus size={19} />添加学习项</button>
+            <button type="button" className="studio-more-add" onPointerEnter={() => preloadView?.({ name: "new" })} onFocus={() => preloadView?.({ name: "new" })} onClick={() => { setMoreOpen(false); setView({ name: "new" }); }}><Plus size={19} />添加学习项</button>
           </div>
         </div>}
         <nav className="studio-mobile-nav" aria-label="手机导航">

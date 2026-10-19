@@ -12,6 +12,7 @@ from tools.pdf_to_markdown import (
     mineru_export,
     ocr_pages,
     prepare_mineru_text,
+    native_document,
 )
 
 from .common import _dump, _json
@@ -31,6 +32,9 @@ def _extract_answer_text(path: Path) -> str:
     if suffix == ".pdf":
         pages = extract_text_layer(path)
         return "\n".join(pages) if pages else "\n".join(ocr_pages(path, 240, 6))
+    native = native_document("ocr-image", path)
+    if native is not None:
+        return native
     if shutil.which("tesseract"):
         return subprocess.run(["tesseract", str(path), "stdout", "-l", "eng", "--psm", "6"], check=True, capture_output=True, text=True).stdout
     raise RuntimeError("找不到 Tesseract，无法识别图片答案")

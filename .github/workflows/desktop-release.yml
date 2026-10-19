@@ -1,0 +1,109 @@
+name: macOS desktop
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-desktop.txt
+      - name: Validate release version and signing configuration
+        if: github.event_name == 'push'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          node -e 'const version=require("./package.json").version; if(process.env.GITHUB_REF_NAME!==`v${version}`) throw new Error("Tag and package version must match")'
+          test -n "$CSC_LINK"
+          test -n "$CSC_KEY_PASSWORD"
+          test -n "$APPLE_ID"
+          test -n "$APPLE_APP_SPECIFIC_PASSWORD"
+          test -n "$APPLE_TEAM_ID"
+      - run: npm ci
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Check Python names in API and desktop modules
+        run: python -m ruff check api desktop
+      - name: Check preview build prerequisites
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run desktop:doctor -- --require preview
+      - name: Check release build prerequisites
+        if: github.event_name == 'push'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run desktop:doctor -- --require release
+      - run: npm run desktop:test
+      - run: npm run desktop:build
+      - name: Build signed and notarized unpacked app
+        if: github.event_name == 'push'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --config desktop/electron-builder.cjs --mac --arm64 --dir --publish never
+      - name: Build unpacked preview app
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --config desktop/electron-builder.cjs --mac --arm64 --dir --publish never --config.mac.identity=null
+      - run: npm run desktop:test:packaged
+      - name: Verify release signature and notarization
+        if: github.event_name == 'push'
+        run: |
+          codesign --verify --deep --strict 'release/desktop/mac-arm64/词汇内化.app'
+          spctl --assess --type execute 'release/desktop/mac-arm64/词汇内化.app'
+          xcrun stapler validate 'release/desktop/mac-arm64/词汇内化.app'
+      - name: Create installers from checked app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --config desktop/electron-builder.cjs --mac --arm64 --prepackaged 'release/desktop/mac-arm64/词汇内化.app' --publish never
+      - name: Publish release assets
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" release/desktop/*.dmg release/desktop/*.zip release/desktop/*.yml release/desktop/*.blockmap --generate-notes --verify-tag
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-desktop
+          path: |
+            release/desktop/*.dmg
+            release/desktop/*.zip
+            release/desktop/*.yml
+            release/desktop/*.blockmap
+            work/desktop-qa/**/first-import.png
+            work/desktop-qa/**/desktop-settings.png
+            work/desktop-qa/**/embedded-pdf.png
+            work/desktop-qa/**/profile/logs/backend.log
+          retention-days: 14

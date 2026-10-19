@@ -1582,33 +1582,40 @@ const morphologyOverviewTutorials: MorphologyOverviewTutorial[] = [
 export const morphologyAccumulationCategories = ["常见前缀", "常见后缀", "词根与结合形式"] as const;
 
 export const morphologyTutorials: MorphologyTutorial[] = [
-  ...morphologyOverviewTutorials,
   ...morphologyLessons
     .filter((lesson) => morphologyAccumulationCategories.some((category) => category === lesson.category))
     .map((lesson) => ({ ...lesson, kind: "morpheme" as const })),
+  ...morphologyOverviewTutorials,
 ];
 
 export const morphologyLearningStages: MorphologyLearningStage[] = [
   {
-    id: "foundation",
-    title: "先建立分析框架",
-    description: "先用一篇综合教程掌握拆词常用的概念和判断方法。",
-    tutorialIds: ["morphology-foundations"],
-    mode: "prerequisite",
-  },
-  {
-    id: "patterns",
-    title: "理解英语的构词与形态变化",
-    description: "相关概念已合并为四篇综合教程；按主题阅读，必要前置会标出来。",
-    tutorialIds: ["english-inflection", "derivation-patterns", "compounding-and-conversion", "extended-word-formation"],
-    mode: "branches",
-  },
-  {
-    id: "accumulation",
-    title: "并行积累常见词素",
-    description: "常见前缀、后缀、词根和结合形式保留为独立教程；同组条目之间没有先后要求。",
-    categories: morphologyAccumulationCategories,
+    id: "prefixes",
+    title: "先积累常见前缀",
+    description: "从 un-、re- 等常用前缀开始，用例词比较否定、反向、重复和数量等含义。",
+    categories: ["常见前缀"],
     mode: "parallel",
+  },
+  {
+    id: "suffixes",
+    title: "再积累常见后缀",
+    description: "把后缀和词义、词类变化放在一起记，通过具体单词区分人、事物、性质和动作。",
+    categories: ["常见后缀"],
+    mode: "parallel",
+  },
+  {
+    id: "word-families",
+    title: "用词根串联词族",
+    description: "将 aud-、spect-、port- 等词根与熟悉例词联系起来，逐步积累理解相关词的线索。",
+    categories: ["词根与结合形式"],
+    mode: "parallel",
+  },
+  {
+    id: "reference",
+    title: "构词参考：需要时查阅",
+    description: "词素、词基和构词过程作为参考阅读，不安排术语辨认练习。可以直接从上面的词缀和词根开始。",
+    tutorialIds: morphologyOverviewTutorials.map(tutorial => tutorial.id),
+    mode: "branches",
   },
 ];
 
@@ -1667,6 +1674,10 @@ export function getMorphologyTutorialPointIds(tutorial: MorphologyTutorial): rea
 }
 
 export function getMorphologyTutorialPrerequisiteIds(tutorial: MorphologyTutorial): string[] {
+  return tutorial.kind === "morpheme" ? [] : getMorphologyTutorialReferenceIds(tutorial);
+}
+
+export function getMorphologyTutorialReferenceIds(tutorial: MorphologyTutorial): string[] {
   const pointLessons = getMorphologyTutorialPointIds(tutorial)
     .map((lessonId) => morphologyLessonById.get(lessonId))
     .filter((lesson): lesson is MorphologyLesson => lesson !== undefined);

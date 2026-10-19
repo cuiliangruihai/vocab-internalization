@@ -42,7 +42,7 @@ function UsageGraphic() {
   </>;
 }
 
-export function PracticeModeGraphic({ mode }: { mode: PracticeMode }) {
+export function PracticeModeGraphic({ mode }: { mode: PracticeMode | "course" }) {
   return <svg className="studio-mode-graphic" viewBox="0 0 128 88" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {mode === "reading" && <ReadingGraphic />}
@@ -50,6 +50,10 @@ export function PracticeModeGraphic({ mode }: { mode: PracticeMode }) {
     {mode === "spelling" && <SpellingGraphic />}
     {mode === "speaking" && <SpeakingGraphic />}
     {mode === "usage" && <UsageGraphic />}
+    {mode === "course" && <>
+      <rect x="31" y="12" width="70" height="54" rx="5" fill="currentColor" fillOpacity=".05" />
+      <path d="M24 22H20V77H90V73M17 32H12V83H80M44 28H86M44 39H76M44 50H65M78 52L83 57L92 45" />
+    </>}
     {mode === "mixed" && <>
       <g transform="translate(5 1) scale(.46)"><ReadingGraphic /></g>
       <g transform="translate(66 0) scale(.46)"><ListeningGraphic /></g>

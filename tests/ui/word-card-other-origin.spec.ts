@@ -1,5 +1,7 @@
 import { test as base, expect, ready, evidence } from "./fixtures";
 
+type OriginMotionDialog = HTMLElement & { wordCardOriginMotion: { seek: (progress: number) => void; resume: () => void } };
+
 // These settings belong to the isolated QA server, and are restored after every scenario.
 const test = base.extend<{ originModes: void }>({ originModes: [async ({ request }, use) => {
   const original = await (await request.get("/api/settings")).json();
@@ -100,9 +102,8 @@ for (const mode of ["listening", "spelling"] as const) {
         const landingError = await dialog.evaluate(async element => {
           await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
           const ghosts = Array.from(element.querySelectorAll<HTMLElement>(".word-card-origin-word, .word-card-origin-meaning"));
-          const animations = Array.from(element.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface"))
-            .flatMap(node => node.getAnimations());
-          animations.forEach(animation => { animation.pause(); animation.currentTime = Number(animation.effect!.getTiming().duration); });
+          const controller = (element as OriginMotionDialog).wordCardOriginMotion;
+          controller.seek(1);
           const errors = ghosts.map(ghost => {
             const target = ghost.classList.contains("word-card-origin-word")
               ? element.querySelector<HTMLElement>("h2 .pronunciation-word > span")!
@@ -110,15 +111,15 @@ for (const mode of ["listening", "spelling"] as const) {
             const a = ghost.getBoundingClientRect(), b = target.getBoundingClientRect();
             return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
           });
-          animations.forEach(animation => { animation.currentTime = 240; });
+          controller.seek(0.5);
           return Math.max(...errors);
         });
         expect(landingError).toBeLessThan(2);
         await info.attach(`${mode}-origin-midpoint`, { body: await page.screenshot(), contentType: "image/png" });
-        await dialog.evaluate(element => element.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")
-          .forEach(node => node.getAnimations().forEach(animation => animation.play())));
+        await dialog.evaluate(element => (element as OriginMotionDialog).wordCardOriginMotion.resume());
       }
       await ready(page);
+      await expect(dialog).toHaveAttribute("data-motion-phase", "open");
       await evidence(page, info, `${mode}-origin-landed${reduce ? "-reduced" : ""}`);
       const saved = await request.get(`/api/items/${item.id}`, { headers: auth });
       expect((await saved.json()).skills[mode]).toBe(12);
@@ -175,10 +176,9 @@ for (const scenario of [
       const geometry = await dialog.evaluate(async element => {
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         const ghosts = Array.from(element.querySelectorAll<HTMLElement>(".word-card-origin-word, .word-card-origin-meaning"));
-        const animations = Array.from(element.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface"))
-          .flatMap(node => node.getAnimations());
+        const controller = (element as OriginMotionDialog).wordCardOriginMotion;
         const distance = (a: DOMRect, b: DOMRect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
-        animations.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+        controller.seek(0);
         const origins = ghosts.map(ghost => {
           const source = ghost.classList.contains("word-card-origin-word")
             ? document.querySelector<HTMLElement>(".practice-speaking-answer > span")!
@@ -187,24 +187,24 @@ for (const scenario of [
           const range = document.createRange(); range.selectNodeContents(source);
           return distance(ghost.getBoundingClientRect(), range.getBoundingClientRect());
         });
-        animations.forEach(animation => { animation.currentTime = Number(animation.effect!.getTiming().duration); });
+        controller.seek(1);
         const landings = ghosts.map(ghost => {
           const target = ghost.classList.contains("word-card-origin-word")
             ? element.querySelector<HTMLElement>("h2 .pronunciation-word > span")!
             : Array.from(element.querySelectorAll<HTMLElement>("[data-word-card-meaning]")).find(node => node.textContent === ghost.textContent)!;
           return distance(ghost.getBoundingClientRect(), target.getBoundingClientRect());
         });
-        animations.forEach(animation => { animation.currentTime = 240; });
+        controller.seek(0.5);
         return { origin: Math.max(...origins), landing: Math.max(...landings) };
       });
       expect(geometry.origin).toBeLessThan(2);
       expect(geometry.landing).toBeLessThan(2);
       await info.attach(`speaking-${scenario.word}-midpoint`, { body: await page.screenshot(), contentType: "image/png" });
-      if (!scenario.interrupt) await dialog.evaluate(element => element.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")
-        .forEach(node => node.getAnimations().forEach(animation => animation.play())));
+      if (!scenario.interrupt) await dialog.evaluate(element => (element as OriginMotionDialog).wordCardOriginMotion.resume());
     }
     if (!scenario.interrupt) {
       await ready(page);
+      await expect(dialog).toHaveAttribute("data-motion-phase", "open");
       await evidence(page, info, `speaking-${scenario.word}-landed${scenario.reduce ? "-reduced" : ""}`);
       await page.keyboard.press("1");
       await expect(progress).toHaveAttribute("aria-valuenow", "1");
@@ -225,7 +225,8 @@ for (const scenario of [
   });
 }
 
-test("拼写错误后完整重打才从已输入英文接续，中途关闭还原来源", async ({ page, request }, info) => {
+test("拼写答错后先展示词卡，关闭后完整重输自动进入重试", async ({ page, request }, info) => {
+  await page.setViewportSize({ width: 751, height: 703 });
   const registration = await request.post("/api/auth/register", { data: {
     email: `retype-origin-${Date.now()}@example.test`, password: "qa-only-password",
   } });
@@ -241,20 +242,24 @@ test("拼写错误后完整重打才从已输入英文接续，中途关闭还�
   const input = page.getByRole("textbox", { name: "请输入缺失的英文", exact: true });
   await input.fill("guiter");
   await page.getByRole("button", { name: "提交", exact: true }).click();
-  await expect(page.getByRole("button", { name: "在原位置打一遍正确答案", exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await input.fill("guita");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await input.fill("guitar");
   const dialog = page.getByRole("dialog", { name: "guitar单词卡", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".word-card-origin-word")).toHaveText("guitar");
-  await expect(page.locator(".cloze-display > span:first-child")).toHaveText("guitar");
-  await dialog.evaluate(element => element.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")
-    .forEach(node => node.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 160; })));
-  await info.attach("spelling-retype-origin-midpoint", { body: await page.screenshot(), contentType: "image/png" });
+  await expect(dialog.getByRole("button", { name: "guitar，点击播放发音", exact: true })).toBeVisible();
+  await expect(dialog.locator("[data-word-card-meaning]")).toHaveText("吉他");
+  await expect(page.getByRole("progressbar", { name: "本轮练习完成度", exact: true })).toHaveAttribute("aria-valuenow", "0");
+  await evidence(page, info, "spelling-wrong-answer-card");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".word-card-origin-word, .word-card-origin-meaning")).toHaveCount(0);
-  await expect(page.locator("#root")).not.toHaveAttribute("inert");
+  await expect(page.getByRole("button", { name: "在原位置打一遍正确答案", exact: true })).toBeVisible();
+  await expect(input).toHaveValue("");
+  await input.fill("guita");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "在原位置打一遍正确答案", exact: true })).toBeDisabled();
+  await page.waitForTimeout(700);
+  await expect(input).toHaveValue("guita");
+  await input.fill("guitar");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("progressbar", { name: "本轮练习完成度", exact: true })).toHaveAttribute("aria-valuenow", "0");
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("button", { name: "提交", exact: true })).toBeDisabled();
 });

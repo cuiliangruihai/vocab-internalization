@@ -17,6 +17,7 @@
 .pronunciation-word:not(:disabled):hover { border-bottom-style: solid !important; }
 .pronunciation-word:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; }
 .pronunciation-word:disabled { cursor: default; }
+.pronunciation-word__token { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .pronunciation-word__letter { display: inline-block; }
 .pronunciation-word[data-playing="true"] .pronunciation-word__letter {
   animation: pronunciation-word-wave var(--studio-motion-semantic) var(--studio-ease-standard) infinite;

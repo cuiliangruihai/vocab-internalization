@@ -9,7 +9,7 @@ import time
 from functools import lru_cache
 from html import unescape
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -25,6 +25,7 @@ PRONUNCIATION_DOWNLOAD_BUDGET_SECONDS = 12.0
 MAX_SAVED_PRONUNCIATIONS = 2
 MAX_UPLOADED_PRONUNCIATION_BYTES = 10 * 1024 * 1024
 SUPPORTED_PRONUNCIATION_FORMATS = {"wav", "mp3", "ogg", "m4a", "webm"}
+TTSGenerator = Callable[[str], tuple[bytes, str, str]]
 
 
 def _accent_for(audio_url: str) -> str:
@@ -474,7 +475,7 @@ def saved_pronunciations(
     legacy_audio_dir: Path | None = None,
     legacy_state_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Return locally saved human recordings for one term, or an empty result.
+    """Return locally saved pronunciations for one term, or an empty result.
 
     This is the persistent store the frontend reads on every card open. A
     matching Wiktionary recording in the old word-book cache is imported once
@@ -525,6 +526,53 @@ def saved_pronunciations(
     }
 
 
+def _save_gemini_tts_pronunciation(
+    conn: sqlite3.Connection,
+    text: str,
+    audio_dir: Path,
+    tts_generator: TTSGenerator,
+) -> dict[str, Any]:
+    term = normalize_term(text)
+    audio_bytes, model, voice = tts_generator(term)
+    if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
+        raise HTTPException(status_code=502, detail="Gemini TTS 返回的内容不是 WAV 音频")
+
+    content_hash = hashlib.sha256(audio_bytes).hexdigest()
+    audio_key = hashlib.sha256(
+        f"{term}|gemini_tts|{model}|{voice}|{content_hash}".encode("utf-8")
+    ).hexdigest()[:16]
+    file_name = f"{audio_key}.wav"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    destination = audio_dir / file_name
+    if not destination.is_file() or destination.stat().st_size == 0:
+        temporary = destination.with_name(f".{file_name}.{uuid4().hex}.tmp")
+        try:
+            temporary.write_bytes(audio_bytes)
+            temporary.replace(destination)
+        except OSError:
+            temporary.unlink(missing_ok=True)
+            raise
+
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO pronunciation_audio_assets
+          (id, normalized_text, text, provider, accent, speaker, phonetic,
+           license_name, license_url, source_url, audio_key, format, file_path)
+        VALUES (?, ?, ?, 'gemini_tts', ?, ?, NULL, NULL, NULL, NULL, ?, 'wav', ?)
+        """,
+        (
+            str(uuid4()),
+            term,
+            term,
+            f"Gemini 3.8 Flash TTS · {model}",
+            voice,
+            audio_key,
+            file_name,
+        ),
+    )
+    return saved_pronunciations(conn, term, audio_dir)
+
+
 def ensure_pronunciation(
     conn: sqlite3.Connection,
     text: str,
@@ -532,11 +580,13 @@ def ensure_pronunciation(
     *,
     legacy_audio_dir: Path | None = None,
     legacy_state_path: Path | None = None,
+    tts_generator: TTSGenerator | None = None,
 ) -> dict[str, Any]:
-    """Return saved recordings, or look the term up and persist every hit.
+    """Return saved audio, generating Gemini TTS for enabled cache misses.
 
-    Once fetched, the human recordings live on disk and in SQLite, so later
-    requests for the same term never touch the external providers again.
+    Local recordings are preferred. When TTS is enabled, missing terms are
+    generated and cached directly; without TTS, external human sources remain
+    the fallback.
     """
     existing = saved_pronunciations(
         conn,
@@ -547,6 +597,8 @@ def ensure_pronunciation(
     )
     if existing["phonetics"]:
         return existing
+    if tts_generator:
+        return _save_gemini_tts_pronunciation(conn, text, audio_dir, tts_generator)
 
     result = lookup_pronunciation(text)
     if not result["phonetics"]:
@@ -606,8 +658,7 @@ def ensure_pronunciation(
         })
 
     if not saved_entries:
-        # Every download failed; fall back to the remote URLs so the card
-        # still has something to play (without persisting anything).
+        # Preserve the remote URLs when Gemini TTS is disabled.
         return result
 
     return {

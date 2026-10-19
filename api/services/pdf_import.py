@@ -31,6 +31,12 @@ def markdown_to_article_text(markdown: str) -> str:
 
 def convert_pdf(pdf_path: Path) -> tuple[str, str]:
     """Return (Markdown, readable article text) for a local PDF."""
+    if getattr(sys, "frozen", False):
+        from tools.pdf_to_markdown import extract_text_layer, ocr_pages, format_markdown
+
+        pages = extract_text_layer(pdf_path) or ocr_pages(pdf_path, 300, 6)
+        markdown = format_markdown(pages, pdf_path.stem)
+        return markdown, markdown_to_article_text(markdown)
     if not CONVERTER.exists():
         raise RuntimeError("PDF 转换器不存在")
     with tempfile.TemporaryDirectory(prefix="reading-pdf-") as temp_name:

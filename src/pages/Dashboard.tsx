@@ -1,5 +1,7 @@
 import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { lazy, useEffect, useRef, useState } from "react";
+import { motion, useIsPresent } from "framer-motion";
+import { motionTokens } from "../motion/tokens";
 import { ArrowRight, BookOpenCheck, Layers3, Search } from "lucide-react";
 import { AnimatedNumber } from "../motion/AnimatedNumber";
 import { StudyHero } from "../components/StudyHero";
@@ -7,6 +9,8 @@ import { PracticeModeGraphic } from "../components/PracticeModeGraphic";
 import { UiButton } from "../components/primitives";
 import { WordCardModal, createWordCardPreview } from "../components/WordCardModal";
 import { request } from "../api/client";
+import "../components/course-tasks.css";
+import "./learning-continuity.css";
 import type { AppSettings, Item, LookupResult, PracticeMode, Today, View } from "../types";
 
 type DashboardData = { today: Today; appSettings: AppSettings };
@@ -29,6 +33,7 @@ function loadDashboardData(): Promise<DashboardData> {
 export const loadPracticePage = () => import("./Practice").then(({ Practice: component }) => ({ default: component }));
 
 export function Dashboard({ setView }: { setView: (view: View) => void }) {
+  const present = useIsPresent();
   const [today, setToday] = useState<Today | null>(() => dashboardDataCache?.today ?? null);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(() => dashboardDataCache?.appSettings ?? null);
   const [lookupText, setLookupText] = useState("");
@@ -40,7 +45,6 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
   const [startingMode, setStartingMode] = useState<PracticeMode | null>(null);
-  const initialLoadStarted = useRef(false);
   const homeRefreshSequence = useRef(0);
 
   async function refreshHomeData() {
@@ -71,18 +75,22 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   }
 
   useEffect(() => {
-    if (initialLoadStarted.current) return;
-    initialLoadStarted.current = true;
+    // AnimatePresence can restore this same instance before its exit finishes.
+    // Every return to the page needs a fresh summary, including saved course tasks.
+    if (!present) return;
     void refreshHomeData();
-  }, []);
+  }, [present]);
 
   async function startPractice(mode: PracticeMode) {
     setStartingMode(mode);
-    const practicePage = loadPracticePage();
     try {
       const path = mode === "mixed" ? "/practice/today" : `/practice/today?skill=${mode}`;
       const data = await request<Today>(path);
-      await practicePage;
+      if (!data.tasks.length && mode === "mixed" && data.course_tasks?.pending_card_count) {
+        setView({ name: "coursePractice" });
+        return;
+      }
+      await loadPracticePage();
       setView({ name: "practice", tasks: data.tasks });
     } catch (error) {
       setHomeError(error instanceof Error ? error.message : "今日练习加载失败");
@@ -102,7 +110,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   const visibleModes = modes.filter((mode) => mode.key === "mixed" || !appSettings || appSettings.practice.mixed_skills.includes(mode.key));
 
   function countForMode(mode: PracticeMode) {
-    if (mode === "mixed") return today?.review_count ?? 0;
+    if (mode === "mixed") return (today?.review_count ?? 0) + (today?.course_tasks?.pending_card_count ?? 0);
     return today?.skill_counts?.[mode] ?? 0;
   }
 
@@ -155,31 +163,34 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     setLookupCardItem(item);
   }
 
-  const dueCount = today?.review_count ?? 0;
-  const skillCounts = visibleModes.filter((mode) => mode.key !== "mixed").map((mode) => countForMode(mode.key));
+  const pendingCourses = today?.course_tasks?.pending_card_count ?? 0;
+  const dueCount = (today?.review_count ?? 0) + pendingCourses;
+  const hasDailyTasks = dueCount > 0;
+  const skillCounts = [...visibleModes.filter((mode) => mode.key !== "mixed").map((mode) => countForMode(mode.key)),
+    ...(today?.course_tasks?.total_card_count ? [today.course_tasks.total_card_count] : [])];
   const planProgress = today?.plan_progress?.today_prompts;
-  const completedPrompts = planProgress?.completed ?? 0;
-  const totalPrompts = planProgress?.total ?? 0;
+  const completedPrompts = (planProgress?.completed ?? 0) + (today?.course_tasks?.completed_card_count ?? 0);
+  const totalPrompts = (planProgress?.total ?? 0) + (today?.course_tasks?.total_card_count ?? 0);
   const hasTodayData = today !== null && !loading;
   const homeUnavailable = Boolean(homeError && !today);
   const homeActionsDisabled = loading || refreshing || Boolean(homeError) || startingMode !== null;
   const todayActionDisabled = loading || refreshing || startingMode !== null || (Boolean(homeError) && dueCount > 0);
 
   return (
-    <section className="studio-home studio-enter-sequence">
+    <section className="studio-home studio-enter-sequence learning-continuity">
       <StudyHero onPlan={() => setView({ name: "learning" })} />
 
       <div className="studio-home-grid">
-        <section className="studio-today-panel" aria-label="今日学习" aria-busy={loading || refreshing}>
+        <motion.section layoutId="learning-session-paper" transition={{ type: "spring", ...motionTokens.spring.surface }} className="studio-today-panel" aria-label="今日学习" aria-busy={loading || refreshing}>
           <div className="studio-today-overline"><span><span className="studio-live-dot" /> 今日学习</span><span>YOUR DAILY SESSION</span></div>
           <div className="studio-today-main">
             <div className="studio-today-copy">
               <h2 id="studio-today-title" aria-label={loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? `还有 ${dueCount} 道练习提示` : "今日任务已完成"}>{loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? <span className="studio-due-number"><AnimatedNumber value={dueCount} /></span> : "今日任务已完成"}</h2>
               <div className="studio-today-actions">
                 <button type="button" className="studio-primary-action" disabled={todayActionDisabled}
-                  onClick={() => dueCount ? void startPractice("mixed") : setView({ name: "learning" })}>
+                  onClick={() => hasDailyTasks ? void startPractice("mixed") : setView({ name: "learning" })}>
                   <BookOpenCheck size={19} aria-hidden="true" />
-                  {startingMode === "mixed" ? "正在准备练习…" : dueCount ? "开始今日练习" : "安排学习计划"}
+                  {startingMode === "mixed" ? "正在准备练习…" : hasDailyTasks ? "开始今日练习" : "安排学习计划"}
                   <ArrowRight size={18} aria-hidden="true" />
                 </button>
               </div>
@@ -199,7 +210,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
             <div><span>今日复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.review_item_count ?? 0} /> : "—"}<small>单元</small></strong></div>
             <div><span>逾期复习</span><strong>{hasTodayData ? <AnimatedNumber value={today?.overdue_review_count ?? 0} /> : "—"}<small>单元</small></strong></div>
           </div>
-        </section>
+        </motion.section>
 
         <section className="studio-lookup-panel" aria-labelledby="studio-lookup-title">
           <span className="studio-lookup-letter" aria-hidden="true">Aa<span>↗</span></span>
@@ -230,6 +241,13 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
               <span className="studio-mode-count" aria-hidden="true">{startingMode === mode.key ? "…" : count}</span>
             </button>;
           })}
+          <button type="button" className="studio-mode-card studio-mode-card--course"
+            aria-label={`课程练习，${pendingCourses} 张知识卡`} title="课程 · 分段记忆与选择题"
+            disabled={homeActionsDisabled} onClick={() => setView({ name: "coursePractice" })}>
+            <PracticeModeGraphic mode="course" />
+            <span className="studio-mode-count" aria-hidden="true">{pendingCourses}</span>
+            <span className="studio-course-mode-label">课程</span>
+          </button>
         </div>
       </section>
 

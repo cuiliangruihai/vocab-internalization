@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 
-import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { isIP } from "node:net";
 import path from "node:path";
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
 } from "node:fs";
+import uiEvidence from "./ui-evidence.cjs";
+
+const {
+  assertViewport,
+  createEvidenceMetadata,
+  inspectPage,
+  isLoopbackHostname,
+  parsePngSize,
+  redactSensitiveText,
+  redactUrl,
+  sourceHash,
+} = uiEvidence;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -24,12 +32,6 @@ const VALUE_FLAGS = new Map([
   ["--wait-for", "waitFor"],
   ["--timeout", "timeout"],
 ]);
-const SENSITIVE_QUERY_PARAMETER = /token|secret|password|passwd|authorization|credential|cookie|jwt|session|nonce|state|signature|api[_-]?key|(^|[_-])auth($|[_-])|(^|[_-])key($|[_-])|(^|[_-])code($|[_-])|(^|[_-])sig($|[_-])/i;
-const SOURCE_HASH_PATHS = [
-  "src", "api", "tests/ui", "scripts", "package.json", "package-lock.json",
-  "playwright.config.ts", "index.html", "tailwind.config.js", "vite.config.ts",
-];
-
 const help = `
 本地 UI 页面截图工具（通过项目内 Playwright Chromium 截图）。只访问 loopback HTTP(S)，
 使用临时浏览器上下文，不读取或保存登录状态，也不接受页面脚本参数。
@@ -126,92 +128,6 @@ function resolveUrl(value) {
   return url;
 }
 
-function isLoopbackHostname(hostname) {
-  const normalized = hostname.toLowerCase().replace(/\.$/, "");
-  if (normalized === "localhost") return true;
-  const unbracketed = normalized.startsWith("[") && normalized.endsWith("]")
-    ? normalized.slice(1, -1)
-    : normalized;
-  if (unbracketed === "::1") return true;
-  if (isIP(unbracketed) === 4) return Number(unbracketed.split(".")[0]) === 127;
-  return false;
-}
-
-function isSensitiveQueryParameterName(key) {
-  let candidate = key;
-  for (let depth = 0; depth <= 8; depth += 1) {
-    if (SENSITIVE_QUERY_PARAMETER.test(candidate)) return true;
-    try {
-      const decoded = decodeURIComponent(candidate.replaceAll("+", " "));
-      if (decoded === candidate) return false;
-      candidate = decoded;
-    } catch {
-      // Treat malformed percent encoding as plain text and still check decoded layers.
-      return false;
-    }
-  }
-  return SENSITIVE_QUERY_PARAMETER.test(candidate);
-}
-
-function redactUrl(value) {
-  const url = new URL(value);
-  url.username = "";
-  url.password = "";
-  const safeParams = new URLSearchParams();
-  for (const [key, parameterValue] of url.searchParams) {
-    safeParams.append(
-      key,
-      isSensitiveQueryParameterName(key) ? "[REDACTED]" : redactSensitiveQueryValues(parameterValue),
-    );
-  }
-  url.search = safeParams.toString();
-  return url.href;
-}
-
-function redactSensitiveQueryValues(message) {
-  const ranges = [];
-  let coveredThrough = -1;
-  for (const match of message.matchAll(/(\?|&|%3f|%26)([^=&#\s"'<>]+?)(=|%3d)/gi)) {
-    if (!isSensitiveQueryParameterName(match[2])) continue;
-    const start = match.index + match[0].length;
-    if (start < coveredThrough) continue;
-    let end = start;
-    while (end < message.length && !/[&#\s"'<>]/.test(message[end])) end += 1;
-    if (end > start) {
-      ranges.push({ start, end });
-      coveredThrough = end;
-    }
-  }
-
-  let safeMessage = message;
-  for (const { start, end } of ranges.reverse()) {
-    safeMessage = `${safeMessage.slice(0, start)}[REDACTED]${safeMessage.slice(end)}`;
-  }
-  return safeMessage;
-}
-
-function redactSensitiveText(message, urlValues) {
-  let safeMessage = redactSensitiveQueryValues(message);
-  for (const urlValue of urlValues) {
-    const url = new URL(urlValue);
-    safeMessage = safeMessage.replaceAll(url.href, redactUrl(url.href));
-    for (const [key, value] of url.searchParams) {
-      if (value && isSensitiveQueryParameterName(key)) {
-        safeMessage = safeMessage.replaceAll(value, "[REDACTED]").replaceAll(encodeURIComponent(value), "[REDACTED]");
-      }
-    }
-  }
-  return safeMessage;
-}
-
-function parsePngSize(buffer) {
-  const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (buffer.length < 24 || !buffer.subarray(0, 8).equals(pngSignature)) {
-    throw new Error("Playwright 返回的截图数据不是有效 PNG。");
-  }
-  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
-}
-
 function getOutputPaths(value) {
   const outputPath = path.resolve(value);
   if (path.extname(outputPath).toLowerCase() !== ".png") {
@@ -224,19 +140,6 @@ function getOutputPaths(value) {
 function defaultOutputPath() {
   const timestamp = new Date().toISOString().replaceAll(":", "-").replaceAll(".", "-");
   return path.resolve("work", "ui-qa", "captures", `capture-${timestamp}.png`);
-}
-
-function sourceHash() {
-  const root = path.resolve(import.meta.dirname, "..");
-  const names = execFileSync("git", [
-    "ls-files", "--cached", "--others", "--exclude-standard", ...SOURCE_HASH_PATHS,
-  ], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
-  const hash = createHash("sha256");
-  for (const name of names) {
-    hash.update(name);
-    hash.update(existsSync(path.join(root, name)) ? readFileSync(path.join(root, name)) : "<deleted>");
-  }
-  return hash.digest("hex");
 }
 
 async function waitForStablePage(page, timeout) {
@@ -322,21 +225,8 @@ async function capture(options) {
       }
     }
 
-    const pageInfo = await page.evaluate(() => ({
-      viewport: {
-        innerWidth: window.innerWidth,
-        innerHeight: window.innerHeight,
-        clientWidth: document.documentElement.clientWidth,
-        clientHeight: document.documentElement.clientHeight,
-        visualWidth: window.visualViewport?.width ?? null,
-        visualHeight: window.visualViewport?.height ?? null,
-        devicePixelRatio: window.devicePixelRatio,
-      },
-      document: {
-        width: document.documentElement.scrollWidth,
-        height: document.documentElement.scrollHeight,
-      },
-    }));
+    const pageInfo = await inspectPage(page);
+    assertViewport(pageInfo, { width: options.width, height: options.height });
 
     const image = await page.screenshot({
       type: "png",
@@ -350,40 +240,30 @@ async function capture(options) {
     const revisionHash = sourceHash();
     writeFileSync(outputPath, image, { flag: "wx" });
 
-    const screenshotSize = parsePngSize(image);
     const finalUrl = page.url();
     const title = await page.title();
-    const metadata = {
-      schemaVersion: 1,
-      capturedAt: finishedAt.toISOString(),
-      elapsedMs: finishedAt.getTime() - startedAt.getTime(),
-      sourceHash: revisionHash,
-      requestedUrl: redactUrl(requestedUrl.href),
-      finalUrl: redactUrl(finalUrl),
-      title: redactSensitiveText(title, [requestedUrl.href, finalUrl]),
-      viewportCss: { width: pageInfo.viewport.innerWidth, height: pageInfo.viewport.innerHeight },
-      viewport: pageInfo.viewport,
-      document: pageInfo.document,
+    const metadata = createEvidenceMetadata({
+      startedAt,
+      capturedAt: finishedAt,
+      revisionHash,
+      requestedUrl: requestedUrl.href,
+      finalUrl,
+      title,
+      pageInfo,
       fullPage: options.fullPage,
-      waitForSelector: options.waitFor
-        ? redactSensitiveText(options.waitFor, [requestedUrl.href])
-        : null,
+      waitForSelector: options.waitFor ?? null,
       timeoutMs: options.timeout,
-      screenshot: {
-        file: outputPath,
-        metadataFile: metadataPath,
-        widthPx: screenshotSize.width,
-        heightPx: screenshotSize.height,
-        byteLength: image.length,
-      },
-    };
+      screenshotPath: outputPath,
+      metadataPath,
+      image,
+    });
 
     writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { flag: "wx" });
 
     process.stdout.write(`截图已保存：${outputPath}\n`);
     process.stdout.write(`元数据：${metadataPath}\n`);
     process.stdout.write(
-      `视口 ${metadata.viewportCss.width}×${metadata.viewportCss.height} CSS px；截图 ${screenshotSize.width}×${screenshotSize.height} px${options.fullPage ? "（整页）" : ""}\n`,
+      `视口 ${metadata.viewportCss.width}×${metadata.viewportCss.height} CSS px；截图 ${metadata.screenshot.widthPx}×${metadata.screenshot.heightPx} px${options.fullPage ? "（整页）" : ""}\n`,
     );
   } catch (error) {
     throw new Error(redactSensitiveText(error.message, [requestedUrl.href]));

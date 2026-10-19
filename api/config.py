@@ -25,22 +25,24 @@ _REQUEST_SETTING_CACHE: ContextVar[dict[tuple[Any, ...], Any] | None] = ContextV
 )
 _CACHE_MISS = object()
 
-DEFAULT_DB_PATH = Path.cwd() / "work" / "vocab_mvp.sqlite"
-DEFAULT_AUDIO_DIR = Path.cwd() / "work" / "audio"
+RESOURCE_ROOT = Path(os.environ.get("VOCAB_RESOURCE_DIR", str(Path.cwd())))
+DATA_ROOT = Path(os.environ.get("VOCAB_DATA_DIR", str(Path.cwd() / "work")))
+DEFAULT_DB_PATH = DATA_ROOT / "vocab_mvp.sqlite"
+DEFAULT_AUDIO_DIR = DATA_ROOT / "audio"
 DEFAULT_CET_WORD_LIST_PATH = Path(
-    os.environ.get("CET_WORD_LIST_PATH", str(Path.cwd() / "data" / "cet4-6-word-list.txt"))
+    os.environ.get("CET_WORD_LIST_PATH", str(RESOURCE_ROOT / "data" / "cet4-6-word-list.txt"))
 )
 DEFAULT_CET4_WORD_LIST_PATH = Path(
-    os.environ.get("CET4_WORD_LIST_PATH", str(Path.cwd() / "data" / "cet4-word-list.txt"))
+    os.environ.get("CET4_WORD_LIST_PATH", str(RESOURCE_ROOT / "data" / "cet4-word-list.txt"))
 )
 DEFAULT_CET6_WORD_LIST_PATH = Path(
-    os.environ.get("CET6_WORD_LIST_PATH", str(Path.cwd() / "data" / "cet6-word-list.txt"))
+    os.environ.get("CET6_WORD_LIST_PATH", str(RESOURCE_ROOT / "data" / "cet6-word-list.txt"))
 )
 DEFAULT_KAOYAN_WORD_LIST_PATH = Path(
-    os.environ.get("KAOYAN_WORD_LIST_PATH", str(Path.cwd() / "data" / "kaoyan-english-word-list.txt"))
+    os.environ.get("KAOYAN_WORD_LIST_PATH", str(RESOURCE_ROOT / "data" / "kaoyan-english-word-list.txt"))
 )
 DEFAULT_IELTS_WORD_LIST_PATH = Path(
-    os.environ.get("IELTS_WORD_LIST_PATH", str(Path.cwd() / "data" / "ielts-english-word-list.txt"))
+    os.environ.get("IELTS_WORD_LIST_PATH", str(RESOURCE_ROOT / "data" / "ielts-english-word-list.txt"))
 )
 
 SENSENOVA_API_URL = "https://token.sensenova.cn/v1/chat/completions"
@@ -54,6 +56,9 @@ SENSENOVA_MODELS = (
 MIMO_API_BASE_URL = "https://api.xiaomimimo.com/v1"
 MIMO_TTS_MODEL = "mimo-v2.5-tts"
 MIMO_TTS_VOICE = "Chloe"
+GEMINI_TTS_API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
+GEMINI_TTS_VOICE = "Kore"
 MIMO_ASR_MODEL = "mimo-v2.5-asr"
 MIMO_ASR_LANGUAGE = "auto"
 FREE_DICTIONARY_API_URL = "https://api.dictionaryapi.dev/api/v2/entries/en"
@@ -69,6 +74,11 @@ SETTINGS_KEYS = {
     "MIMO_API_BASE_URL",
     "MIMO_TTS_MODEL",
     "MIMO_TTS_VOICE",
+    "TTS_PROVIDER",
+    "GEMINI_API_KEY",
+    "GEMINI_TTS_ENABLED",
+    "GEMINI_TTS_MODEL",
+    "GEMINI_TTS_VOICE",
     "MIMO_ASR_ENABLED",
     "MIMO_ASR_MODEL",
     "MIMO_ASR_LANGUAGE",
@@ -80,7 +90,7 @@ SETTINGS_KEYS = {
 
 
 def default_env_path() -> Path:
-    return Path.cwd() / ".env"
+    return Path(os.environ.get("VOCAB_ENV_PATH", str(Path.cwd() / ".env")))
 
 
 @contextmanager

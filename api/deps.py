@@ -10,11 +10,11 @@ from api import db
 
 DB_PATH = config.DEFAULT_DB_PATH
 AUDIO_DIR = config.DEFAULT_AUDIO_DIR
-VIDEO_LIBRARY_DIR = Path.cwd() / "work" / "video-library"
-PRONUNCIATION_AUDIO_DIR = Path.cwd() / "work" / "pronunciation-audio"
-KAIKKI_AUDIO_STATE_PATH = Path.cwd() / "work" / "kaikki_wiktionary_audio_state.json"
-EXAM_DIR = Path.cwd() / "work" / "exams"
-EXAM_AUDIO_DIR = Path.cwd() / "work" / "exam-audio"
+VIDEO_LIBRARY_DIR = config.DATA_ROOT / "video-library"
+PRONUNCIATION_AUDIO_DIR = config.DATA_ROOT / "pronunciation-audio"
+KAIKKI_AUDIO_STATE_PATH = config.DATA_ROOT / "kaikki_wiktionary_audio_state.json"
+EXAM_DIR = config.DATA_ROOT / "exams"
+EXAM_AUDIO_DIR = config.DATA_ROOT / "exam-audio"
 CET_WORD_LIST_PATH = config.DEFAULT_CET_WORD_LIST_PATH
 CET_WORD_BOOK_ID = config.CET_WORD_BOOK_ID
 
@@ -65,3 +65,9 @@ def generate_mimo_tts(text: str) -> tuple[bytes, str, str]:
     from api.services import tts as tts_service
 
     return tts_service.generate_mimo_tts(text, load_env_file)
+
+
+def generate_gemini_tts(text: str) -> tuple[bytes, str, str]:
+    from api.services import tts as tts_service
+
+    return tts_service.generate_gemini_tts(text, load_env_file)

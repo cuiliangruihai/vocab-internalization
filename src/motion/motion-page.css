@@ -1,0 +1,3 @@
+.motion-page-stage { position: relative; min-width: 0; }
+.motion-page-frame { position: relative; min-width: 0; }
+.motion-page-frame[data-page-presence="exiting"] { pointer-events: none; }

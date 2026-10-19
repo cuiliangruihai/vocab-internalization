@@ -9,6 +9,7 @@ from api.request_diagnostics import collect_request_phases, measure_request_phas
 from api.routers import auth
 from api.schemas import Skill, SubmitPractice
 from api.services import daily_plan as daily_plan_service
+from api.services import course_tasks
 from api.services import practice as practice_service
 from api.services import practice_submission as practice_submission_service
 
@@ -51,7 +52,7 @@ def today_practice(
     user_id: str | None = Depends(auth.optional_user),
 ) -> dict[str, Any]:
     with deps.connect() as conn:
-        return daily_plan_service.get_today_practice(
+        today = daily_plan_service.get_today_practice(
             conn,
             user_id=user_id,
             skill=skill,
@@ -59,6 +60,8 @@ def today_practice(
             limit=limit,
             include_tasks=include_tasks,
         )
+        today["course_tasks"] = course_tasks.today_tasks(conn, user_id)
+        return today
 
 
 @router.post("/api/practice/{task_id}/submit")

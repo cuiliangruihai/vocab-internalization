@@ -211,6 +211,36 @@ def init_db() -> None:
               updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS course_daily_tasks (
+              id TEXT PRIMARY KEY,
+              user_scope TEXT NOT NULL,
+              study_date TEXT NOT NULL,
+              course_id TEXT NOT NULL,
+              lesson_id TEXT NOT NULL,
+              course_title TEXT NOT NULL,
+              title TEXT NOT NULL,
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              completed_at TEXT,
+              UNIQUE(user_scope, study_date, course_id, lesson_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS course_card_tasks (
+              id TEXT PRIMARY KEY,
+              lesson_task_id TEXT NOT NULL REFERENCES course_daily_tasks(id) ON DELETE CASCADE,
+              card_id TEXT NOT NULL,
+              attempt_count INTEGER NOT NULL DEFAULT 0,
+              last_answer TEXT,
+              completed_at TEXT,
+              UNIQUE(lesson_task_id, card_id)
+            );
+            CREATE TABLE IF NOT EXISTS course_card_progress (
+              user_scope TEXT NOT NULL,
+              card_id TEXT NOT NULL,
+              correct_count INTEGER NOT NULL DEFAULT 0,
+              review_date TEXT NOT NULL,
+              PRIMARY KEY(user_scope, card_id)
+            );
+
             CREATE TABLE IF NOT EXISTS sync_changes (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -221,6 +251,38 @@ def init_db() -> None:
               updated_at TEXT NOT NULL,
               created_at TEXT DEFAULT CURRENT_TIMESTAMP,
               UNIQUE(user_id, entity_type, entity_id, updated_at)
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_sync_local_state (
+              singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+              device_id TEXT NOT NULL,
+              account_id TEXT,
+              cursor TEXT NOT NULL DEFAULT '0',
+              bootstrapped INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS learning_sync_outbox (
+              event_id TEXT PRIMARY KEY,
+              device_id TEXT NOT NULL,
+              event_type TEXT NOT NULL,
+              payload TEXT NOT NULL,
+              happened_at TEXT NOT NULL,
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              synced_at TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_learning_sync_outbox_pending
+              ON learning_sync_outbox(created_at, event_id) WHERE synced_at IS NULL;
+
+            CREATE TABLE IF NOT EXISTS learning_sync_inbox (
+              event_id TEXT PRIMARY KEY,
+              device_id TEXT NOT NULL,
+              event_type TEXT NOT NULL,
+              payload TEXT NOT NULL,
+              happened_at TEXT NOT NULL,
+              applied_at TEXT,
+              received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
             CREATE TABLE IF NOT EXISTS learning_items (

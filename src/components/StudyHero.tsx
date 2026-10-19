@@ -19,14 +19,19 @@ export function StudyHero({ onPlan }: { onPlan: () => void }) {
     <div className="studio-editorial-copy">
       <p className="studio-editorial-overline">ENGLISH INTO MEMORY <span>VOL. 01</span></p>
       <h1 id="studio-editorial-title"><motion.span initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, ease: motionTokens.easing.out }}>Make it</motion.span><br />
+        transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, ease: motionTokens.easing.out }}>Learn it.</motion.span><br />
         <motion.em initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, delay: reduce ? 0 : motionTokens.stagger.content / 1000, ease: motionTokens.easing.out }}>yours.</motion.em></h1>
+          transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, delay: reduce ? 0 : motionTokens.stagger.content / 1000, ease: motionTokens.easing.out }}>Keep it.</motion.em></h1>
       <p className="studio-editorial-tagline">今天，把英语<br />变成自己的。</p>
       <button type="button" className="studio-editorial-plan" onClick={onPlan}>查看学习计划 <ArrowUpRight size={18} /></button>
     </div>
     <div className="studio-editorial-art">
-      <LetterAssembly tension={tension} />
+      <div className="learning-letter-stage">
+        <span className="learning-art-caption">READ. RECALL. RETAIN.</span>
+        <motion.span className="learning-letter-paper learning-letter-paper--r" aria-hidden="true" animate={{ rotate: reduce ? 0 : -4 - tension / 25, y: reduce ? 0 : tension / 10 }} transition={{ type: "spring", ...motionTokens.spring.surface }}>r<small>01</small></motion.span>
+        <motion.span className="learning-letter-paper learning-letter-paper--e" aria-hidden="true" animate={{ rotate: reduce ? 0 : tension / 32 }} transition={{ type: "spring", ...motionTokens.spring.surface }}>e<small>02</small></motion.span>
+        <LetterAssembly tension={tension} playOnce />
+      </div>
       <div className="studio-editorial-tension"><div><label id="letter-tension-label">字形张力</label><output>{tension}%</output></div>
         <WakeSlider value={tension} onChange={setTension} bars={38} height={42} restHeight={7} gap={3}
           fillColor="#202020" crestColor="#777777" trackColor="#d2d2d2" ariaLabel="字形张力" />

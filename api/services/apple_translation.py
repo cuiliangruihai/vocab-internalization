@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import plistlib
 import platform
 import socket
@@ -9,15 +10,17 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
+from api import config
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _BRIDGE_SOURCE = _PROJECT_ROOT / "browser-extension/native-translation/apple_translation_bridge.swift"
-_RUNTIME_DIR = _PROJECT_ROOT / "work/browser-reading"
-_APP_BUNDLE = _RUNTIME_DIR / "AppleTranslationBridge.app"
+_RUNTIME_DIR = config.DATA_ROOT / "browser-reading"
+_PREBUILT_BUNDLE = os.environ.get("VOCAB_APPLE_TRANSLATION_BRIDGE")
+_APP_BUNDLE = Path(_PREBUILT_BUNDLE) if _PREBUILT_BUNDLE else _RUNTIME_DIR / "AppleTranslationBridge.app"
 _APP_CONTENTS = _APP_BUNDLE / "Contents"
 _BRIDGE_BINARY = _APP_CONTENTS / "MacOS/AppleTranslationBridge"
 _BRIDGE_INFO = _APP_CONTENTS / "Info.plist"
-_SOCKET_PATH = _RUNTIME_DIR / "apple-translation.sock"
+_SOCKET_PATH = _RUNTIME_DIR / ("t.sock" if os.environ.get("VOCAB_DESKTOP_TOKEN") else "apple-translation.sock")
 _BRIDGE_LOCK = threading.Lock()
 _BRIDGE_PROCESS: subprocess.Popen[bytes] | None = None
 
@@ -60,7 +63,7 @@ def _ensure_bridge_locked() -> None:
         raise AppleTranslationUnavailable("后台 Apple 本机翻译需要 macOS 26 或更新版本")
     _RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     _BRIDGE_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    needs_build = (
+    needs_build = not _PREBUILT_BUNDLE and (
         not _BRIDGE_BINARY.exists()
         or not _BRIDGE_INFO.exists()
         or _BRIDGE_SOURCE.stat().st_mtime > _BRIDGE_BINARY.stat().st_mtime

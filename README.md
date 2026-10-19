@@ -23,7 +23,9 @@
 - 用阅读、听力、拼写、口语、使用五种练习记录独立掌握度。
 - 用语意训练先拆分句子，再 Flash 回忆，最后用整句选择题复核理解。
 - 用阅读库、试卷和学习助手把“知道意思”推进到“能在语境里用出来”。
-- 数据默认保存在本地 SQLite 和 `work/`。AI 和词典查询是可选集成，单词练习使用 pronunciation-audio 真人录音，MiMo TTS 暂停。
+- 数据默认保存在本地 SQLite 和 `work/`。AI 和词典查询是可选集成，单词练习使用 pronunciation-audio 真人录音；设置页可用 Gemini TTS 试听单词或短句。
+
+macOS Apple Silicon 桌面版使用 Electron，运行 `npm run desktop:dev` 可在保存代码后自动刷新。桌面首版本机离线使用，支持旧 Web 数据导入、材料动态添加、本地备份恢复；账户和跨设备同步留待后续。开发、DMG 构建及正式自动更新配置见 [桌面版说明](desktop/README.md)。
 
 当前公开主线是 React Web + FastAPI。`macos_widget/` 是可选的 macOS WidgetKit 扩展，详情见其[独立说明](macos_widget/README.md)。
 
@@ -119,6 +121,8 @@ npm run dev
 
 打开 <http://127.0.0.1:5173>；API 文档在 <http://127.0.0.1:5174/docs>。
 
+同一台 Mac 上的 Web 与桌面端可共用学习资料，并分别独立运行。已有资料的核对、连接配置和备份恢复边界见[本机共用学习资料](desktop/README.md#与本机-web-共用学习资料)。
+
 也可以把项目注册为本机 CLI，之后直接使用 `Eng` 启动前端和 API：
 
 ```bash
@@ -147,7 +151,12 @@ docker compose up --build
 | --- | --- | --- |
 | `SENSENOVA_AGENT_ENABLED` | 启用学习助手 | `false` |
 | `SENSENOVA_API_KEY` / `SENSENOVA_API_KEYS` | 学习助手 API key（可配置轮换池） | 空 |
-| `MIMO_TTS_ENABLED` | 旧 TTS 配置，当前生成接口已停用 | `false` |
+| `TTS_PROVIDER` | 语音生成供应商 | `gemini` |
+| `GEMINI_TTS_ENABLED` | 启用 Gemini TTS 试听 | `true` |
+| `GEMINI_TTS_MODEL` | Gemini TTS 模型 | `gemini-3.8-flash-tts` |
+| `GEMINI_TTS_VOICE` | Gemini TTS 声音 | `Kore` |
+| `GEMINI_API_KEY` | Gemini API Key（也可在设置页保存） | 空 |
+| `MIMO_TTS_ENABLED` | 旧 MiMo TTS 配置 | `false` |
 | `MIMO_API_KEY` | MiMo ASR API key | 空 |
 | `MIXED_PRACTICE_SKILLS` | 混合练习包含的能力 | 五项能力 |
 | `CET4_WORD_LIST_PATH` 等 | 替换某一套词书文件 | 使用 `data/` |

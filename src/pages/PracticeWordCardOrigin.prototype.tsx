@@ -19,7 +19,8 @@ const previewItem = { ...createWordCardPreview({ text: word, meaning_zh: options
   example_sentence: "The room was filled with riotous laughter.", example_translation: "房间里充满了喧闹的笑声。" }), skills: { reading: 36 } };
 
 function OriginCard({ source, onClose }: { source: HTMLElement; onClose: () => void }) {
-  return <WordCardModal item={previewItem} originElement={source} onClose={onClose} closeLabel="收回单词卡" />;
+  return <WordCardModal item={previewItem} originElement={source} onClose={onClose} closeLabel="收回单词卡"
+    scoreChanges={[{ id: "origin-preview", skill: "reading", from: 24, to: 36 }]} />;
 }
 
 function Prototype() {

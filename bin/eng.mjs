@@ -115,8 +115,7 @@ function startDevelopment() {
     python,
     [
       "-m",
-      "uvicorn",
-      "api.main:app",
+      "scripts.local_web",
       "--host",
       apiHost,
       "--port",
@@ -158,7 +157,7 @@ function main() {
 
   if (command === "api") {
     const python = findPython();
-    runSingleCommand(python, ["-m", "uvicorn", "api.main:app", "--host", "127.0.0.1", "--port", "5174", ...args]);
+    runSingleCommand(python, ["-m", "scripts.local_web", ...args]);
     return;
   }
 

@@ -12,6 +12,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, HTTPException
 
 from api import deps
+from api.local_profile import local_profile_root
 from api.schemas import AuthRequest, SyncPush
 
 router = APIRouter(prefix="/api")
@@ -53,7 +54,7 @@ def current_user(authorization: str | None) -> str:
 
 def optional_user(authorization: str | None = Header(default=None)) -> str | None:
     """Return the authenticated tenant while keeping the legacy local web UI usable."""
-    if authorization is None:
+    if local_profile_root() or authorization is None:
         return None
     return current_user(authorization)
 

@@ -7,8 +7,8 @@ import { ProgressMeter } from "./progress/ProgressMeter";
 import { ScoreRuler, type ScoreChange } from "./editorial/EditorialProgress";
 import { AnimatedNumber } from "../motion/AnimatedNumber";
 
-export function ScoreBar({ label, score = 0, change, changeDelay }: { label: string; score?: number; change?: ScoreChange; changeDelay?: number }) {
-  return <ScoreRuler label={label} value={score} change={change} changeDelay={changeDelay} compact />;
+export function ScoreBar({ label, score = 0, change, changeDelay, changeReady }: { label: string; score?: number; change?: ScoreChange; changeDelay?: number; changeReady?: boolean }) {
+  return <ScoreRuler label={label} value={score} change={change} changeDelay={changeDelay} changeReady={changeReady} compact />;
 }
 
 export function StatsPanel({

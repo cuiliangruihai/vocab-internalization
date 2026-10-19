@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 
 from api import config
 from api import deps
 from api.routers import auth
-from api.schemas import AppSettingsUpdate
+from api.schemas import AppSettingsUpdate, TTSPreviewRequest
 from api.services import daily_plan as daily_plan_service
 
 router = APIRouter()
@@ -18,6 +19,8 @@ SENSENOVA_MODEL = config.SENSENOVA_MODEL
 MIMO_API_BASE_URL = config.MIMO_API_BASE_URL
 MIMO_TTS_MODEL = config.MIMO_TTS_MODEL
 MIMO_TTS_VOICE = config.MIMO_TTS_VOICE
+GEMINI_TTS_MODEL = config.GEMINI_TTS_MODEL
+GEMINI_TTS_VOICE = config.GEMINI_TTS_VOICE
 
 
 @router.get("/api/settings")
@@ -30,6 +33,26 @@ def get_settings(user_id: str | None = Depends(auth.optional_user)) -> dict[str,
     ]
     with deps.connect() as conn:
         cross_skill_enabled = daily_plan_service.cross_skill_scoring_enabled(conn, user_id)
+    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini")
+    if tts_provider == "gemini":
+        tts_settings = {
+            "provider": "gemini",
+            "enabled": deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true",
+            "base_url": "https://generativelanguage.googleapis.com/v1beta",
+            "model": deps.setting_value("GEMINI_TTS_MODEL", GEMINI_TTS_MODEL),
+            "voice": deps.setting_value("GEMINI_TTS_VOICE", GEMINI_TTS_VOICE),
+            "api_key": deps.key_status("GEMINI_API_KEY"),
+        }
+    else:
+        # Keep older settings clients on the MiMo configuration contract.
+        tts_settings = {
+            "provider": "mimo",
+            "enabled": False,
+            "base_url": deps.setting_value("MIMO_API_BASE_URL", MIMO_API_BASE_URL),
+            "model": deps.setting_value("MIMO_TTS_MODEL", MIMO_TTS_MODEL),
+            "voice": deps.setting_value("MIMO_TTS_VOICE", MIMO_TTS_VOICE),
+            "api_key": deps.key_status("MIMO_API_KEY"),
+        }
     return {
         "agent": {
             "enabled": deps.setting_value("SENSENOVA_AGENT_ENABLED", "false").lower() == "true",
@@ -39,13 +62,7 @@ def get_settings(user_id: str | None = Depends(auth.optional_user)) -> dict[str,
             "api_key": agent_key_statuses[0] if agent_key_statuses else {"configured": False, "preview": ""},
             "api_keys": agent_key_statuses,
         },
-        "tts": {
-            "enabled": False,
-            "base_url": deps.setting_value("MIMO_API_BASE_URL", MIMO_API_BASE_URL),
-            "model": deps.setting_value("MIMO_TTS_MODEL", MIMO_TTS_MODEL),
-            "voice": deps.setting_value("MIMO_TTS_VOICE", MIMO_TTS_VOICE),
-            "api_key": deps.key_status("MIMO_API_KEY"),
-        },
+        "tts": tts_settings,
         "practice": {
             "mixed_skills": deps.mixed_practice_skills(),
             "item_scope": deps.practice_item_scope(),
@@ -60,14 +77,11 @@ def update_settings(
     payload: AppSettingsUpdate,
     user_id: str | None = Depends(auth.optional_user),
 ) -> dict[str, Any]:
+    tts_provider = payload.tts.provider or "mimo"
     updates = {
         "SENSENOVA_AGENT_ENABLED": "true" if payload.agent.enabled else "false",
         "SENSENOVA_API_URL": (payload.agent.api_url or SENSENOVA_API_URL).strip(),
         "SENSENOVA_MODEL": (payload.agent.model or SENSENOVA_MODEL).strip(),
-        "MIMO_TTS_ENABLED": "false",
-        "MIMO_API_BASE_URL": (payload.tts.base_url or MIMO_API_BASE_URL).strip().rstrip("/"),
-        "MIMO_TTS_MODEL": (payload.tts.model or MIMO_TTS_MODEL).strip(),
-        "MIMO_TTS_VOICE": (payload.tts.voice or MIMO_TTS_VOICE).strip(),
         "MIXED_PRACTICE_SKILLS": ",".join(payload.practice.mixed_skills),
         "PRACTICE_ITEM_SCOPE": payload.practice.item_scope,
         "PROGRESSIVE_PRACTICE_ENABLED": "true" if payload.practice.progressive_enabled else "false",
@@ -84,7 +98,25 @@ def update_settings(
     elif payload.agent.api_key is not None and payload.agent.api_key.strip():
         updates["SENSENOVA_API_KEY"] = payload.agent.api_key.strip()
     if payload.tts.api_key is not None and payload.tts.api_key.strip():
-        updates["MIMO_API_KEY"] = payload.tts.api_key.strip()
+        if tts_provider == "gemini":
+            updates["GEMINI_API_KEY"] = payload.tts.api_key.strip()
+        else:
+            updates["MIMO_API_KEY"] = payload.tts.api_key.strip()
+    if tts_provider == "gemini":
+        updates.update({
+            "TTS_PROVIDER": "gemini",
+            "GEMINI_TTS_ENABLED": "true" if payload.tts.enabled else "false",
+            "GEMINI_TTS_MODEL": (payload.tts.model or GEMINI_TTS_MODEL).strip(),
+            "GEMINI_TTS_VOICE": (payload.tts.voice or GEMINI_TTS_VOICE).strip(),
+        })
+    else:
+        updates.update({
+            "TTS_PROVIDER": "mimo",
+            "MIMO_TTS_ENABLED": "false",
+            "MIMO_API_BASE_URL": (payload.tts.base_url or MIMO_API_BASE_URL).strip().rstrip("/"),
+            "MIMO_TTS_MODEL": (payload.tts.model or MIMO_TTS_MODEL).strip(),
+            "MIMO_TTS_VOICE": (payload.tts.voice or MIMO_TTS_VOICE).strip(),
+        })
     deps.write_env_values(updates)
     if "cross_skill_scoring_enabled" in payload.practice.model_fields_set:
         with deps.connect() as conn:
@@ -94,3 +126,20 @@ def update_settings(
                 payload.practice.cross_skill_scoring_enabled,
             )
     return get_settings(user_id)
+
+
+@router.post("/api/settings/tts/preview")
+def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
+    if deps.setting_value("TTS_PROVIDER", "gemini") != "gemini":
+        raise HTTPException(status_code=409, detail="请先将 TTS 供应商切换为 Gemini")
+    if deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() != "true":
+        raise HTTPException(status_code=409, detail="Gemini TTS 当前已关闭，请在设置页启用")
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="试听文本不能为空")
+    audio_bytes, model, voice = deps.generate_gemini_tts(text)
+    return Response(
+        content=audio_bytes,
+        media_type="audio/wav",
+        headers={"X-TTS-Model": model, "X-TTS-Voice": voice, "Cache-Control": "no-store"},
+    )

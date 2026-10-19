@@ -1,9 +1,11 @@
 import { ArrowLeft, ArrowRight, AudioLines, BookOpenText, ListMusic } from "lucide-react";
 import type { View } from "../types";
+import { CourseTaskAction, CourseTasksProvider } from "../components/CourseTasks";
 import { PhonicsCourse, PhoneticChart } from "./PhonicsCourse";
 import {
   getMorphologyTutorialPointIds,
   getMorphologyTutorialPrerequisiteIds,
+  getMorphologyTutorialReferenceIds,
   morphologyLearningStages,
   morphologyLessons,
   morphologySources,
@@ -23,7 +25,7 @@ const morphologyTutorialById = new Map(morphologyTutorials.map((tutorial) => [tu
 function getPrerequisites(tutorialId: string) {
   const tutorial = morphologyTutorialById.get(tutorialId);
   if (!tutorial) return [];
-  return getMorphologyTutorialPrerequisiteIds(tutorial)
+  return (tutorial.kind === "morpheme" ? getMorphologyTutorialReferenceIds(tutorial) : getMorphologyTutorialPrerequisiteIds(tutorial))
     .map((prerequisiteId) => morphologyTutorialById.get(prerequisiteId))
     .filter((prerequisite): prerequisite is MorphologyTutorial => prerequisite !== undefined);
 }
@@ -92,6 +94,10 @@ function TutorialExamples({ examples, label }: { examples: MorphologyLesson["exa
 }
 
 export function CourseLearning({ view, setView }: { view: CourseView; setView: (view: View) => void }) {
+  return <CourseTasksProvider><CourseLearningContent view={view} setView={setView} /></CourseTasksProvider>;
+}
+
+function CourseLearningContent({ view, setView }: { view: CourseView; setView: (view: View) => void }) {
   if (view.name === "courses") {
     return (
       <div className="course-page course-page--directory">
@@ -106,7 +112,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
             <span className="course-topic-copy">
               <span className="course-topic-kicker">语言知识</span>
               <strong id="course-topic-morphology-title">构词法</strong>
-              <small id="course-topic-morphology-description">认识单词如何由词素、词根和词缀构成。</small>
+              <small id="course-topic-morphology-description">逐步积累常见词根和词缀，用例词练习推断词义。</small>
             </span>
             <ArrowRight className="course-topic-arrow" size={20} aria-hidden="true" />
           </button>
@@ -115,7 +121,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
             <span className="course-topic-copy">
               <span className="course-topic-kicker">读音与拼写</span>
               <strong id="course-topic-phonics-title">自然拼读</strong>
-              <small id="course-topic-phonics-description">7 个级别、36 个核心单元，覆盖短元音、辅音组合和多音节词。</small>
+              <small id="course-topic-phonics-description">5 个进阶阶段、26 个核心单元，覆盖从短元音 CVC 到长元音与多音节切分。</small>
             </span>
             <ArrowRight className="course-topic-arrow" size={20} aria-hidden="true" />
           </button>
@@ -151,8 +157,8 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
           const relationId = `course-lesson-relation-${tutorial.id}`;
           const relationLabel = prerequisites.length > 0
             ? prerequisites.length === 1
-              ? `必要前置：${prerequisites[0].title}`
-              : `必要前置：${prerequisites.length} 篇教程`
+              ? `${tutorial.kind === "morpheme" ? "相关参考" : "必要前置"}：${prerequisites[0].title}`
+              : `${tutorial.kind === "morpheme" ? "相关参考" : "必要前置"}：${prerequisites.length} 篇教程`
             : isParallelStage ? "本组内可并行学习" : "可直接开始";
           const descriptionIds = [tutorial.kind === "overview" ? summaryId : null, relationId].filter(Boolean).join(" ");
           return (
@@ -173,6 +179,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
                 </span>
                 <ArrowRight size={19} aria-hidden="true" />
               </button>
+              <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} compact />
             </li>
           );
         })}
@@ -188,7 +195,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
         <header className="course-page-heading course-page-heading--lessons">
           <p className="course-eyebrow">教程目录</p>
           <h1>构词法</h1>
-          <p>概念知识整合为高密度教程，常见前后缀和词根仍单独积累。目录给出建议顺序，必要前置说明理解依赖；所有教程都可直接打开。</p>
+          <p>先从常见前缀、后缀和词根积累词义线索。每个知识点配例词和应用选择题，答题后查看讲解，再按复习安排巩固。基础术语放在末尾供查阅。</p>
         </header>
         <div className="course-learning-stages" aria-label="构词法学习路径">
           {morphologyLearningStages.map((stage, stageIndex) => (
@@ -230,7 +237,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
 
   const tutorialIndex = morphologyTutorials.findIndex((tutorial) => tutorial.id === view.lessonId);
   if (tutorialIndex < 0) {
-    return <CourseLearning view={{ name: "courseLessons", courseId: view.courseId }} setView={setView} />;
+    return <CourseLearningContent view={{ name: "courseLessons", courseId: view.courseId }} setView={setView} />;
   }
 
   const tutorial = morphologyTutorials[tutorialIndex];
@@ -254,7 +261,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
           <div className="course-tutorial-card-meta">
             <span className="course-eyebrow">{tutorial.category}</span>
             <span className="course-tutorial-card-meta-detail">
-              {tutorial.kind === "overview" ? `综合教程 · ${tutorial.sectionIds.length} 个要点` : "单面教程卡"}
+              {tutorial.kind === "overview" ? `综合教程 · ${tutorial.sectionIds.length} 个要点` : "积累知识点"}
               {` · ${tutorialIndex + 1} / ${morphologyTutorials.length}`}
             </span>
           </div>
@@ -297,15 +304,15 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
           <section className="course-tutorial-relations" aria-labelledby="course-tutorial-relations-title">
             {prerequisites.length > 0 ? (
               <>
-                <h2 id="course-tutorial-relations-title">必要前置</h2>
-                <p>本篇会用到以下基础内容：</p>
+                <h2 id="course-tutorial-relations-title">{tutorial.kind === "morpheme" ? "相关参考" : "必要前置"}</h2>
+                <p>{tutorial.kind === "morpheme" ? "需要时可查阅这些概念：" : "本篇会用到以下基础内容："}</p>
                 <ul>
                   {prerequisites.map((prerequisite) => (
                     <li key={prerequisite.id}>
                       <button
                         type="button"
                         onClick={() => setView({ name: "courseLesson", courseId: view.courseId, lessonId: prerequisite.id })}
-                        aria-label={`打开前置教程：${prerequisite.title}`}
+                        aria-label={`${tutorial.kind === "morpheme" ? "打开参考教程" : "打开前置教程"}：${prerequisite.title}`}
                       >
                         <span>{prerequisite.title}</span>
                         <ArrowRight size={16} aria-hidden="true" />
@@ -317,7 +324,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
             ) : (
               <h2 id="course-tutorial-relations-title">并行积累</h2>
             )}
-            {learningStage.mode === "parallel" && <p className="course-tutorial-parallel-note">同组词素之间没有先后要求；上面的必要前置只说明本篇依赖的基础概念。</p>}
+            {learningStage.mode === "parallel" && <p className="course-tutorial-parallel-note">同组词根词缀可从例词直接开始积累，相关概念可以随时查阅。</p>}
           </section>
         )}
 
@@ -331,6 +338,7 @@ export function CourseLearning({ view, setView }: { view: CourseView; setView: (
           </ul>
         </details>
 
+        <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} setView={setView} />
         <nav className="course-reader-navigation" aria-label="教程导航">
           <button type="button" className="course-step-button" disabled={!previous} onClick={() => previous && setView({ name: "courseLesson", courseId: view.courseId, lessonId: previous.id })}>
             <ArrowLeft size={17} aria-hidden="true" />

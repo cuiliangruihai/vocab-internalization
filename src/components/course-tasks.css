@@ -1,0 +1,15 @@
+.course-task-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 26px; }
+.studio-mode-card--course { position: relative; }
+.studio-course-mode-label { position: absolute; bottom: 12px; left: 24px; font-size: 12px; font-weight: 650; }
+.course-task-action > p { flex-basis: 100%; margin: 0; color: var(--studio-muted); font-size: 13px; line-height: 1.6; }
+.course-task-action--compact { margin: 5px 0 0; justify-content: flex-end; }
+.course-task-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; max-width: 100%; min-height: 38px; padding: 8px 12px; border: 1px solid var(--studio-line); border-radius: 9px; background: var(--studio-soft-green); color: var(--studio-green-dark); font-size: 12px; font-weight: 650; cursor: pointer; }
+.course-task-button:disabled { opacity: .55; cursor: default; }
+.course-task-button:focus-visible, .course-task-error button:focus-visible { outline: 3px solid var(--studio-green); outline-offset: 3px; }
+.course-task-status { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 12px; color: var(--studio-green-dark); font-size: 12px; }
+.course-task-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; color: var(--studio-ink); font-size: 13px; }
+.course-task-error button { padding: 6px 12px; border: 1px solid var(--studio-line); border-radius: 8px; background: var(--studio-surface); }
+@media (max-width: 620px) {
+  .course-task-action { margin: 18px 16px; }
+  .course-task-action--compact { margin: 5px 0 0; }
+}

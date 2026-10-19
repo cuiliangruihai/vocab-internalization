@@ -1,6 +1,7 @@
 import { test, expect, navigate, evidence } from "./fixtures";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { installWordCardMotionProbe, latencySummary, measureWordCardAnswer, measureWordCardClose } from "./helpers/motion-probe";
 
 test("学习项按页读取且筛选后回到第一页", async ({ page, request }, info) => {
   const registered = await request.post("/api/auth/register", { data: { email: `paging-${Date.now()}@example.com`, password: "password123" } });
@@ -117,7 +118,10 @@ test("未安排列表排除今日已安排和已开始的词", async ({ page, re
 });
 
 test("答题后词卡可见延迟", async ({ page, request }, info) => {
+  test.setTimeout(90000);
   const sampleCount = 20;
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await installWordCardMotionProbe(page);
   const registered = await request.post("/api/auth/register", {
     data: { email: `visible-card-${Date.now()}@example.com`, password: "password123" },
   });
@@ -130,7 +134,7 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
   });
   expect(settings.ok()).toBeTruthy();
 
-  const items: string[] = [];
+  const items: Array<{ id: string; text: string }> = [];
   for (let index = 0; index < sampleCount; index++) {
     const text = `benchcard${index.toString().padStart(2, "0")}`;
     const response = await request.post("/api/items", {
@@ -144,7 +148,7 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
       },
     });
     expect(response.status()).toBe(201);
-    items.push(text);
+    items.push({ id: (await response.json()).id, text });
   }
 
   const practiceResponse = await request.get("/api/practice/today?skill=reading", { headers });
@@ -160,39 +164,68 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
   const readingMode = page.getByRole("button", { name: /阅读练习/ });
   await expect(readingMode).toBeEnabled();
   await readingMode.click();
-  const samples: number[] = [];
+  const feedbackSamples: number[] = [];
+  const readableSamples: number[] = [];
+  const closeSamples: number[] = [];
+  const feedbackKinds: string[] = [];
   for (const [index, task] of tasks.entries()) {
     await expect(page.getByRole("button", { name: `${task.item_text}，点击播放发音`, exact: true })).toBeVisible();
-    const startedAt = await page.evaluate(() => performance.now());
-    await page.getByRole("button", { name: task.correct_answer, exact: true }).click();
+    const sample = await measureWordCardAnswer(page, page.getByRole("button", { name: task.correct_answer, exact: true }), task.item_text);
     const dialog = page.getByRole("dialog", { name: `${task.item_text}单词卡`, exact: true });
-    await expect(dialog).toBeVisible();
-    await expect.poll(() => dialog.evaluate(element => Number(getComputedStyle(element).opacity))).toBeGreaterThanOrEqual(0.99);
-    const visibleAt = await page.evaluate(() => performance.now());
-    samples.push(visibleAt - startedAt);
+    expect(sample.firstFeedbackAt).toBeDefined();
+    feedbackSamples.push(sample.firstFeedbackAt! - sample.inputAt);
+    feedbackKinds.push(sample.firstFeedbackKind!);
+    readableSamples.push(sample.readableAt! - sample.inputAt);
     if (index < tasks.length - 1) {
+      const closed = await measureWordCardClose(page,
+        dialog.getByRole("button", { name: "我记住了，继续", exact: true }), tasks[index + 1].item_text);
+      closeSamples.push(closed.operableAt! - closed.inputAt);
+    } else {
       await dialog.getByRole("button", { name: "我记住了，继续", exact: true }).click();
     }
   }
 
-  const ordered = [...samples].sort((left, right) => left - right);
+  await expect(page.getByRole("heading", { name: "这一轮，完成了。", exact: true })).toBeVisible();
+  // Re-read real API state rather than treating a displayed score as persistence.
+  for (const item of items) {
+    const saved = await request.get(`/api/items/${item.id}`, { headers });
+    expect(saved.ok()).toBeTruthy();
+    expect((await saved.json()).skills.reading).toBe(12);
+  }
+  const savedToday = await (await request.get("/api/practice/today?skill=reading", { headers })).json();
+  expect(savedToday.plan_progress.today_items.completed).toBe(sampleCount);
+  expect(savedToday.plan_progress.today_prompts.completed).toBe(sampleCount);
+
+  const readable = latencySummary(readableSamples);
   const report = {
-    metric: "answer_to_word_card_visible_ms",
-    samples: sampleCount,
-    p50_ms: Math.round(ordered[Math.floor(ordered.length / 2)] * 100) / 100,
-    answer_to_word_card_visible_p95_ms: Math.round(ordered[Math.ceil(ordered.length * 0.95) - 1] * 100) / 100,
-    max_ms: Math.round(ordered[ordered.length - 1] * 100) / 100,
-    starts_at: "immediately before clicking the correct answer",
-    ends_at: "word-card dialog is visible and reaches 99% opacity",
+    metric: "answer_to_word_card_readable_ms",
+    ...readable,
+    // Preserve the field consumed by scripts.performance_run, with the corrected endpoint.
+    answer_to_word_card_visible_p95_ms: readable.p95_ms,
+    metric_version: 2,
+    starts_at: "captured correct-answer click event, after Playwright scrolling and actionability waits",
+    ends_at: "readable/open phase and header, body, footer at >=99% effective opacity for two animation frames; title and meanings visible directly or in matching origin ghosts; footer enabled",
+    answer_to_first_meaningful_feedback: {
+      ...latencySummary(feedbackSamples),
+      ends_at: "first animation frame showing submission status, answer confirmation, or word-card header",
+      observed_feedback: [...new Set(feedbackKinds)],
+    },
+    close_to_next_question_operable: {
+      ...latencySummary(closeSamples),
+      starts_at: "captured continue-button click event",
+      ends_at: "dialog removed, background unlocked, next prompt present, answer enabled and >=99% effective opacity",
+    },
+    sample_values_ms: { first_feedback: feedbackSamples, readable: readableSamples, next_operable: closeSamples },
     qa_database: manifest.paths.DB_PATH,
     qa_items: items.length,
     qa_tasks: tasks.length,
+    saved_completed_items: savedToday.plan_progress.today_items.completed,
   };
   const outputDirectory = process.env.LEARN_ENGLISH_PERFORMANCE_OUTPUT_DIR
     ?? path.resolve(__dirname, "../../work/performance");
   mkdirSync(outputDirectory, { recursive: true });
   writeFileSync(path.join(outputDirectory, "browser.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await info.attach("answer-to-word-card-visible-p95.json", {
+  await info.attach("answer-to-word-card-readability.json", {
     body: Buffer.from(`${JSON.stringify(report, null, 2)}\n`),
     contentType: "application/json",
   });

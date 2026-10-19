@@ -7,10 +7,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from api import config
 from api.services import items as items_service
 
 
-_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+_DATA_DIR = config.RESOURCE_ROOT / "data"
 _GROUP_LABELS = {
     "derivation": "派生",
     "inflection": "屈折",

@@ -1,6 +1,66 @@
 import { test, expect, ready, evidence, evidenceElement } from "./fixtures";
+import type { Page } from "@playwright/test";
 import type { SceneProbe } from "../../src/components/progress/cube/scene";
 type SceneCanvas = HTMLCanvasElement & { progressScene: SceneProbe };
+type ProgressFrame = {
+  at: number; quarter: number; target: number; total: number; phase: string;
+  completionArt: boolean; completionAction: boolean; groundContacts: number;
+};
+type TraceWindow = typeof window & { __practiceRollTrace?: { frames: ProgressFrame[]; done: boolean } };
+
+async function startProgressTrace(page: Page, completion: boolean) {
+  await page.evaluate(completion => {
+    const state = window as TraceWindow;
+    const trace = { frames: [] as ProgressFrame[], done: false };
+    state.__practiceRollTrace = trace;
+    const firstTarget = (document.querySelector(".practice-progress-frame-canvas") as SceneCanvas).progressScene.inspect().target;
+    const started = performance.now();
+    function sample(at: number) {
+      if (state.__practiceRollTrace !== trace || trace.done) return;
+      const canvas = document.querySelector(".practice-progress-frame-canvas") as SceneCanvas | null;
+      const pose = canvas?.progressScene?.inspect();
+      if (!pose) { trace.done = true; return; }
+      const action = document.querySelector<HTMLButtonElement>(".practice-completion-return");
+      const frame: ProgressFrame = {
+        at, quarter: pose.quarter, target: pose.target, total: pose.total, phase: pose.phase,
+        completionArt: Boolean(document.querySelector(".practice-completion-art .studio-completion-type")),
+        completionAction: Boolean(action && !action.disabled && action.getClientRects().length),
+        groundContacts: pose.vertices.filter(vertex => Math.abs(vertex[1]) < .001).length,
+      };
+      trace.frames.push(frame);
+      const stopped = pose.target !== firstTarget && pose.phase === "idle" && pose.quarter === pose.target;
+      if ((completion ? frame.completionArt && stopped : stopped) || at - started > 20000) trace.done = true;
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }, completion);
+}
+
+async function finishProgressTrace(page: Page) {
+  await expect.poll(() => page.evaluate(() => (window as TraceWindow).__practiceRollTrace?.done), { timeout: 22000 }).toBe(true);
+  return page.evaluate(() => (window as TraceWindow).__practiceRollTrace!.frames);
+}
+
+function interiorCrossingSpeeds(frames: ProgressFrame[]) {
+  // A straight run may pass many floor cells. Only its corner is a stopping point.
+  // Observe the real rendered quarter-turn displacement on both sides of a cell,
+  // without depending on the spring constants or its duration.
+  const firstCorner = frames.find(frame => frame.phase === "settling" || frame.phase === "turning")?.quarter;
+  if (firstCorner == null) return [];
+  const crossings: { cell: number; speeds: number[]; ratio: number }[] = [];
+  for (let i = 1; i < frames.length - 2; i++) {
+    const [prior, before, after, next] = frames.slice(i - 1, i + 3);
+    const cell = Math.ceil(before.quarter);
+    if (cell < 1 || cell >= firstCorner - 1 || before.quarter >= cell || after.quarter < cell) continue;
+    if ([prior, before, after, next].some(frame => frame.phase !== "rolling" || frame.total !== before.total)) continue;
+    const pairs = [[prior, before], [before, after], [after, next]];
+    // Frames delayed by the test host cannot resolve a single-cell crossing.
+    if (pairs.some(([a, b]) => b.at <= a.at || b.at - a.at > 75 || b.quarter - a.quarter > 1)) continue;
+    const speeds = pairs.map(([a, b]) => (b.quarter - a.quarter) / (b.at - a.at));
+    crossings.push({ cell, speeds, ratio: Math.min(...speeds) / Math.max(...speeds) });
+  }
+  return crossings;
+}
 
 test("答题切到较高的下一题后，练习方块从当前进度连续翻滚", async ({ page, request }, info) => {
   await page.setViewportSize({ width: 718, height: 890 });
@@ -111,12 +171,20 @@ for (const reduce of [false, true]) {
     await expect(dialog).toBeVisible();
     await expect(meter).toHaveAttribute("aria-valuenow", "1");
     if (!reduce) await expect(canvas).toHaveAttribute("data-quarter", "0.00000");
+    if (!reduce) await startProgressTrace(page, false);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => canvas.evaluate(element => {
       const state = (element as SceneCanvas).progressScene.inspect();
       return state.phase === "idle" && state.quarter === state.target;
     }), { timeout: 20000 }).toBe(true);
+    if (!reduce) {
+      const frames = await finishProgressTrace(page);
+      const crossings = interiorCrossingSpeeds(frames);
+      expect(crossings.length, "the trace resolves at least one interior floor-cell crossing").toBeGreaterThan(0);
+      expect(crossings.every(crossing => crossing.ratio > .1), JSON.stringify(crossings)).toBe(true);
+      await info.attach("practice-straight-run-velocity", { body: Buffer.from(JSON.stringify({ crossings, frames })), contentType: "application/json" });
+    }
     const end = await canvas.evaluate(element => (element as SceneCanvas).progressScene.inspect());
     expect(end.target).toBe(Math.round(end.total / 2));
     expect(end.quarter).toBe(end.target);
@@ -134,12 +202,24 @@ for (const reduce of [false, true]) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "前进", exact: true }).click();
     await expect(dialog).toBeVisible();
+    if (!reduce) await startProgressTrace(page, true);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "这一轮，完成了。" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回今日任务", exact: true })).toBeEnabled();
     await expect.poll(() => canvas.evaluate(element => {
       const state = (element as SceneCanvas).progressScene.inspect();
       return state.phase === "idle" && state.quarter === state.target && state.target === state.total;
     }), { timeout: 20000 }).toBe(true);
+    if (!reduce) {
+      const frames = await finishProgressTrace(page);
+      const artFrames = frames.filter(frame => frame.completionArt);
+      expect(artFrames.length).toBeGreaterThan(0);
+      expect(artFrames.every(frame => frame.phase === "idle" && frame.quarter === frame.total && frame.target === frame.total && frame.groundContacts === 4),
+        "the completion artwork starts only after the final flat arrival").toBe(true);
+      expect(frames.some(frame => frame.completionAction && !frame.completionArt && frame.quarter < frame.total),
+        "the return action remains usable while the final progress is still arriving").toBe(true);
+      await info.attach("practice-final-arrival-handoff", { body: Buffer.from(JSON.stringify(frames)), contentType: "application/json" });
+    }
     const finished = await canvas.evaluate(element => (element as SceneCanvas).progressScene.inspect());
     expect(finished.quarter).toBe(finished.total);
     await evidence(page, info, "practice-frame-full-loop");

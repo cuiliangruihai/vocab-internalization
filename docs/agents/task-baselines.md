@@ -14,6 +14,8 @@ python -m scripts.task_baseline run work/task-snapshots/<snapshot-name> -- npm t
 
 The same commands are available through `npm run task:baseline -- <subcommand>`.
 
+For the final complete web check, use `npm run verify:web:frozen`. It captures and rechecks the source tree, then runs `npm run verify:web` from a temporary copy. The copied source stays fixed even while the shared checkout changes. UI data, traces, screenshots, and the HTML report remain under `work/ui-qa/frozen-runs/<snapshot-name>/`; the command log and exit status remain under the snapshot's `runs/` directory. Build output and temporary dependencies stay in the disposable copy.
+
 The snapshot is written under `work/task-snapshots/` with a UTC timestamp. `snapshot --dry-run` prints the file, directory, dependency, and runtime inventory without creating files. `run` verifies the snapshot before execution, copies it to a temporary workspace, verifies file hashes while copying, and runs the supplied argument vector there. It initializes a local Git index in that temporary copy so checks using `git ls-files` see the captured source. The temporary repository has no commit history. The saved source stays unchanged. The command output and exit status are saved under the snapshot's `runs/` directory.
 
 Use the repository's `python -m pytest -q`, `npm test`, or `npm run verify:web` command after `--`. Shell operators need an explicit shell, for example:

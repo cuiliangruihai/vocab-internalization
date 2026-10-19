@@ -1,13 +1,17 @@
-import { StrictMode, Suspense, lazy, useState } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useState } from "react";
+import { LayoutGroup } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import { UiPage } from "./components/primitives";
 import { AppShell } from "./components/AppShell";
+import { DesktopRuntime } from "./components/desktop/DesktopRuntime";
 import { Dashboard } from "./pages/Dashboard";
 import { WordBookRecognitionPrototype } from "./pages/WordBookRecognition.prototype";
 import { startWebVitals } from "./lib/webVitals";
 import { MotionPage } from "./motion/MotionPage";
 import { MotionSystemProvider } from "./motion/MotionSystemProvider";
 import { applyInterfaceTheme, getInterfaceTheme } from "./lib/interfaceTheme";
+import { startSyncRuntime } from "./lib/syncRuntime";
+import { preloadView, routeModules } from "./lib/routeModules";
 import type { View } from "./types";
 import "./styles.css";
 import "./studio.css";
@@ -33,6 +37,8 @@ function routeMotionKey(view: View) {
       return `${view.name}:${view.courseId}`;
     case "courseLesson":
       return `${view.name}:${view.courseId}:${view.lessonId}`;
+    case "coursePractice":
+      return `${view.name}:${view.courseId ?? "all"}`;
     case "wordbook":
       return `${view.name}:${view.bookId ?? "default"}`;
     case "practice":
@@ -46,31 +52,32 @@ function usesSequencedEntry(view: View) {
   return ["dashboard", "learning", "stats", "reading", "videos", "exams"].includes(view.name);
 }
 
-const LazyAgentChat = lazy(() => import("./pages/AgentChat").then((module) => ({ default: module.AgentChat })));
-const LazySettingsPage = lazy(() => import("./pages/Settings").then((module) => ({ default: module.SettingsPage })));
-const LazyWordBookPage = lazy(() => import("./pages/WordBook").then((module) => ({ default: module.WordBookPage })));
-const LazyLearningPlanPage = lazy(() => import("./pages/LearningPlan").then((module) => ({ default: module.LearningPlanPage })));
-const LazyItemDetail = lazy(() => import("./pages/Items").then((module) => ({ default: module.ItemDetail })));
-const LazyItemsList = lazy(() => import("./pages/Items").then((module) => ({ default: module.ItemsList })));
-const LazyNewItem = lazy(() => import("./pages/Items").then((module) => ({ default: module.NewItem })));
+const LazyAgentChat = lazy(() => routeModules.agent().then((module) => ({ default: module.AgentChat })));
+const LazySettingsPage = lazy(() => routeModules.settings().then((module) => ({ default: module.SettingsPage })));
+const LazyWordBookPage = lazy(() => routeModules.wordbook().then((module) => ({ default: module.WordBookPage })));
+const LazyLearningPlanPage = lazy(() => routeModules.learning().then((module) => ({ default: module.LearningPlanPage })));
+const LazyItemDetail = lazy(() => routeModules.items().then((module) => ({ default: module.ItemDetail })));
+const LazyItemsList = lazy(() => routeModules.items().then((module) => ({ default: module.ItemsList })));
+const LazyNewItem = lazy(() => routeModules.items().then((module) => ({ default: module.NewItem })));
 
-const LazyPractice = lazy(() => import("./pages/Practice").then(({ Practice: component }) => ({ default: component })));
+const LazyPractice = lazy(() => routeModules.practice().then(({ Practice: component }) => ({ default: component })));
 
-const LazyStatsBoard = lazy(() => import("./pages/StatsBoard").then(({ StatsBoard: component }) => ({ default: component })));
+const LazyStatsBoard = lazy(() => routeModules.stats().then(({ StatsBoard: component }) => ({ default: component })));
 
-const LazyDecksPage = lazy(() => import("./pages/Decks").then(({ DecksPage: component }) => ({ default: component })));
+const LazyDecksPage = lazy(() => routeModules.decks().then(({ DecksPage: component }) => ({ default: component })));
 
-const LazyVideoLearningPage = lazy(() => import("./pages/VideoLearning").then(({ VideoLearningPage: component }) => ({ default: component })));
+const LazyVideoLearningPage = lazy(() => routeModules.videos().then(({ VideoLearningPage: component }) => ({ default: component })));
 
-const LazyReadingArticlePage = lazy(() => import("./pages/Reading").then(({ ReadingArticlePage: component }) => ({ default: component })));
+const LazyReadingArticlePage = lazy(() => routeModules.readingArticle().then(({ ReadingArticlePage: component }) => ({ default: component })));
 
-const LazyExamsPage = lazy(() => import("./pages/Exams").then(({ ExamsPage: component }) => ({ default: component })));
+const LazyExamsPage = lazy(() => routeModules.exams().then(({ ExamsPage: component }) => ({ default: component })));
 
-const LazySemanticDemoPage = lazy(() => import("./pages/SemanticDemo").then(({ SemanticDemo: component }) => ({ default: component })));
+const LazySemanticDemoPage = lazy(() => routeModules.semanticDemo().then(({ SemanticDemo: component }) => ({ default: component })));
 
-const LazyCourseLearningPage = lazy(() => import("./pages/CourseLearning").then(({ CourseLearning: component }) => ({ default: component })));
+const LazyCourseLearningPage = lazy(() => routeModules.courses().then(({ CourseLearning: component }) => ({ default: component })));
+const LazyCoursePractice = lazy(() => routeModules.coursePractice().then(({ CoursePractice: component }) => ({ default: component })));
 
-const LazyNotesPage = lazy(() => import("./pages/Notes").then(({ NotesPage: component }) => ({ default: component })));
+const LazyNotesPage = lazy(() => routeModules.notes().then(({ NotesPage: component }) => ({ default: component })));
 
 function RouteLoading() {
   return (
@@ -79,6 +86,7 @@ function RouteLoading() {
 }
 
 function App() {
+  useEffect(() => startSyncRuntime(), []);
   const [wordBookRecognitionPrototype, setWordBookRecognitionPrototype] = useState(() =>
     import.meta.env.DEV
       && typeof window !== "undefined"
@@ -94,6 +102,7 @@ function App() {
   const [toast, setToast] = useState("");
 
   function setView(nextView: View) {
+    preloadView(nextView);
     if (wordBookRecognitionPrototype && nextView.name !== "wordbook") {
       setWordBookRecognitionPrototype(false);
       const url = new URL(window.location.href);
@@ -121,10 +130,11 @@ function App() {
 
   return (
     <UiPage className="studio-root">
-      <AppShell view={view} setView={setView} toast={toast}>
+      <LayoutGroup id="learning-continuity">
+      <AppShell view={view} setView={setView} preloadView={preloadView} toast={toast}>
         <MotionPage
           pageKey={routeMotionKey(view)}
-          preset={usesSequencedEntry(view) ? "sequence" : view.name === "practice" || view.name === "semanticDemo" ? "focused" : "route"}
+          preset={usesSequencedEntry(view) ? "sequence" : view.name === "practice" || view.name === "coursePractice" || view.name === "semanticDemo" ? "focused" : "route"}
           className="studio-route"
           dataView={view.name}
         >
@@ -144,6 +154,7 @@ function App() {
             {view.name === "notes" && <LazyNotesPage />}
             {view.name === "semanticDemo" && <LazySemanticDemoPage setView={setView} />}
             {(view.name === "courses" || view.name === "courseLessons" || view.name === "courseLesson") && <LazyCourseLearningPage view={view} setView={setView} />}
+            {view.name === "coursePractice" && <LazyCoursePractice view={view} setView={setView} />}
             {view.name === "new" && <LazyNewItem setView={setView} flash={flash} />}
             {view.name === "items" && <LazyItemsList setView={setView} flash={flash} />}
             {view.name === "detail" && <LazyItemDetail id={view.id} setView={setView} flash={flash} />}
@@ -151,6 +162,7 @@ function App() {
           </Suspense>
         </MotionPage>
       </AppShell>
+      </LayoutGroup>
     </UiPage>
   );
 }
@@ -159,8 +171,10 @@ startWebVitals();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <DesktopRuntime>
     <MotionSystemProvider>
       <App />
     </MotionSystemProvider>
+    </DesktopRuntime>
   </StrictMode>
 );

@@ -251,20 +251,22 @@ def record_self_report(
     operation_time = current_time(now)
     operation_time_text = operation_time.isoformat()
     item = conn.execute(
-        """SELECT started_at FROM learning_items
+        """SELECT * FROM learning_items
            WHERE id = ? AND user_id IS ?""",
         (item_id, user_id),
     ).fetchone()
     if not item:
         return None
     state = conn.execute(
-        """SELECT id, score, next_review_at FROM item_skill_states
+        """SELECT * FROM item_skill_states
            WHERE item_id = ? AND user_id IS ? AND skill = ?""",
         (item_id, user_id, skill),
     ).fetchone()
     if not state:
         return None
 
+    before_item = dict(item)
+    before_state = dict(state)
     current_score = int(state["score"] or 0)
     delta = math.floor(8 * result_time_multiplier(state["next_review_at"], operation_time) + 0.5)
     next_score = clamp_score(current_score + delta)
@@ -282,6 +284,16 @@ def record_self_report(
             ),
         )
     refresh_item_status(conn, item_id, operation_time)
+    from api.services import learning_sync
+
+    learning_sync.record_progress_delta(
+        conn,
+        item_id=item_id,
+        skill=skill,
+        before_state=before_state,
+        before_item=before_item,
+        happened_at=operation_time_text,
+    )
     return {"score": next_score, "score_change": next_score - current_score}
 
 
@@ -295,19 +307,21 @@ def record_wordbook_recognition(
     operation_time = current_time(now)
     operation_time_text = operation_time.isoformat()
     item = conn.execute(
-        "SELECT id FROM learning_items WHERE id = ? AND user_id IS ?",
+        "SELECT * FROM learning_items WHERE id = ? AND user_id IS ?",
         (item_id, user_id),
     ).fetchone()
     if not item:
         return None
     state = conn.execute(
-        """SELECT id, score, review_count FROM item_skill_states
+        """SELECT * FROM item_skill_states
            WHERE item_id = ? AND user_id IS ? AND skill = 'reading'""",
         (item_id, user_id),
     ).fetchone()
     if not state:
         return None
 
+    before_item = dict(item)
+    before_state = dict(state)
     current_score = int(state["score"] or 0)
     next_score = max(current_score, READING_MASTERED_THRESHOLD)
     conn.execute(
@@ -326,4 +340,14 @@ def record_wordbook_recognition(
         ),
     )
     refresh_item_status(conn, item_id, operation_time)
+    from api.services import learning_sync
+
+    learning_sync.record_progress_delta(
+        conn,
+        item_id=item_id,
+        skill="reading",
+        before_state=before_state,
+        before_item=before_item,
+        happened_at=operation_time_text,
+    )
     return {"score": next_score, "score_change": next_score - current_score}

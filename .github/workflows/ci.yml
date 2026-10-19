@@ -107,6 +107,7 @@ jobs:
         run: npm run verify:extension
       - run: npx playwright install --with-deps chromium
       - run: npm run check:ui
+      - run: npm run test:qa-tools
       - run: npm run test:ui
       - name: Save browser report, screenshots and traces
         if: always()

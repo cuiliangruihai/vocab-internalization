@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMotionPreference } from "../../motion/useMotionPreference";
 import { createProgressScene, type ProgressScene } from "./cube/scene";
 import "./practice-progress-frame.css";
 
-export function PracticeProgressFrame({ value, max, paused = false, label = "本轮练习完成度", children, className = "" }: {
-  value: number; max: number; paused?: boolean; label?: string; children?: ReactNode; className?: string;
+export function PracticeProgressFrame({ value, max, paused = false, label = "本轮练习完成度", children, className = "", onSettled }: {
+  value: number; max: number; paused?: boolean; label?: string; children?: ReactNode; className?: string; onSettled?: (value: number) => void;
 }) {
   const reduce = useMotionPreference();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -15,6 +15,8 @@ export function PracticeProgressFrame({ value, max, paused = false, label = "本
   const [failed, setFailed] = useState(false);
   const [visualValue, setVisualValue] = useState(value);
   const previousMax = useRef(max);
+  const settledCallback = useRef(onSettled);
+  settledCallback.current = onSettled;
   const current = Math.min(Math.max(0, Number.isFinite(value) ? value : 0), Math.max(0, max));
   useLayoutEffect(() => {
     if (!paused || reduce || max !== previousMax.current) setVisualValue(current);
@@ -41,7 +43,8 @@ export function PracticeProgressFrame({ value, max, paused = false, label = "本
       const previous = resume.current;
       // Question reflow can rebuild the track while the cube is still rolling.
       const resumeValue = previous?.max === max && previous.reduce === reduce ? previous.value : undefined;
-      engine.current = createProgressScene(canvas, size.width, size.height, max, latest.current, reduce, resumeValue);
+      engine.current = createProgressScene(canvas, size.width, size.height, max, latest.current, reduce, resumeValue,
+        (settled) => settledCallback.current?.(settled));
       setFailed(false);
     } catch (error) {
       console.error("Practice progress scene failed", error);
@@ -54,7 +57,10 @@ export function PracticeProgressFrame({ value, max, paused = false, label = "本
     };
   }, [size.width, size.height, max, reduce]);
   useEffect(() => { engine.current?.setValue(visualValue); }, [visualValue]);
-  return <div ref={rootRef} className={`practice-progress-frame ${className}`} style={{ minHeight: size.height || undefined }} data-fallback={failed || max <= 0}>
+  useEffect(() => {
+    if (!paused && (failed || max <= 0)) settledCallback.current?.(current);
+  }, [current, failed, max, paused]);
+  return <div ref={rootRef} className={`practice-progress-frame ${className}`} style={{ "--practice-frame-stable-height": `${size.height}px` } as CSSProperties} data-fallback={failed || max <= 0}>
     <div className="practice-progress-frame-status" role="progressbar" aria-label={label}
       aria-valuemin={max > 0 ? 0 : undefined} aria-valuemax={max > 0 ? max : undefined}
       aria-valuenow={max > 0 ? current : undefined} aria-valuetext={max > 0 ? `${current} / ${max} 项已完成` : "尚无目标"}>

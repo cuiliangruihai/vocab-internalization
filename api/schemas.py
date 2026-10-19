@@ -10,6 +10,10 @@ class AuthRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class SyncRefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=20, max_length=4096)
+
+
 class SyncChange(BaseModel):
     entity_type: str = Field(min_length=1, max_length=80)
     entity_id: str = Field(min_length=1, max_length=120)
@@ -311,12 +315,17 @@ DeckTreeNode.model_rebuild()
 
 class ProviderSettingsUpdate(BaseModel):
     enabled: bool
+    provider: str | None = None
     api_key: str | None = None
     api_keys: list[str] | None = None
     api_url: str | None = None
     base_url: str | None = None
     model: str | None = None
     voice: str | None = None
+
+
+class TTSPreviewRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1024)
 
 
 class UnlockRule(BaseModel):

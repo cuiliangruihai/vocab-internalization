@@ -31,13 +31,15 @@ npm run verify:web
 
 - `work/performance/bundle.json`：初始 JS/CSS 的实际字节、gzip 大小和文件清单。
 - `work/performance/api.json`：冷计划初始化、热读取接口、20 次“答题提交与本地后台翻译重叠”采样，以及 20 次连续满容量排期采样。并发提交报告分别记录提交响应 P95 和词卡所需数据就绪 P95；后者包含提交请求与词条详情请求，不包含浏览器绘制。
-- `work/performance/browser.json`：20 次真实答题交互的 P50/P95，从点击正确答案计时，到词卡对话框可见且不透明度达到 99%。报告附带 QA 数据库路径和每次采样数；Playwright HTML 报告中也附有 JSON 指标。
+- `work/performance/browser.json`：20 次真实答题交互的 P50/P95，从浏览器捕获阶段的实际点击事件计时，分别记录首个有意义反馈、词卡正文与页脚连续两帧可读，以及关闭后下一题可操作的时间。可读终点检查后代和祖先的可见性与计算透明度，不能只检查对话框容器；来源文字正在移动时，必须有同文且可见的副本。报告附带 QA 数据库路径、样本数和端点定义；Playwright HTML 报告中也附有 JSON 指标。保留的 `answer_to_word_card_visible_p95_ms` 字段现在使用正文可读终点，不能与旧的容器透明度指标直接比较。
 
 翻译与提交并发场景先通过 SQLite VM 进度回调确认翻译查询已执行至少 20,000 条虚拟机指令，并让该回调持续消耗 CPU。提交请求发出后，独立的测试层 ASGI 包装器会观察到精确的答题 POST 路径进入应用；从此信号起，SQLite 回调再继续执行至少 12 毫秒线程 CPU 工作，然后才允许翻译返回。每个采样都验证请求入口信号、最低 CPU 重叠和答题/翻译结果。它不依赖翻译器的候选数、正则调用数或内部阶段，因此实现重构不会让探针误把翻译结束后的提交算作重叠。容量场景把上海学习日的后续 5 天各填满 200 条复习记录，核对排期落到第 6 个可用日。
 
 P95 使用 nearest-rank 计算，即排序后取 `ceil(0.95 × 样本数)` 对应的采样值。完整 `npm run verify:performance` 需要 Chromium；CI 的 API 性能检查仍可单独运行 `python -m scripts.performance_report`，浏览器 CI job 会在安装 Chromium 后执行 DOM 采样。
 
 CI 检查 gzip 初始 JS ≤ 140 KiB、CSS ≤ 45 KiB，并禁止初始依赖图加载 `visual-runtime`；学习项第一页 ≤ 12 次 SQL 且 ≤ 96 KiB，学习集第一页 ≤ 12 KiB，样例中的热读取接口 ≤ 100 次 SQL。耗时仅记录，避免不同机器和 CI 负载产生不稳定失败。
+
+动效回归另运行 `npm run test:ui -- tests/ui/motion-lifecycle.spec.ts tests/ui/score-motion.spec.ts tests/ui/motion-navigation.spec.ts`。测试检查 CPU 降速下的可读和可操作状态、反复中途关闭、运行时切换减少动态效果、空闲时三维场景停止绘制，以及计分过程中 React 不逐帧提交。它们不等于真机帧率测量；移动设备的帧耗时和掉帧仍需在实际设备上录制性能 trace。
 
 开启 `LEARN_ENGLISH_PROFILE_SQL=true` 后，响应增加 `x-sql-queries`，日志附带 SQL 次数与响应字节。所有请求输出 `Server-Timing`；不记录 SQL 内容。浏览器开发模式或 `VITE_ENABLE_WEB_VITALS=true` 输出页面性能采样；其中 INP 是自定义近似值，不能替代正式用户环境测量。
 

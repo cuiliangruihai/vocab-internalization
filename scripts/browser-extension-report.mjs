@@ -124,7 +124,7 @@ function statSyncOrFalse(filePath) {
 }
 
 function currentChecks(extensionRoot) {
-  const sources = ["content.js", "background.js"];
+  const sources = ["content.js", "background.js", "popup.js"];
   return sources.map((source) => {
     const absolutePath = path.join(extensionRoot, source);
     return run(`syntax:${source}`, ["--check", absolutePath], ["--check", path.relative(projectRoot, absolutePath)]);

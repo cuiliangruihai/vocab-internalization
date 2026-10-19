@@ -40,6 +40,11 @@
   line-height: 1;
 }
 
+.word-card-modal-header .word-card-pronunciation-key {
+  margin-left: 0.55em;
+  vertical-align: 0.22em;
+}
+
 .practice-options--gamepad .practice-answer-meaning {
   grid-column: 1 / -1;
   min-width: 0;

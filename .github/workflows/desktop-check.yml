@@ -1,0 +1,64 @@
+name: macOS desktop check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-desktop.txt
+      - run: npm ci
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Check Python names in API and desktop modules
+        run: python -m ruff check api desktop
+      - name: Check preview build prerequisites
+        run: npm run desktop:doctor -- --require preview
+      - name: Check desktop behavior in development
+        run: npm run desktop:test
+      - name: Build web client and check frozen backend
+        run: npm run desktop:build
+      - name: Build unpacked preview app
+        run: npx electron-builder --config desktop/electron-builder.cjs --mac --arm64 --dir --publish never --config.mac.identity=null
+      - name: Check packaged app, import, backup and PDF viewer
+        run: npm run desktop:test:packaged
+      - name: Save desktop evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-desktop-check
+          path: |
+            work/desktop-qa/**/first-import.png
+            work/desktop-qa/**/desktop-settings.png
+            work/desktop-qa/**/embedded-pdf.png
+            work/desktop-qa/**/profile/logs/backend.log
+          retention-days: 7

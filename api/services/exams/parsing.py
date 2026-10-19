@@ -14,6 +14,7 @@ from tools.pdf_to_markdown import (
     mineru_export,
     ocr_pages,
     prepare_mineru_text,
+    native_document,
 )
 
 from .common import _clean_line, _json
@@ -50,6 +51,9 @@ def _page_for_number(number: int, pages: list[str]) -> int:
 
 
 def _render_pages(source: Path, pages_dir: Path) -> int:
+    native = native_document("render-all", source, pages_dir)
+    if native is not None:
+        return int(native.strip())
     if not shutil.which("pdftoppm"):
         return 0
     pages_dir.mkdir(parents=True, exist_ok=True)

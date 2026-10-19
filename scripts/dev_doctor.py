@@ -1,6 +1,7 @@
 """Inspect local development services and make one timed readiness request."""
 from __future__ import annotations
 
+import json
 import platform
 import re
 import shutil
@@ -77,6 +78,36 @@ def probe(url: str) -> tuple[bool, str]:
         )
 
 
+def runtime_diagnostics(url: str) -> tuple[dict[str, object] | None, str]:
+    request = Request(url)
+    try:
+        with urlopen(request, timeout=5) as response:
+            if response.status != 200:
+                return None, f"status={response.status}"
+            try:
+                payload = json.load(response)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return None, "invalid JSON response"
+    except (OSError, URLError) as error:
+        return None, f"unavailable: {error}"
+    if not isinstance(payload, dict):
+        return None, "invalid response shape"
+    required = (
+        "data_root",
+        "database_path",
+        "pronunciation_audio_path",
+        "gemini_tts_enabled",
+        "gemini_api_key_configured",
+    )
+    if any(key not in payload for key in required):
+        return None, "unsupported response"
+    if any(not isinstance(payload[key], str) for key in required[:3]):
+        return None, "invalid path fields"
+    if any(not isinstance(payload[key], bool) for key in required[3:]):
+        return None, "invalid Gemini status fields"
+    return payload, "available"
+
+
 def main() -> int:
     print(f"python={platform.python_version()} node={node_version()}")
     print(f"launchd {LAUNCHD_LABEL}: {launchd_status()}")
@@ -86,6 +117,20 @@ def main() -> int:
 
     ok, detail = probe("http://127.0.0.1:5173/api/health")
     print(f"web-to-api health: {detail}")
+
+    diagnostics, detail = runtime_diagnostics(
+        "http://127.0.0.1:5174/api/dev/diagnostics"
+    )
+    print(f"api runtime diagnostics: {detail}")
+    if diagnostics:
+        print(f"  data_root={diagnostics['data_root']}")
+        print(f"  database_path={diagnostics['database_path']}")
+        print(f"  pronunciation_audio_path={diagnostics['pronunciation_audio_path']}")
+        print(f"  gemini_tts_enabled={str(diagnostics['gemini_tts_enabled']).lower()}")
+        print(
+            "  gemini_api_key_configured="
+            f"{str(diagnostics['gemini_api_key_configured']).lower()}"
+        )
     return 0 if ok else 1
 
 

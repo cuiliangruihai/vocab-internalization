@@ -26,6 +26,7 @@ import {
 import { LearningDialog, LearningTabs } from "../components/LearningWorkbench";
 import "./learning-workbench.css";
 import { request } from "../api/client";
+import { useTodayCourseTasks } from "../components/CourseTasks";
 import type {
   Item,
   LearningGoal,
@@ -66,6 +67,7 @@ export function LearningPlanPage({
   flash: (message: string) => void;
 }) {
   const [settings, setSettings] = useState<LearningSettings | null>(null);
+  const courseTasks = useTodayCourseTasks();
   const [learningSets, setLearningSets] = useState<LearningSet[]>([]);
   const [queue, setQueue] = useState<QueueResponse>({
     queued_count: 0,
@@ -423,6 +425,10 @@ export function LearningPlanPage({
     try {
       const today = await request<Today>("/practice/today");
       if (!today.tasks.length) {
+        if (today.course_tasks?.pending_card_count) {
+          setView({ name: "coursePractice" });
+          return;
+        }
         flash("今日计划里没有可练习的条目");
         return;
       }
@@ -452,6 +458,7 @@ export function LearningPlanPage({
   }, [dailyNewUnitLimit, plan?.new_item_count, planCandidates, selectedNewIds]);
   const todayItems = progress?.today_items ?? { completed: 0, total: 0 };
   const todayPrompts = progress?.today_prompts ?? { completed: 0, total: 0 };
+  const pendingCourses = courseTasks.data?.pending_card_count ?? 0;
   const itemProgress = todayItems.total
     ? Math.min(100, Math.round((todayItems.completed / todayItems.total) * 100))
     : 0;
@@ -513,6 +520,7 @@ export function LearningPlanPage({
         </div>
       ) : (
         <>
+          {courseTasks.error && <div className="course-task-error" role="alert"><span>{courseTasks.error}</span><button type="button" disabled={courseTasks.loading} onClick={() => void courseTasks.refresh()}>重试</button></div>}
           <section
             className="lp-plan-hero studio-learning-overview"
             aria-label="今日学习进度"
@@ -536,7 +544,9 @@ export function LearningPlanPage({
             </div>
             <div className="lp-plan-action">
               <p>
-                {todayItems.total && todayItems.completed >= todayItems.total
+                {pendingCourses
+                  ? `还有 ${pendingCourses} 张课程知识卡待练习。`
+                  : todayItems.total && todayItems.completed >= todayItems.total
                   ? "今天的计划已完成。"
                   : todayItems.total
                     ? "准备好就开始。"
@@ -547,8 +557,7 @@ export function LearningPlanPage({
                 className="lp-button lp-button--primary"
                 disabled={
                   saving ||
-                  !todayItems.total ||
-                  todayItems.completed >= todayItems.total
+                  ((!todayItems.total || todayItems.completed >= todayItems.total) && !pendingCourses)
                 }
                 onClick={() => void startToday()}
               >

@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from api import deps
+from api import config, deps
 
 router = APIRouter()
 
@@ -18,7 +18,7 @@ _PRONUNCIATION_MEDIA_TYPES = {
     ".m4a": "audio/mp4",
     ".webm": "audio/webm",
 }
-PHONICS_AUDIO_DIR = Path(__file__).resolve().parents[2] / "work" / "phonetic-audio" / "pindushu"
+PHONICS_AUDIO_DIR = config.DATA_ROOT / "phonetic-audio" / "pindushu"
 PHONETIC_AUDIO_DIR = PHONICS_AUDIO_DIR / "phonemes"
 _PHONETIC_AUDIO_RE = re.compile(r"ph_[a-z0-9_]{1,32}\.mp3$", re.IGNORECASE)
 _PHONICS_AUDIO_CATEGORIES = {"phonemes", "syllables", "words", "sentences"}

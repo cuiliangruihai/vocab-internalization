@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -9,7 +11,9 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
-from api.config import MIMO_TTS_MODEL, MIMO_TTS_VOICE
+import requests
+
+from api.config import GEMINI_TTS_API_URL, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, MIMO_TTS_MODEL, MIMO_TTS_VOICE
 from api.utils import normalize_term, row_to_dict
 
 
@@ -201,6 +205,71 @@ def ensure_word_book_audio(
 def generate_mimo_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
     del text, load_env
     raise HTTPException(status_code=410, detail="MiMo TTS 已暂停，请使用 pronunciation-audio 真人发音")
+
+
+def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
+    """Generate one WAV pronunciation with Gemini 3.8 Flash TTS."""
+    load_env()
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=409, detail="请先在设置页配置 Gemini API Key")
+
+    model = os.environ.get("GEMINI_TTS_MODEL", "").strip() or GEMINI_TTS_MODEL
+    voice = os.environ.get("GEMINI_TTS_VOICE", "").strip() or GEMINI_TTS_VOICE
+    payload = {
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": text,
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": "Speak clearly at a measured pace, suitable for an English language learner.",
+                }],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice}]},
+    }
+
+    try:
+        response = requests.post(
+            GEMINI_TTS_API_URL,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=60,
+        )
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail="无法连接 Gemini TTS，请检查网络后重试") from exc
+
+    if not response.ok:
+        try:
+            error_data = response.json().get("error", {})
+            error_message = str(error_data.get("message") or "")
+        except (ValueError, AttributeError):
+            error_message = ""
+        detail = f"Gemini TTS 请求失败（HTTP {response.status_code}）"
+        if error_message:
+            detail = f"{detail}：{error_message[:300]}"
+        raise HTTPException(status_code=502, detail=detail)
+
+    try:
+        result = response.json()
+        audio_data = next(
+            content["data"]
+            for step in reversed(result.get("steps", []))
+            if step.get("type") == "model_output"
+            for content in reversed(step.get("content", []))
+            if content.get("type") == "audio" and content.get("data")
+        )
+        audio_bytes = base64.b64decode(audio_data, validate=True)
+    except (ValueError, KeyError, TypeError, StopIteration, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail="Gemini TTS 返回了无法识别的音频数据") from exc
+
+    if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
+        raise HTTPException(status_code=502, detail="Gemini TTS 返回的内容不是 WAV 音频")
+    return audio_bytes, model, voice
 
 
 def ensure_listening_audio(

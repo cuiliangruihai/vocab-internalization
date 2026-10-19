@@ -37,7 +37,7 @@ FIXTURE_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>混合阅读扩展 QA fixture</title>
+  <title>浏览器混合阅读扩展验收页</title>
   <style>
     :root { color-scheme: light dark; font: 18px/1.8 system-ui, sans-serif; }
     body { max-width: 760px; margin: 48px auto; padding: 0 24px; color: CanvasText; background: Canvas; }
@@ -49,7 +49,7 @@ FIXTURE_HTML = """<!doctype html>
 </head>
 <body>
   <header data-qa-not-content data-mixed-reading-popup>
-    <h1>Zen 混合阅读扩展验收页</h1>
+    <h1>浏览器混合阅读扩展验收页</h1>
     <p>此页只使用虚构学习记录和固定翻译映射，不会读取或修改主应用数据。</p>
     <p>先在扩展面板把 API 地址保存为 <code>{{QA_API_BASE}}</code>，连接 QA 学习数据，再开启此网站。</p>
     <p>预期：like 已掌握，显示英文；design 学习中，显示中文；button 未收录，可点开并加入学习。</p>

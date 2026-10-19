@@ -9,6 +9,7 @@ from api.request_diagnostics import measure_request_phase
 from api.schemas import SubmitPractice
 from api.services import daily_plan as daily_plan_service
 from api.services import learning_progress as learning_progress_service
+from api.services import learning_sync as learning_sync_service
 from api.services.study_calendar import next_study_day_at, study_day_range
 from api.utils import normalize_answer, row_to_dict
 
@@ -109,6 +110,7 @@ def submit_practice(
     linked_next_review_at: str | None = None
     linked_state = None
     apply_linked_evidence = False
+    sync_linked_score_delta = 0
     if linked_skill:
         linked_state = row_to_dict(
             conn.execute(
@@ -136,6 +138,8 @@ def submit_practice(
                     apply_linked_evidence = True
             else:
                 apply_linked_evidence = True
+            if apply_linked_evidence:
+                sync_linked_score_delta = evidence_change
             linked_old_score = int(linked_state["score"] or 0)
             new_linked_skill_score = learning_progress_service.clamp_score(linked_old_score + evidence_change)
             linked_score_change = new_linked_skill_score - linked_old_score
@@ -169,12 +173,13 @@ def submit_practice(
     if is_dont_know:
         feedback = "已标记为不知道"
 
+    result_id = str(uuid4())
     conn.execute(
         """INSERT INTO practice_results
            (id, user_id, task_id, item_id, skill, task_type, user_answer, correct_answer, is_correct, self_rating, score_change, linked_skill, linked_score_change, stability_change, interval_qualified, feedback, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)""",
         (
-            str(uuid4()), user_id, task_id, task["item_id"], task["skill"], task["task_type"],
+            result_id, user_id, task_id, task["item_id"], task["skill"], task["task_type"],
             user_answer, task["correct_answer"], int(is_correct), self_rating, score_change,
             linked_skill, linked_score_change if linked_skill else None,
             int(interval_qualified), feedback, operation_time_text,
@@ -255,6 +260,22 @@ def submit_practice(
             else learning_progress_service.review_interval_days(new_skill_score)
         )
         next_due = state.get("next_review_at")
+
+    learning_sync_service.record_practice_result(
+        conn,
+        result_id=result_id,
+        task=task,
+        item=item,
+        before_state=state,
+        before_linked_state=linked_state,
+        score_delta=score_change,
+        linked_skill=linked_skill,
+        linked_score_delta=sync_linked_score_delta,
+        is_correct=is_correct,
+        self_rating=self_rating,
+        interval_qualified=interval_qualified,
+        happened_at=operation_time_text,
+    )
 
     return {
         "is_correct": is_correct,

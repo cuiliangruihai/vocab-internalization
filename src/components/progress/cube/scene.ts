@@ -1,5 +1,5 @@
 import { Box, Camera, Geometry, Mat4, Mesh, Program, Renderer, Transform, Vec3 } from "ogl";
-import { animate, type AnimationPlaybackControls } from "framer-motion";
+import { animate, motionValue, type AnimationPlaybackControls } from "framer-motion";
 import { motionTokens } from "../../../motion/tokens";
 import { vertex, cubeFragment, floorFragment } from "./shaders";
 
@@ -14,7 +14,7 @@ export type SceneProbe = { inspect: () => SceneSnapshot; seek: (quarter: number)
 export type ProgressScene = { setValue: (value: number, immediate?: boolean) => void; getValue: () => number; destroy: () => void };
 
 /** A single scene, camera and ground plane. Y is up, and the track surface is Y=0. */
-export function createProgressScene(canvas: HTMLCanvasElement, width: number, height: number, max: number, initial: number, reduce: boolean, resumeValue?: number): ProgressScene {
+export function createProgressScene(canvas: HTMLCanvasElement, width: number, height: number, max: number, initial: number, reduce: boolean, resumeValue?: number, onSettled?: (value: number) => void): ProgressScene {
   const renderer = new Renderer({ canvas, alpha: true, antialias: true, depth: true,
     dpr: Math.min(devicePixelRatio, 2), preserveDrawingBuffer: true });
   const gl = renderer.gl;
@@ -114,6 +114,8 @@ export function createProgressScene(canvas: HTMLCanvasElement, width: number, he
   cube.setParent(heading);
 
   let q = 0, target = 0, phase = "idle", destroyed = false, busy = false, draws = 0;
+  let requestedValue = initial, lastSettled = Number.NaN;
+  const travel = motionValue(0);
   let control: AnimationPlaybackControls | undefined;
   cube.onBeforeRender(() => { draws++; });
   floor.onBeforeRender(() => { draws++; });
@@ -141,16 +143,21 @@ export function createProgressScene(canvas: HTMLCanvasElement, width: number, he
     canvas.dataset.total = String(total);
     canvas.dataset.side = String(side);
   };
-  const advance = () => {
+  const notifySettled = () => {
+    if (destroyed || busy || Math.abs(q - target) > 1e-7 || requestedValue === lastSettled) return;
+    lastSettled = requestedValue;
+    onSettled?.(requestedValue);
+  };
+  const advance = (velocity = travel.getVelocity()) => {
     if (destroyed || busy || q >= target - 1e-7) return;
     busy = true;
     phase = "rolling";
-    const from = Math.floor(q + 1e-7), to = from + 1;
-    const start = q;
-    const leg = legAt(from);
-    const duration = Math.max(motionTokens.duration.progress, Math.min(motionTokens.duration.progressRoll,
-      motionTokens.duration.progressRollLong / Math.max(1, target - from))) / 1000;
-    control = animate(start, to, { duration: duration * (to - start), ease: motionTokens.easing.standard,
+    const leg = legAt(q);
+    const to = Math.min(target, leg.offset + leg.count);
+    // A whole straight segment shares one velocity curve. Individual floor cells
+    // remain physical contacts, while only corners and the final goal settle.
+    control = animate(travel, to, { type: "spring", ...motionTokens.spring.progress,
+      velocity, restDelta: 0.0001, restSpeed: 0.001,
       onUpdate: quarter => render(quarter, leg.yaw),
       onComplete: () => {
         render(to, leg.yaw);
@@ -162,18 +169,27 @@ export function createProgressScene(canvas: HTMLCanvasElement, width: number, he
             phase = "turning";
             control = animate(0, 1, { duration: motionTokens.duration.control / 1000, ease: motionTokens.easing.out,
               onUpdate: t => render(to, leg.yaw + delta * t), onComplete: () => {
-                phase = "idle"; busy = false; render(to, next.yaw); advance();
+                phase = "idle"; busy = false; travel.jump(to); render(to, next.yaw); notifySettled(); advance();
               } });
           } });
-        } else { phase = "idle"; busy = false; render(to, leg.yaw); advance(); }
+        } else { phase = "idle"; busy = false; travel.jump(to); render(to, leg.yaw); notifySettled(); advance(); }
       } });
   };
   const setValue = (value: number, immediate = false) => {
+    requestedValue = Math.max(0, Math.min(max, Number.isFinite(value) ? value : 0));
     target = Math.round(Math.max(0, Math.min(1, max > 0 ? value / max : 0)) * total);
     if (reduce || immediate || target < q) {
       control?.stop(); busy = false; phase = "idle";
+      travel.jump(target);
       render(target, target === total ? legs[0].yaw : legAt(target).yaw);
-    } else advance();
+      notifySettled();
+    } else if (busy && phase === "rolling") {
+      const velocity = travel.getVelocity();
+      control?.stop(); busy = false;
+      if (Math.abs(q - target) <= 1e-7) {
+        phase = "idle"; travel.jump(target); render(target); notifySettled();
+      } else advance(velocity);
+    } else { notifySettled(); advance(); }
   };
   const inspect = (): SceneSnapshot => ({ quarter: q, target, total, side, phase,
     vertices: [-.5, .5].flatMap(x => [-.5, .5].flatMap(y => [-.5, .5].map(z => [...new Vec3(x, y, z).applyMatrix4(cube.worldMatrix)]))),
@@ -183,11 +199,13 @@ export function createProgressScene(canvas: HTMLCanvasElement, width: number, he
   });
   const probe: SceneProbe = { inspect, seek: quarter => {
     control?.stop(); busy = false; phase = "inspection";
-    render(Math.max(0, Math.min(total, quarter)));
+    const next = Math.max(0, Math.min(total, quarter));
+    travel.jump(next); render(next);
   } };
   Object.defineProperty(canvas, "progressScene", { value: probe, configurable: true });
   if (resumeValue !== undefined && !reduce) {
-    render(Math.max(0, Math.min(1, resumeValue / max)) * total);
+    const resumed = Math.max(0, Math.min(1, resumeValue / max)) * total;
+    travel.jump(resumed); render(resumed);
     setValue(initial);
   } else setValue(initial, true);
   canvas.dataset.ready = "true";

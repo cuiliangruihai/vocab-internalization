@@ -39,6 +39,8 @@ flowchart LR
 - `api/services/practice_submission.py` 的提交 interface 包含计划资格检查、答题判定、结果记录、重试归属和能力完成排程。能力完成与整项进度汇总的调用顺序留在该 module 内部，`api/services/learning_progress.py` 保留证据计分与复习日期计算。`api/services/progression.py` 同时负责能力解锁规则及其 SQL 条件生成。`api/routers/practice.py` 保留 HTTP 请求校验和领域错误到状态码的映射。
 - `api/services/learning_item_intake.py` 通过单项纳入 interface 处理规范化复用、进度和来源保留，以及指定学习集归属。SQLite adapter 将单项新增或修改与归属写入放在同一事务或 savepoint 内；归属失败会回滚本条变更，批量入口记录失败并继续处理后续条目。缺失释义在写入前通过 lookup adapter 解析，来源入口负责解析批量内容和视频语境。
 
+- `api/services/course_tasks.py` 将教程编排为选择题知识卡，处理按账户和学习日隔离的作答、错误重试、完成与到期复习；`api/routers/courses.py` 提供 HTTP 入口。`src/pages/CoursePractice.tsx` 在“按技能练一练”的课程入口逐张出题，答案由服务端判定，答对才完成知识卡；首次答对后隔一个学习日复习，后续间隔依次为 3、7、14、30 天。`data/course-catalog.json` 由教程源文件生成，保存知识点、题目、选项和讲解；修改源内容后运行 `node scripts/check-course-catalog.mjs --write` 更新，构建时检查一致性。
+
 ## 每日计划变更导航
 
 调整每日新学、复习数量或今日计划时，先按规则确认行为，再沿对应层检查实现与测试。每日数量的当前决定见 `docs/adr/0009-independent-daily-study-quantities.md`；它取代 ADR-0005、ADR-0006 和 ADR-0008 中关于每日数量与临时加量的规则。
@@ -79,6 +81,9 @@ flowchart LR
 | `src/video-learning.css`、`src/components/progress/progress.css` | 对应业务页面和适配组件的样式 |
 | `src/pages/learning-workbench.css` | 学习计划与进度页的排版、词条列表、编辑弹窗和统计区布局；`LearningWorkbench.tsx` 提供弹窗焦点管理与键盘标签切换 |
 | `src/components/progress/practice-progress-frame.css` | 练习四周轨道的布局、窄屏留白与三维场景降级；`cube/scene.ts` 和 `cube/shaders.ts` 负责共享相机、地面、接触阴影和翻滚 |
+| `src/pages/learning-continuity.css` | 首页与学习进度页的纸张排版和字母舞台，受 `.learning-continuity` 限定 |
+| `src/pages/practice-continuity.css` | 练习纸面、题目排版和计分侧栏，受 `.practice-continuity` 限定 |
+| `src/components/word-card-continuity.css` | 词卡纸面、脊线、页眉与内容布局，受 `.word-card-continuity` 限定 |
 
 审查视觉变更时，对照 `docs/design/visual-direction-interview.md` 和样例，检查默认及可选主题、正文与 portal、普通及反馈状态是否一致。用户操作和布局验收见 `docs/agents/ui-verification.md`。字体、间距和构图的审美判断仍由样例与人工截图审查完成。
 
@@ -87,3 +92,13 @@ flowchart LR
 - `work/` 只保存运行时数据，默认不进入 Git。
 - SenseNova、MiMo、Wikimedia 与 Free Dictionary 均为可选集成；没有 API key 时，基础词条、学习集、统计和离线练习仍可运行。
 - 试卷原文件、解析中间产物与音频缓存不随仓库发布。使用者应自行确认下载材料的版权和使用范围。
+
+## macOS 桌面端
+
+`desktop/main.cjs` 管理 Electron 窗口、原生文件选择、更新和后端生命周期；沙箱页面通过 `desktop/preload.cjs` 的有限接口操作本地数据。正式版页面来自稳定的 `vocab://app` 地址，由主进程转发到随机本机端口，避免每次启动更换页面来源后丢失界面偏好。后端要求每次启动独立的令牌，桌面模式不注册账户与同步路由。
+
+`desktop/backend.py` 提供本地服务和数据操作入口；`desktop/data.py` 负责 SQLite 快照、身份归并、材料复制、备份校验与目录替换。正式版通过 PyInstaller 携带 Python 运行时，`desktop/native/DocumentTool.swift` 提供 macOS PDF 与 OCR 能力。`api/config.py` 将只读种子资源和可写学习数据分开。
+
+本机 Web 启动入口 `scripts/local_web.py` 可读取 `work/local-profile.json`，将 Web 服务显式连接到同一桌面资料，普通 Web 项目和显式指定数据目录的测试继续独立运行。共用模式通过 `VOCAB_LOCAL_PROFILE` 指定单一本地身份并禁用账户路由；`api/local_profile.py` 用跨进程文件锁协调服务与目录替换，第二个服务不会重置首个服务正在处理的后台任务。两端分别启动 FastAPI，以 SQLite 事务读写同一数据库；客户端重新读取时获取最新状态。
+
+桌面首版范围见 [产品说明](product/desktop-app.md)，启动和发布命令见 [桌面开发说明](../desktop/README.md)。数据导入及备份包含动态添加的用户材料；安装包只包含代码、运行时和公开种子数据。

@@ -9,6 +9,7 @@ from uuid import uuid4
 from api import config, deps
 from api.services import exam_audio
 from api.utils import normalize_term, now_iso, row_to_dict
+from tools.pdf_to_markdown import native_document
 
 from .common import _dump, _json, get_paper_row, paper_dir
 from .vocab import _batch_paper_vocab_progress, paper_vocab_progress
@@ -228,13 +229,15 @@ def page_preview_path(paper_id: str, user_id: str | None, page_number: int) -> P
         return candidates[0]
     if paper["total_pages"] and page_number > int(paper["total_pages"]):
         raise LookupError(page_number)
-    if not shutil.which("pdftoppm"):
-        raise LookupError(page_number)
     source = Path(paper["original_path"])
     if not source.exists():
         raise LookupError(page_number)
     pages_dir.mkdir(parents=True, exist_ok=True)
     target = pages_dir / f"page-{page_number}.png"
+    if native_document("render", source, str(page_number), target) is not None:
+        return target
+    if not shutil.which("pdftoppm"):
+        raise LookupError(page_number)
     subprocess.run(
         ["pdftoppm", "-f", str(page_number), "-l", str(page_number), "-png", "-r", "120", "-singlefile", str(source), str(target.with_suffix(""))],
         check=True,

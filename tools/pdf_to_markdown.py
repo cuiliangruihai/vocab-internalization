@@ -9,11 +9,21 @@ small, conservative cleanup rules for common exam-PDF artifacts.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+
+def native_document(mode: str, *arguments: str | Path) -> str | None:
+    tool = os.environ.get("VOCAB_DOCUMENT_TOOL")
+    if not tool:
+        return None
+    return subprocess.run([tool, mode, *(str(value) for value in arguments)], check=True,
+                          capture_output=True, text=True, timeout=600).stdout
 
 
 WATERMARK_RE = re.compile(r"(?:淘宝店铺|shop\d+\.taobao\.com|JE[-\s]?E?H?E?HE|Mbdscth|EHH|english-exam\.lazynote\.cn)", re.I)
@@ -61,6 +71,10 @@ def run_checked(command: list[str]) -> str:
 
 
 def extract_text_layer(pdf_path: Path) -> list[str]:
+    native = native_document("text", pdf_path)
+    if native is not None:
+        pages = json.loads(native)
+        return pages if sum(len(re.sub(r"\s+", "", page)) for page in pages) >= 300 else []
     try:
         import pdfplumber
     except ImportError:
@@ -75,6 +89,9 @@ def extract_text_layer(pdf_path: Path) -> list[str]:
 
 
 def ocr_pages(pdf_path: Path, dpi: int, psm: int) -> list[str]:
+    native = native_document("ocr", pdf_path)
+    if native is not None:
+        return json.loads(native)
     if not shutil.which("pdftoppm"):
         raise RuntimeError("找不到 pdftoppm，请安装 Poppler")
     if not shutil.which("tesseract"):

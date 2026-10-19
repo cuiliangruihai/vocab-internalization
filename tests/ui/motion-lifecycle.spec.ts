@@ -1,0 +1,247 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { test, expect, ready, evidence, navigate } from "./fixtures";
+import { installWordCardMotionProbe, measureWordCardAnswer, measureWordCardClose, waitForWordCardReadable } from "./helpers/motion-probe";
+import { installPhaseProbe, phaseTraces } from "./helpers/motion-phase-probe";
+
+async function readingAccount(page: Page, request: APIRequestContext, prefix: string, count: number) {
+  const registration = await request.post("/api/auth/register", { data: {
+    email: `${prefix}-${Date.now()}@example.test`, password: "qa-only-password",
+  } });
+  expect(registration.ok()).toBeTruthy();
+  const headers = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(headers);
+  expect((await request.put("/api/learning/settings", { headers, data: { daily_new_limit: count } })).ok()).toBeTruthy();
+  const items: Array<{ id: string; text: string }> = [];
+  for (let index = 0; index < count; index++) {
+    const created = await request.post("/api/items", { headers, data: {
+      text: `motion${prefix}${index}`, item_type: "word", meaning_zh: `动效验收${index}`,
+      priority: "recognize", practice_skills: ["reading"],
+    } });
+    expect(created.status()).toBe(201);
+    items.push(await created.json());
+  }
+  const today = await request.get("/api/practice/today?skill=reading", { headers });
+  expect(today.ok()).toBeTruthy();
+  const tasks = (await today.json()).tasks as Array<{ item_id: string; item_text: string; correct_answer: string }>;
+  expect(tasks).toHaveLength(count);
+  await page.goto("/");
+  await page.getByRole("button", { name: /阅读练习/ }).click();
+  await ready(page);
+  return { headers, items, tasks };
+}
+
+test("阶段探针保留同批 DOM 变更中的每次阶段", async ({ page }) => {
+  await installPhaseProbe(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const card = document.createElement("div");
+    card.className = "word-card-modal";
+    card.setAttribute("aria-label", "probe单词卡");
+    card.dataset.motionPhase = "opening";
+    document.body.append(card);
+    card.dataset.motionPhase = "readable";
+    card.dataset.motionPhase = "open";
+  });
+  expect(await phaseTraces(page, "probe单词卡")).toEqual([["opening", "readable", "open"]]);
+});
+
+test("模拟较慢 CPU 时词卡可读、计分完成且下一题可操作，静止场景停止绘制", async ({ page, request }, info) => {
+  test.setTimeout(60000);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await installWordCardMotionProbe(page);
+  await installPhaseProbe(page);
+  await page.addInitScript(() => {
+    // Count actual WebGL draws for each canvas; an idle phase marker alone
+    // cannot show that the rendering loop has stopped.
+    for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+      for (const name of ["drawArrays", "drawElements"] as const) {
+        const original = prototype[name];
+        Object.defineProperty(prototype, name, { configurable: true, value: function (this: WebGLRenderingContext, ...args: unknown[]) {
+          if (this.canvas instanceof HTMLCanvasElement) {
+            const canvas = this.canvas as HTMLCanvasElement & { qaDrawCount?: number };
+            canvas.qaDrawCount = (canvas.qaDrawCount ?? 0) + 1;
+          }
+          return Reflect.apply(original, this, args);
+        } });
+      }
+    }
+  });
+  const { headers, tasks } = await readingAccount(page, request, "slow", 2);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  try {
+    const answer = await measureWordCardAnswer(page,
+      page.getByRole("button", { name: tasks[0].correct_answer, exact: true }), tasks[0].item_text);
+    const dialog = page.getByRole("dialog", { name: `${tasks[0].item_text}单词卡`, exact: true });
+    await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+    await expect(dialog).toHaveAttribute("data-origin-motion", "true");
+    expect(await phaseTraces(page, `${tasks[0].item_text}单词卡`)).toEqual([[
+      "opening", "readable", "open",
+    ]]);
+    const ruler = dialog.getByRole("progressbar", { name: "阅读识别", exact: true });
+    await expect(ruler).toHaveAttribute("data-score-motion", "finished");
+    await expect(ruler).toHaveAttribute("data-visual-score", "12");
+    await expect(ruler).toHaveAttribute("aria-valuenow", "12");
+    const close = await measureWordCardClose(page,
+      dialog.getByRole("button", { name: "我记住了，继续", exact: true }), tasks[1].item_text);
+    await expect.poll(async () => phaseTraces(page, `${tasks[0].item_text}单词卡`)).toEqual([[
+      "opening", "readable", "open", "closing", "returning",
+    ]]);
+    const canvas = page.locator(".practice-progress-frame-canvas");
+    await expect(canvas).toHaveAttribute("data-ready", "true");
+    await expect.poll(() => canvas.evaluate(element => element.getAttribute("data-phase") === "idle"
+      && Number(element.getAttribute("data-quarter")) === Number(element.getAttribute("data-target"))), { timeout: 20000 }).toBe(true);
+    const idle = await canvas.evaluate(async element => {
+      const canvas = element as HTMLCanvasElement & { qaDrawCount?: number };
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const before = canvas.qaDrawCount ?? 0;
+      const start = performance.now();
+      await new Promise<void>(resolve => {
+        function sample() {
+          if (performance.now() - start >= 400) resolve();
+          else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      return { before, after: canvas.qaDrawCount ?? 0, observed_ms: performance.now() - start };
+    });
+    expect(idle.before).toBeGreaterThan(0);
+    expect(idle.after).toBe(idle.before);
+    const saved = await request.get(`/api/items/${tasks[0].item_id}`, { headers });
+    expect((await saved.json()).skills.reading).toBe(12);
+    const today = await (await request.get("/api/practice/today?skill=reading", { headers })).json();
+    expect(today.plan_progress.today_items.completed).toBe(1);
+    await info.attach("motion-cpu-and-idle.json", { body: Buffer.from(JSON.stringify({
+      cpu_throttling_rate: 4,
+      answer_to_first_feedback_ms: answer.firstFeedbackAt! - answer.inputAt,
+      answer_to_readable_ms: answer.readableAt! - answer.inputAt,
+      close_to_next_operable_ms: close.operableAt! - close.inputAt,
+      idle_webgl_draws: idle,
+      scope: "bounded browser lifecycle and idle rendering checks; not a real-device FPS measurement",
+    }, null, 2)), contentType: "application/json" });
+    await evidence(page, info, "motion-throttled-next-question");
+  } finally {
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await session.detach();
+  }
+});
+
+test("同批收到正文和来源动画完成时仍提交可读阶段", async ({ page, request }) => {
+  const flushWarnings: string[] = [];
+  page.on("console", message => { if (message.text().includes("flushSync")) flushWarnings.push(message.text()); });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await installWordCardMotionProbe(page);
+  await installPhaseProbe(page);
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args: Parameters<Element["animate"]>) {
+      const animation = Reflect.apply(animate, this, args) as Animation;
+      if (this.matches(".word-card-modal-header, .word-card-modal-body, .word-card-modal-footer")) {
+        // Delay only completion delivery, as a busy frame does. The real
+        // content animation and origin springs still run to completion.
+        const finished = animation.finished.then(() => new Promise<Animation>(resolve => {
+          setTimeout(() => resolve(animation), 600);
+        }));
+        Object.defineProperty(animation, "finished", { value: finished });
+      }
+      return animation;
+    };
+  });
+  const { tasks } = await readingAccount(page, request, "batched", 1);
+  await measureWordCardAnswer(page,
+    page.getByRole("button", { name: tasks[0].correct_answer, exact: true }), tasks[0].item_text);
+  const label = `${tasks[0].item_text}单词卡`;
+  await expect(page.getByRole("dialog", { name: label, exact: true })).toHaveAttribute("data-motion-phase", "open");
+  expect(await phaseTraces(page, label)).toEqual([["opening", "readable", "open"]]);
+  expect(flushWarnings).toEqual([]);
+});
+
+test("连续中途关闭重开词卡后，切换减少动态效果可恢复正文与背景", async ({ page, request }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await installWordCardMotionProbe(page);
+  await installPhaseProbe(page);
+  const { headers, tasks } = await readingAccount(page, request, "interrupt", 1);
+  const dialog = page.getByRole("dialog", { name: `${tasks[0].item_text}单词卡`, exact: true });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.getByRole("button", { name: "不知道", exact: true }).click();
+    await expect(dialog).toHaveAttribute("data-motion-phase", "opening");
+    // Repeated cancellation must not call onClose twice or leave a source hidden.
+    await page.keyboard.press("Escape");
+    if (attempt === 2) {
+      await expect(dialog).toHaveAttribute("data-motion-phase", "closing");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("#root")).not.toHaveAttribute("inert");
+    await expect(page.locator(".practice-prompt .pronunciation-word > span")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "不知道", exact: true })).toBeEnabled();
+    const traces = await phaseTraces(page, `${tasks[0].item_text}单词卡`);
+    const phases = traces[attempt];
+    expect(phases[0]).toBe("opening");
+    expect(phases.indexOf("closing")).toBeGreaterThan(phases.indexOf("opening"));
+    if (attempt < 2) {
+      expect(phases.indexOf("returning")).toBeGreaterThan(phases.indexOf("closing"));
+      expect(phases.at(-1)).toBe("returning");
+    } else {
+      expect(phases).toEqual(["opening", "closing"]);
+    }
+    if (attempt === 2) await page.emulateMedia({ reducedMotion: "no-preference" });
+  }
+  await page.getByRole("button", { name: "不知道", exact: true }).click();
+  await expect(dialog).toHaveAttribute("data-motion-phase", "opening");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await waitForWordCardReadable(page);
+  await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+  await expect.poll(async () => phaseTraces(page, `${tasks[0].item_text}单词卡`)).toHaveLength(4);
+  expect((await phaseTraces(page, `${tasks[0].item_text}单词卡`))[3]).toEqual(["opening", "open"]);
+  await expect(dialog.locator(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")).toHaveCount(0);
+  await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("data-score-motion", "finished");
+  await expect(dialog.locator("[data-word-card-meaning]")).toHaveCSS("opacity", "1");
+  await evidence(page, info, "motion-runtime-reduced-readable");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect((await phaseTraces(page, `${tasks[0].item_text}单词卡`))[3]).toEqual(["opening", "open"]);
+  await expect(page.locator("#root")).not.toHaveAttribute("inert");
+  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+  const failed = await request.get(`/api/items/${tasks[0].item_id}`, { headers });
+  expect((await failed.json()).skills.reading).toBe(0);
+  const incomplete = await (await request.get("/api/practice/today?skill=reading", { headers })).json();
+  expect(incomplete.plan_progress.today_items.completed).toBe(0);
+  await page.getByRole("button", { name: tasks[0].correct_answer, exact: true }).click();
+  await waitForWordCardReadable(page);
+  await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("data-visual-score", "12");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "这一轮，完成了。", exact: true })).toBeVisible();
+  const completed = await (await request.get("/api/practice/today?skill=reading", { headers })).json();
+  expect(completed.plan_progress.today_items.completed).toBe(1);
+  expect((await (await request.get(`/api/items/${tasks[0].item_id}`, { headers })).json()).skills.reading).toBe(12);
+});
+
+test("无来源词卡发出回退阶段，减少动态效果直接打开和关闭", async ({ page }, info) => {
+  await installPhaseProbe(page);
+  await page.goto("/");
+  await navigate(page, "学习项");
+  const source = page.getByRole("button", { name: "查看 kerning 单词卡", exact: true });
+  await source.click();
+  const dialog = page.getByRole("dialog", { name: "kerning单词卡", exact: true });
+  await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+  await expect(dialog).not.toHaveAttribute("data-origin-motion", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => phaseTraces(page, "kerning单词卡")).toEqual([[
+    "opening", "open", "closing", "returning",
+  ]]);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await source.click();
+  await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+  await expect.poll(async () => phaseTraces(page, "kerning单词卡")).toHaveLength(2);
+  expect((await phaseTraces(page, "kerning单词卡"))[1]).toEqual(["open"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect((await phaseTraces(page, "kerning单词卡"))[1]).toEqual(["open"]);
+  await expect(page.locator("#root")).not.toHaveAttribute("inert");
+  await evidence(page, info, "motion-phases-fallback-and-reduced");
+});

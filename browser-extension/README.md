@@ -1,10 +1,19 @@
-# Zen 混合阅读扩展
+# 混合阅读扩展
 
-此目录是首发面向 Zen Browser 的 Firefox WebExtension，无需前端构建步骤。
+此目录包含免构建的 WebExtension 源码，支持 Zen Browser（Firefox 140 及以上）和 Ego Lite（Chrome 152 及以上）。Firefox 从源码目录加载。Ego Lite 需要先运行 `npm run extension:egolite`，再从生成目录加载。当前 Ego Lite 使用 Chrome 154。
+
+## Ego Lite 开发加载
+
+1. 启动学习系统 API：`npm run dev:api`，默认地址为 `http://127.0.0.1:5174`。
+2. 运行 `npm run extension:egolite`，在 Ego Lite 打开 `chrome://extensions/`，启用“开发者模式”，选择“加载未打包的扩展程序”，并选择 `work/browser-extension-egolite/` 目录。
+3. 在工具栏的扩展菜单中打开“混合阅读”，选择“连接本机现有学习数据”。
+4. 打开要阅读的网站，在扩展面板中选择“开启混合阅读”。设置按主机名保存。
+
+重新加载扩展后，刷新已经打开的网页。若移动了仓库目录，请在 `chrome://extensions/` 中移除旧项目并从新目录重新加载。
 
 ## 临时开发加载
 
-开发期间可以临时载入扩展。关闭并重启 Zen 后，浏览器会移除临时扩展，工具栏入口也会消失；这不表示项目文件或本机词汇记录被删除。重新执行第 2 步，然后刷新已经打开的网页，即可恢复。本项目使用固定扩展 ID，重新载入后仍需检查本机连接和网站开关。
+在 Zen 开发期间可以临时载入扩展。关闭并重启 Zen 后，浏览器会移除临时扩展，工具栏入口也会消失；这不表示项目文件或本机词汇记录被删除。重新执行第 2 步，然后刷新已经打开的网页，即可恢复。本项目使用固定扩展 ID，重新载入后仍需检查本机连接和网站开关。
 
 1. 启动学习系统 API：`npm run dev:api`，默认地址为 `http://127.0.0.1:5174`。
 2. 在 Zen 打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，并选中本目录的 `manifest.json`。
@@ -36,7 +45,7 @@
 
 混合阅读开启后，扩展会把网页中逐句可见的文字发送到本机 API，由本机 Apple Translation 处理；安装提示会声明 `websiteContent` 数据权限。API 地址只允许回环地址，因此页面文字不会发送到云端。扩展不发送网页 HTML 或链接地址；页面原文只在当前标签页的内容脚本内存中保留，用于恢复原文、失败重试和显示释义弹窗，不会写入扩展存储、学习项例句或 API 数据库。已填写表单值和可编辑内容不处理；空输入框的 placeholder 会按句翻译，按钮型输入的可见标签也会翻译。
 
-扩展要求 Firefox 140 或更新版本，以使用内置的数据收集说明与授权提示。
+Firefox 140 及以上版本会显示扩展内置的数据收集说明与授权提示。Ego Lite 使用 Chrome 152 及以上版本；构建命令会生成 Chromium 专用的 `service_worker` 清单，并移除 Firefox 专用的 `browser_specific_settings`。
 
 扩展与本地 Web 应用使用同一份匿名学习数据。首版不提供账号注册或切换，也不把匿名数据称为账号隔离的个人空间；如果同一应用实例供多人使用，他们会共用这份匿名数据。
 

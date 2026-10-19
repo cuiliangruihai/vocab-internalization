@@ -273,7 +273,7 @@ test("听力选择题也支持四个手柄答案键，窄屏提示不溢出", as
 
 for (const rating of ["success", "failed"] as const) {
   test(`口语练习手柄揭晓、左右自评 ${rating} 和继续使用真实计分`, async ({ page, request }, info) => {
-    await page.setViewportSize({ width: 800, height: 830 });
+    await page.setViewportSize({ width: 751, height: 703 });
     await installPad(page);
     const { auth, item } = await startPractice(page, request, "speaking");
     await expectPadStatus(page, "connected");
@@ -282,6 +282,8 @@ for (const rating of ["success", "failed"] as const) {
     if (rating === "success") await evidence(page, info, "gamepad-speaking-prompt");
     let submits = 0;
     page.on("request", event => { if (/\/practice\/[^/]+\/submit$/.test(event.url())) submits += 1; });
+    let pronunciationRequests = 0;
+    page.on("request", event => { if (event.url().includes("/api/pronunciation?text=controller")) pronunciationRequests += 1; });
     await hold(page, "X");
     const dialog = page.getByRole("dialog", { name: "controller单词卡", exact: true });
     await expect(dialog).toBeVisible();
@@ -292,6 +294,12 @@ for (const rating of ["success", "failed"] as const) {
     expect(submits).toBe(0);
     const known = dialog.getByRole("button", { name: "会", exact: true });
     const unknown = dialog.getByRole("button", { name: "不会", exact: true });
+    await expect(dialog.locator(".word-card-pronunciation-key")).toHaveText("LT");
+    await expect.poll(() => pronunciationRequests).toBeGreaterThanOrEqual(1);
+    const pronunciationRequestsBeforeReplay = pronunciationRequests;
+    await press(page, "LT");
+    await expect.poll(() => pronunciationRequests).toBe(pronunciationRequestsBeforeReplay + 1);
+    expect(submits).toBe(0);
     await expect(known.locator("kbd")).toHaveText("X");
     await expect(unknown.locator("kbd")).toHaveText("B");
     const left = await known.boundingBox();
@@ -303,13 +311,13 @@ for (const rating of ["success", "failed"] as const) {
     await hold(page, rating === "success" ? "X" : "B");
     expect((await submission).postDataJSON()).toEqual({ self_rating: rating });
     const progress = page.getByRole("progressbar", { name: "本轮练习完成度", exact: true });
-    await expect(dialog.getByRole("button", { name: "A · 我记住了，继续", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "X · 我记住了，继续", exact: true })).toBeVisible();
     await expect(progress).toHaveAttribute("aria-valuenow", rating === "success" ? "1" : "0");
     await frames(page);
     expect(submits).toBe(1);
     const saved = await request.get(`/api/items/${item.id}`, { headers: auth });
     expect((await saved.json()).skills.speaking).toBe(rating === "success" ? 8 : 0);
-    await press(page, "A");
+    await press(page, "X");
     await expect(dialog).toHaveCount(0);
     if (rating === "failed") {
       await expect(reveal).toBeVisible();
@@ -323,7 +331,7 @@ for (const rating of ["success", "failed"] as const) {
       await expect(dialog).toBeVisible();
       await press(page, "X");
       await expect(progress).toHaveAttribute("aria-valuenow", "1");
-      await press(page, "A");
+      await press(page, "X");
     }
     await expect(page.getByRole("heading", { name: "这一轮，完成了。", exact: true })).toBeVisible();
     const completed = await request.get(`/api/items/${item.id}`, { headers: auth });

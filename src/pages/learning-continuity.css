@@ -1,0 +1,45 @@
+/* Approved paper and typography direction, backed by each page's real data. */
+:root:not([data-theme="neumorphic"]) .learning-continuity .studio-editorial-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center; }
+:root:not([data-theme="neumorphic"]) .learning-continuity .studio-editorial-copy h1 { font-size: clamp(68px, 8.5vw, 132px); line-height: .9; letter-spacing: -.075em; }
+.learning-continuity .learning-letter-stage { position: relative; min-height: 360px; overflow: hidden; isolation: isolate; }
+.learning-continuity .learning-art-caption { position: absolute; top: 0; left: 8px; font-size: 9px; letter-spacing: .15em; color: #777; }
+.learning-continuity .learning-letter-paper { position: absolute; width: 39%; aspect-ratio: .74; background: #fff; border: 1px solid #343434; box-shadow: 2px 2px 0 #e4e4e1, 3px 3px 0 #acacaa, 10px 18px 30px rgb(0 0 0 / .065); display: flex; align-items: center; justify-content: center; font: italic clamp(115px, 15vw, 220px)/1 Georgia, serif; }
+.learning-continuity .learning-letter-paper--r { left: 6%; top: 55px; }
+.learning-continuity .learning-letter-paper--e { left: 32%; top: 31px; z-index: 1; }
+.learning-continuity .learning-letter-paper small { position: absolute; left: 12px; bottom: 10px; font: normal 8px Arial, sans-serif; }
+:root .studio-root .learning-continuity .learning-letter-stage .ed-letter { position: absolute; width: 41%; left: 56%; top: 65px; aspect-ratio: .74; padding: 12px 0 !important; background: #fff !important; border: 1px solid #343434 !important; box-shadow: 2px 2px 0 #e4e4e1, 3px 3px 0 #acacaa, 10px 18px 30px rgb(0 0 0 / .065) !important; transform: rotate(5deg); z-index: 2; }
+.learning-continuity .learning-letter-stage .ed-letter-guides { opacity: .35; }
+.learning-continuity .learning-letter-stage .ed-letter svg { height: 100%; }
+.learning-continuity .studio-editorial-tension { margin-top: 8px; }
+:root:not([data-theme="neumorphic"]) .studio-root .learning-continuity .studio-today-panel { background: #fff !important; border: 1px solid #b8b8b4 !important; padding: 30px; box-shadow: 3px 3px 0 #f0f0ed, 4px 4px 0 #d7d7d3 !important; }
+:root:not([data-theme="neumorphic"]) .studio-root .learning-continuity .studio-today-panel .studio-primary-action { background: #202020 !important; color: #fff !important; border-color: #202020 !important; box-shadow: none !important; }
+.learning-continuity .studio-today-panel .studio-primary-action svg { color: inherit; }
+.learning-continuity .studio-due-number { font-family: Georgia, serif; letter-spacing: -.06em; }
+:root:not([data-theme="neumorphic"]) .learning-continuity.lp-page .lp-page-heading { padding-bottom: 32px; border-bottom: 1px solid #202020; }
+.learning-continuity.lp-page .lp-page-heading h1 { font-size: clamp(40px, 5.6vw, 80px); line-height: 1.15; font-weight: 400; letter-spacing: -.065em; margin-top: 24px; }
+.learning-continuity.lp-page .lp-page-heading h1 em { font: normal 1em Georgia, "Songti SC", serif; }
+.learning-continuity.lp-page .lp-collection-section { background: #fff; position: relative; }
+.learning-continuity.lp-page .lp-mastery-number strong { font-family: Georgia, serif; font-weight: 400; letter-spacing: -.065em; }
+@media (max-width: 900px) {
+ .learning-continuity .learning-letter-stage { min-height: 300px; }
+ :root:not([data-theme="neumorphic"]) .learning-continuity .studio-editorial-copy h1 { font-size: clamp(60px, 8.7vw, 90px); }
+}
+@media (max-width: 620px) {
+ :root:not([data-theme="neumorphic"]) .learning-continuity .studio-editorial-hero { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
+ :root:not([data-theme="neumorphic"]) .learning-continuity .studio-editorial-copy h1 { font-size: clamp(45px, 11vw, 68px); }
+ .learning-continuity .studio-editorial-art { min-width: 0; width: auto; margin: 0; }
+ .learning-continuity .learning-letter-stage { min-height: 220px; }
+ .learning-continuity .learning-art-caption { font-size: 6px; letter-spacing: .025em; top: 9px; }
+ .learning-continuity .learning-letter-paper { width: 48%; font-size: clamp(70px, 17vw, 100px); }
+ .learning-continuity .learning-letter-paper--r { left: 0; top: 47px; }
+ .learning-continuity .learning-letter-paper--e { left: 25%; top: 29px; }
+ :root .studio-root .learning-continuity .learning-letter-stage .ed-letter { width: 49%; left: 49%; top: 59px; padding-block: 3px !important; }
+ .learning-continuity .learning-letter-paper small { font-size: 6px; bottom: 6px; left: 7px; }
+ .learning-continuity .studio-editorial-tension { font-size: 9px; }
+ :root:not([data-theme="neumorphic"]) .studio-root .learning-continuity .studio-today-panel { padding: 22px 20px; }
+ .learning-continuity.lp-page .lp-page-heading h1 { font-size: clamp(32px, 8.8vw, 52px); }
+}
+
+.learning-continuity .studio-editorial-tagline { font-size: 17px; font-weight: 400; line-height: 1.75; }
+.learning-continuity .studio-editorial-copy h1 { margin-top: 30px; margin-bottom: 25px; }
+.learning-continuity .studio-editorial-plan { margin-top: 16px; }

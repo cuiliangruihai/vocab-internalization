@@ -157,6 +157,13 @@ def get_prepared_word_book_audio(text: str) -> dict[str, Any]:
             deps.PRONUNCIATION_AUDIO_DIR,
             legacy_audio_dir=deps.AUDIO_DIR,
             legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
+            tts_generator=(
+                deps.generate_gemini_tts
+                if deps.setting_value("TTS_PROVIDER", "gemini") == "gemini"
+                and deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true"
+                and deps.key_status("GEMINI_API_KEY").get("configured", False)
+                else None
+            ),
         )
 
 

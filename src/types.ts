@@ -196,7 +196,53 @@ export type PracticeTask = {
   word_book?: WordBookMatch | null;
 };
 
+export type CourseTask = {
+  id: string;
+  course_id: string;
+  lesson_id: string;
+  course_title: string;
+  title: string;
+  study_date: string;
+  completed_at: string | null;
+  card_count: number;
+  completed_card_count: number;
+};
+
+export type TodayCourseTasks = {
+  tasks: CourseTask[];
+  completed: number;
+  total: number;
+  study_date: string;
+  pending_card_count: number;
+  lesson_card_counts: Record<string, Record<string, number>>;
+  completed_card_count: number;
+  total_card_count: number;
+};
+
+export type CoursePracticeCard = {
+  id: string;
+  card_id: string;
+  course_id: string;
+  course_title: string;
+  lesson_id: string;
+  prompt: string;
+  options: string[];
+  title: string;
+  study_hint: string;
+  is_new: boolean;
+};
+
+export type CoursePracticeResult = {
+  correct: boolean;
+  correct_answer: string;
+  title: string;
+  explanation: string;
+  examples: string[];
+  progress: TodayCourseTasks;
+};
+
 export type Today = {
+  course_tasks?: TodayCourseTasks;
   review_count: number;
   learning_count: number;
   internalized_count: number;
@@ -416,6 +462,7 @@ export type AppSettings = {
     api_keys: Array<{ configured: boolean; preview: string }>;
   };
   tts: {
+    provider: "gemini" | "mimo";
     enabled: boolean;
     base_url: string;
     model: string;
@@ -467,6 +514,7 @@ export type DeckTree =
   | { id: string; kind: "group"; operator: "union" | "intersection"; children: DeckTree[] };
 
 export type View =
+  | { name: "coursePractice"; courseId?: string }
   | { name: "dashboard" }
   | { name: "learning" }
   | { name: "agent" }

@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { motionTokens } from "./tokens";
 
 export function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string }) {
   const displayRef = useRef<HTMLSpanElement>(null);
-  const previousValue = useRef(0);
+  // A mounted number already represents confirmed data. Only later changes count.
+  const previousValue = useRef(value);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = displayRef.current;
     if (!element) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -26,7 +27,10 @@ export function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?:
       if (progress < 1) frame = requestAnimationFrame(render);
     }
     if (media.matches || from === value) finish();
-    else frame = requestAnimationFrame(render);
+    else {
+      element.textContent = `${from}${suffix}`;
+      frame = requestAnimationFrame(render);
+    }
     media.addEventListener("change", finish);
     return () => {
       cancelAnimationFrame(frame);

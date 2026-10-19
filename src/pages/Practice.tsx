@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CircleAlert, Mic, RotateCcw, Volume2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Mic, RotateCcw, Volume2, X } from "lucide-react";
 import { motion } from "framer-motion";
+import { motionPresets, motionSeconds, type WordCardMotionPhase } from "../motion/presets";
 import { motionTokens } from "../motion/tokens";
 import { useMotionPreference } from "../motion/useMotionPreference";
 import { request } from "../api/client";
@@ -13,9 +14,12 @@ import { WordCardModal } from "../components/WordCardModal";
 import { PronunciationWord } from "../components/PronunciationWord";
 import { playAudioUrl } from "../lib/audio";
 import { splitDictionaryMeanings } from "../lib/senses";
+import { skillLabels } from "../constants";
+import { AnimatedNumber } from "../motion/AnimatedNumber";
 import { useGamepad, type GamepadDiagnosticEntry } from "../lib/useGamepad";
 import type { Item, PracticeResult, PracticeTask, PronunciationAudio, PronunciationLookup, View } from "../types";
 import "./practice-gamepad.css";
+import "./practice-continuity.css";
 
 function splitByTarget(sentence: string | null | undefined, target: string) {
   const cleanSentence = (sentence ?? "").trim();
@@ -89,6 +93,8 @@ function alignWordCardWithTask(item: Item, targetTask: PracticeTask): Item {
 export function Practice({ view, setView, flash }: { view: Extract<View, { name: "practice" }>; setView: (view: View) => void; flash: (message: string) => void }) {
   const reduce = useMotionPreference();
   const [roundComplete, setRoundComplete] = useState(false);
+  const [settledProgress, setSettledProgress] = useState(0);
+  const [wordCardPhase, setWordCardPhase] = useState<WordCardMotionPhase | null>(null);
   const [tasks, setTasks] = useState<PracticeTask[]>(view.tasks ?? []);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -106,6 +112,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const submittingRef = useRef(false);
   const lastSubmission = useRef<{ taskId: string; payload: { user_answer?: string; self_rating?: string } } | null>(null);
   const pendingWordCardClose = useRef(false);
+  const wordCardCloseRef = useRef<(() => void) | null>(null);
   const [taskItem, setTaskItem] = useState<Item | null>(null);
   const [wordCardForTask, setWordCardForTask] = useState<{ taskId: string; item: Item; originElement?: HTMLElement | null; originMeaningElement?: HTMLElement | null } | null>(null);
   const [submittedAnswersByTask, setSubmittedAnswersByTask] = useState<Record<string, string>>({});
@@ -118,8 +125,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const activeTaskId = useRef<string | null>(null);
   const practiceRef = useRef<HTMLElement>(null);
   const sourceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const wordCardPronunciationRef = useRef<(() => void) | null>(null);
   const originalGoalKeys = useRef<string[]>([]);
-  const retypeCardShown = useRef<string | null>(null);
   const spellingInputRef = useRef<HTMLInputElement>(null);
   const usageInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -137,9 +144,25 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const task = tasks[index];
   const isReadingChoice = task?.task_type === "reading_choice";
   const wordCardItem = task && wordCardForTask?.taskId === task.id ? wordCardForTask.item : null;
+  const wordCardReturning = wordCardPhase === "returning";
+  useEffect(() => {
+    if (!wordCardItem) setWordCardPhase(null);
+  }, [wordCardItem]);
   useLayoutEffect(() => {
     activeTaskId.current = task?.id ?? null;
   }, [task?.id]);
+  useEffect(() => {
+    if (wordCardItem) return;
+    const frame = requestAnimationFrame(() => {
+      const target = roundComplete
+        ? practiceRef.current?.querySelector<HTMLElement>(".practice-completion-return")
+        : spellingInputRef.current ?? usageInputRef.current ?? practiceRef.current?.querySelector<HTMLElement>(".practice-prompt, .practice-small-label");
+      if (!target) return;
+      if (!target.matches("input, textarea, button")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [task?.id, roundComplete, Boolean(wordCardItem)]);
 
   const result = task ? resultsByTask[task.id] ?? null : null;
   const goalCount = originalGoalKeys.current.length || tasks.length;
@@ -255,7 +278,11 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       return;
     }
     setTaskItem(null);
-    request<Item>(`/items/${task.item_id}`).then(setTaskItem).catch(() => {});
+    let active = true;
+    request<Item>(`/items/${task.item_id}`).then(item => {
+      if (active && activeTaskId.current === task.id) setTaskItem(item);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [task?.id]);
 
   function clearAutoNext() {
@@ -272,6 +299,23 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const spellingInputValue = needsForcedRetype ? retypeAnswer : answer;
   const spellingHintSuffix = showSpellingHint
     ? task?.correct_answer.slice(Math.min(spellingInputValue.length, task.correct_answer.length)) ?? "" : "";
+
+  useEffect(() => {
+    if (!task || !needsForcedRetype || !retypeCompleted || wordCardItem) {
+      clearAutoNext();
+      return;
+    }
+
+    const taskId = task.id;
+    const correctAnswer = result?.correct_answer ?? "";
+    clearAutoNext();
+    autoNextTimer.current = window.setTimeout(() => {
+      autoNextTimer.current = null;
+      if (activeTaskId.current !== taskId || !answersMatch(spellingInputRef.current?.value ?? "", correctAnswer)) return;
+      next();
+    }, 600);
+    return clearAutoNext;
+  }, [task?.id, needsForcedRetype, retypeCompleted, wordCardItem, result?.correct_answer]);
 
   useEffect(() => {
     if (!task) return;
@@ -339,12 +383,6 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   }
 
   useEffect(() => {
-    if (!task || !needsForcedRetype || !retypeCompleted || wordCardItem || retypeCardShown.current === task.id) return;
-    retypeCardShown.current = task.id;
-    showTaskWordCard(task);
-  }, [task?.id, needsForcedRetype, retypeCompleted, wordCardItem]);
-
-  useEffect(() => {
     // The revealed English must be in the DOM before capturing its origin.
     if (task?.task_type === "speaking_self_check" && revealed) showTaskWordCard(task);
   }, [task?.id, revealed]);
@@ -387,7 +425,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           if ((e.target as HTMLElement).closest("button, a, input, textarea, select, summary")) return;
           e.preventDefault();
           e.stopPropagation();
-          closeWordCard();
+          wordCardCloseRef.current?.();
         }
         return;
       }
@@ -491,7 +529,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       } else if (data.retry_required) {
         queueRetryTask(task, data);
       }
-      if (task.task_type !== "speaking_self_check" && !(task.task_type === "spelling_input" && !data.is_correct)) {
+      if (task.task_type !== "speaking_self_check") {
         showTaskWordCard(task, data);
       }
     } catch (error) {
@@ -527,7 +565,6 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     setSubmitError("");
     clearAutoNext();
     wordCardRequestSeq.current += 1;
-    retypeCardShown.current = null;
     setAnswer("");
     setRevealed(false);
     setRetypeAnswer("");
@@ -546,7 +583,6 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   function previous() {
     clearAutoNext();
     wordCardRequestSeq.current += 1;
-    retypeCardShown.current = null;
     if (index === 0) return;
     setAnswer("");
     setRevealed(false);
@@ -588,13 +624,13 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         return;
       }
       if (wordCardItem) {
+        if (control === "lt") { wordCardPronunciationRef.current?.(); return; }
         if (isSpeakingTask && !result) {
           if (control === "x") void submit({ self_rating: "success" });
           if (control === "b") void submit({ self_rating: "failed" });
           return;
         }
-        if (isChoiceTask && result && control === "x") { closeWordCard(); return; }
-        if (control === "a") closeWordCard();
+        if (result && control === "x") { wordCardCloseRef.current?.(); return; }
         return;
       }
       if (task?.task_type === "listening_choice" && control === "lt") {
@@ -621,48 +657,66 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     <PracticeGamepadDiagnostics entries={gamepadDiagnostics} onClear={() => setGamepadDiagnostics([])} />
   ) : null;
 
-  if (roundComplete) return <section ref={practiceRef} className="practice-page studio-round-complete mx-auto max-w-3xl px-4 py-8">
-    <BackButton onClick={() => setView({ name: "dashboard" })} />
-    <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6">
-    <PracticeProgressFrame value={completedGoalCount} max={goalCount}>
-    <p className="studio-section-kicker">本轮完成 · {completedGoalCount} / {goalCount} 项</p>
-    <div className="studio-completion-type" aria-label="YOURS.">{Array.from("YOURS.").map((letter, i) => <motion.span key={i} aria-hidden="true"
-      initial={reduce ? false : { y: i % 2 ? -100 : 100, rotate: i % 2 ? -12 : 12, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }}
-      transition={{ duration: reduce ? 0 : motionTokens.duration.headline / 1000, delay: reduce ? 0 : i * motionTokens.stagger.content / 1000, ease: motionTokens.easing.out }}>{letter}</motion.span>)}</div>
-    <h1 className="text-3xl font-medium">这一轮，完成了。</h1>
-    {supportsGamepad && <PracticeGamepadStatus status={gamepadStatus} />}
-    <UiButton className="mt-8" onClick={() => setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" })}>返回{view.itemId ? "学习项" : "今日任务"}</UiButton>
-    </PracticeProgressFrame>
-    </div>
-    {gamepadDiagnosticsPanel}
-  </section>;
-
   if (!task) {
     return (
-      <section className="mx-auto max-w-3xl px-4 py-8">
-        <BackButton onClick={() => setView({ name: "dashboard" })} />
-        <div className="border border-ui-black bg-white p-8 text-center font-black text-ui-black/60 shadow-soft">当前没有到期练习</div>
+      <section className="practice-page practice-continuity practice-empty-page">
+        <header className="practice-session-header"><BackButton onClick={() => setView({ name: "dashboard" })} /><span>词汇内化 <i>/</i> 今日练习</span></header>
+        <motion.div className="practice-paper practice-empty-paper" layoutId="learning-session-paper" transition={{ type: "spring", ...motionTokens.spring.navigation }}>
+          <span className="practice-small-label">DAILY SESSION</span><h1>当前没有到期练习</h1><p>回到今日任务，安排下一轮学习。</p>
+        </motion.div>
       </section>
     );
   }
 
   const submittedAnswer = submittedAnswersByTask[task.id];
+  const currentScore = result?.new_skill_score ?? (taskItem?.id === task.item_id ? taskItem.skills?.[task.skill] : undefined) ?? task.word_card_item?.skills?.[task.skill];
+  const currentPhonetic = (taskItem?.id === task.item_id ? taskItem.phonetic : undefined) ?? task.word_card_item?.phonetic;
+  const correctAttempts = Object.values(resultsByTask).filter(attempt => attempt.is_correct).length;
+  const attemptCount = Object.keys(resultsByTask).length;
+  const taskInstruction = task.task_type === "reading_choice" ? "选择最贴切的中文释义"
+    : task.task_type === "listening_choice" ? "听清发音，再辨认词义"
+      : task.task_type === "spelling_input" ? "看中文，回想英文"
+        : task.task_type === "speaking_self_check" ? "先回想，再开口"
+          : "把这个词，用在自己的句子里";
+  const finalProgressArrived = reduce || (goalCount > 0 && settledProgress >= goalCount);
 
   return (
-    <section ref={practiceRef} className="practice-page mx-auto max-w-3xl px-4 py-8">
-      <BackButton onClick={() => setView({ name: "dashboard" })} />
-      <div className="practice-panel border border-ui-black bg-white p-4 shadow-soft md:p-6" aria-busy={submitting}>
-        <PracticeProgressFrame value={completedGoalCount} max={goalCount} paused={submitting || Boolean(wordCardItem)}>
-        <div className="practice-topline mb-6 flex items-center justify-end gap-3">
+    <section ref={practiceRef} className={`practice-page practice-continuity${roundComplete ? " studio-round-complete" : ""}`} data-card-phase={wordCardPhase ?? "closed"}>
+      <header className="practice-session-header"><BackButton onClick={() => setView({ name: "dashboard" })} /><span>词汇内化 <i>/</i> {roundComplete ? "本轮完成" : `${skillLabels[task.skill]}练习`}</span><span className="practice-session-edition">DAILY SESSION</span></header>
+      <motion.div layoutId="learning-session-paper" className="practice-panel practice-paper" aria-busy={submitting} transition={{ type: "spring", ...motionTokens.spring.navigation }}>
+        <PracticeProgressFrame value={completedGoalCount} max={goalCount} paused={submitting || (Boolean(wordCardItem) && !wordCardReturning)} onSettled={setSettledProgress}>
+        <div className="practice-topline">
+          <span className="practice-small-label">{roundComplete ? "本轮练习" : taskInstruction}</span>
+          <div className="practice-topline-controls">
           {supportsGamepad && <PracticeGamepadStatus status={gamepadStatus} />}
-          <div className="flex items-center gap-2">
+          {!roundComplete && <div className="flex items-center gap-2">
             <UiButton variant="outline" size="sm" onClick={previous} disabled={index === 0 || submitting}>
               <ArrowLeft size={17} />
               {gamepadStatus === "connected" && supportsGamepad && <kbd className="practice-gamepad-key" aria-hidden="true">LB</kbd>}
               {isReadingChoice ? "上一题" : "上一个"}
             </UiButton>
+          </div>}
           </div>
         </div>
+
+        <div className="practice-scene-presence">
+        {roundComplete ? <motion.div key="round-complete" className="practice-completion-layout" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : motionSeconds(motionTokens.duration.content), ease: motionTokens.easing.out }}>
+          <div className="practice-completion-copy">
+            <p className="studio-section-kicker">本轮完成 · {completedGoalCount} / {goalCount} 项</p>
+            <div className="practice-completion-art" aria-hidden="true" data-progress-arrived={finalProgressArrived}>
+              {finalProgressArrived && <div className="studio-completion-type" aria-label="YOURS.">{Array.from("YOURS.").map((letter, i) => <motion.span key={i} aria-hidden="true"
+                initial={reduce ? false : { y: i % 2 ? -24 : 24, rotate: i % 2 ? -3 : 3, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }}
+                transition={{ duration: reduce ? 0 : motionSeconds(motionPresets.completion.duration), delay: reduce ? 0 : motionSeconds(i * motionPresets.completion.stagger), ease: motionPresets.completion.ease }}>{letter}</motion.span>)}</div>}
+            </div>
+            <h1>这一轮，完成了。</h1><p className="practice-completion-description">{completedGoalCount} 项练习，经过了你的回想。<br />认出的词，下一次会更熟悉。</p>
+            <UiButton className="practice-completion-return" onClick={() => setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" })}>返回{view.itemId ? "学习项" : "今日任务"}<ArrowRight size={17} aria-hidden="true" /></UiButton>
+          </div>
+          <aside className="practice-session-aside practice-completion-aside"><span className="practice-small-label">本轮完成</span><div className="practice-round-count">{completedGoalCount.toString().padStart(2, "0")}<span>/ {goalCount.toString().padStart(2, "0")}</span></div><p>每一次回想，<br />都留下了一点。</p></aside>
+        </motion.div> : <motion.div key={task.id} className="practice-scene-content" layout="position"
+          initial={reduce ? false : { opacity: 0, x: motionTokens.distance.content }}
+          animate={{ opacity: wordCardReturning ? 0.5 : 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : -motionTokens.distance.content }}
+          transition={{ duration: reduce ? 0 : motionSeconds(motionTokens.duration.content), ease: motionTokens.easing.out }}>
+        <div className="practice-stage-layout"><div className="practice-task-column">
 
         {submitting && <p className="practice-submit-status" role="status">正在提交…</p>}
         {submitError && <div className="practice-submit-error" role="alert"><span>{submitError}</span>
@@ -677,6 +731,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col gap-5">
             <PronunciationWord word={task.prompt} playing={audioPlaying} loading={audioLoading}
               disabled={Boolean(result) || submitting} onPlay={replayTaskAudio} />
+            {currentPhonetic && <p className="practice-word-phonetic">{currentPhonetic}</p>}
             {audioError && <p className="text-sm text-ui-black/70" role="status">{audioError}</p>}
             <div className={`practice-options flex flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
               {task.options?.map((option, optionIndex) => {
@@ -826,8 +881,11 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                     }
                     if (event.key === "Enter") {
                       event.preventDefault();
-                      if (!result) submit({ user_answer: answer.trim() ? answer : "" });
-                      if (needsForcedRetype && retypeCompleted) showTaskWordCard(task);
+                      if (!result) {
+                        submit({ user_answer: answer.trim() ? answer : "" });
+                      } else if (needsForcedRetype && retypeCompleted) {
+                        next();
+                      }
                     }
                   }}
                   onKeyUp={(event) => {
@@ -935,8 +993,20 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           </div>
         )}
 
+        </div>
+        <aside className="practice-session-aside">
+          <span className="practice-small-label">{skillLabels[task.skill]}能力</span>
+          <div className="practice-session-score">{currentScore == null ? "—" : <AnimatedNumber value={currentScore} />}<small>/ 100</small></div>
+          <div className="practice-aside-divider" />
+          <span className="practice-small-label">本轮回想</span>
+          <div className="practice-attempts">{correctAttempts}<small> / {attemptCount}</small></div>
+          <p>认出一个词，<br />进度就向前一步。</p>
+        </aside>
+        </div>
+        </motion.div>}
+        </div>
         </PracticeProgressFrame>
-      </div>
+      </motion.div>
 
       {wordCardItem && <WordCardModal
         item={wordCardItem}
@@ -953,6 +1023,11 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           }] : []),
         ] : undefined}
         onClose={closeWordCard}
+        onMotionPhaseChange={setWordCardPhase}
+        restoreFocus={false}
+        closeRequestRef={wordCardCloseRef}
+        pronunciationRequestRef={wordCardPronunciationRef}
+        pronunciationGamepadKey={supportsGamepad && gamepadStatus === "connected" ? "LT" : undefined}
         autoPlayAudio
         onItemChange={(nextItem) => {
           setWordCardForTask((current) => (
@@ -963,7 +1038,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           setTaskItem((current) => current?.id === nextItem.id ? nextItem : current);
         }}
         onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
-        closeLabel={supportsGamepad && gamepadStatus === "connected" ? `${isChoiceTask ? "X" : "A"} · 我记住了，继续` : "我记住了，继续"}
+        closeLabel={supportsGamepad && gamepadStatus === "connected" ? "X · 我记住了，继续" : "我记住了，继续"}
         footer={task?.task_type === "speaking_self_check" && !result ? <div className="grid grid-cols-2 gap-3">
           {submitting && <p className="practice-submit-status col-span-2" role="status">正在提交…</p>}
           {submitError && <p className="practice-submit-error col-span-2" role="alert">{submitError}，可再次选择重试。</p>}

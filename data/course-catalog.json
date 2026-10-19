@@ -1,0 +1,4024 @@
+[
+  {
+    "id": "morphology",
+    "title": "构词法",
+    "lessons": [
+      {
+        "id": "prefix-un",
+        "title": "un-：表示否定，也可表示反向",
+        "cards": [
+          {
+            "id": "morphology/prefix-un/negation",
+            "title": "un-：表示否定，也可表示反向",
+            "prompt": "happy 表示“快乐的”。unhappy 更接近哪个意思？",
+            "answer": "不快乐的",
+            "options": [
+              "不快乐的",
+              "更加快乐的",
+              "再次快乐的",
+              "带来快乐的人"
+            ],
+            "study_hint": "加在词基前，un- 常表示“不、相反”，也可表示“把动作反过来”。",
+            "explanation": "加在词基前，un- 常表示“不、相反”，也可表示“把动作反过来”。\n同一前缀可有相近但不同的用法；并不是所有单词前都能随意加 un-。",
+            "examples": [
+              "un- + happy → unhappy：不快乐的；un- 表示否定。",
+              "un- + lock → unlock：开锁；un- 表示反向操作。"
+            ]
+          },
+          {
+            "id": "morphology/prefix-un/reversal",
+            "title": "un-：表示否定，也可表示反向",
+            "prompt": "门已经锁上了。要把它 unlock，应该做什么？",
+            "answer": "开锁",
+            "options": [
+              "开锁",
+              "再次锁上",
+              "换一把锁",
+              "把锁锁得更紧"
+            ],
+            "study_hint": "加在词基前，un- 常表示“不、相反”，也可表示“把动作反过来”。",
+            "explanation": "加在词基前，un- 常表示“不、相反”，也可表示“把动作反过来”。\n同一前缀可有相近但不同的用法；并不是所有单词前都能随意加 un-。",
+            "examples": [
+              "un- + happy → unhappy：不快乐的；un- 表示否定。",
+              "un- + lock → unlock：开锁；un- 表示反向操作。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-re",
+        "title": "re-：再次做，或回到原处",
+        "cards": [
+          {
+            "id": "morphology/prefix-re/meaning",
+            "title": "re-：再次做，或回到原处",
+            "prompt": "I need to reread this page. 这里的 reread 要求你怎么读？",
+            "answer": "再读一遍",
+            "options": [
+              "再读一遍",
+              "提前读完",
+              "故意读错",
+              "停止阅读"
+            ],
+            "study_hint": "re- 常加在动词前，表示“再做一次”或“返回、恢复”。",
+            "explanation": "re- 常加在动词前，表示“再做一次”或“返回、恢复”。\n不是每个以 re 开头的单词都能拆成 re- + 词基；要确认形式和意义都对应。",
+            "examples": [
+              "re- + read → reread：再读一次。",
+              "re- + build → rebuild：重新建造。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-dis",
+        "title": "dis-：表示否定、相反或分开",
+        "cards": [
+          {
+            "id": "morphology/prefix-dis/meaning",
+            "title": "dis-：表示否定、相反或分开",
+            "prompt": "agree 表示“同意”。I disagree with you 表达什么态度？",
+            "answer": "我不同意你的看法",
+            "options": [
+              "我不同意你的看法",
+              "我再次同意你",
+              "我提前同意你",
+              "我完全理解你"
+            ],
+            "study_hint": "dis- 加在词基前，常表示“不、相反”或“分开、取消”。",
+            "explanation": "dis- 加在词基前，常表示“不、相反”或“分开、取消”。\ndis- 的具体解释取决于词基和整个单词；不要把它机械替换成 un-。",
+            "examples": [
+              "dis- + agree → disagree：不同意；表示相反。",
+              "dis- + connect → disconnect：断开连接；表示取消原来的连接。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-non",
+        "title": "non-：表示“不属于”或“没有”",
+        "cards": [
+          {
+            "id": "morphology/prefix-non/meaning",
+            "title": "non-：表示“不属于”或“没有”",
+            "prompt": "fiction 是虚构作品。书店的 nonfiction 区主要是什么书？",
+            "answer": "非虚构类作品",
+            "options": [
+              "非虚构类作品",
+              "尚未写完的小说",
+              "再次出版的小说",
+              "虚构作品的续集"
+            ],
+            "study_hint": "non- 常加在名词或形容词前，表示“非……的、没有……的”。",
+            "explanation": "non- 常加在名词或形容词前，表示“非……的、没有……的”。\nnon- 通常把词归入“不是某类”的范围；un-、dis- 的搭配和词义并不完全相同。",
+            "examples": [
+              "non- + fiction → nonfiction：非虚构作品。",
+              "non- + stop → nonstop：不停的、连续的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-mis",
+        "title": "mis-：表示做错或理解错",
+        "cards": [
+          {
+            "id": "morphology/prefix-mis/meaning",
+            "title": "mis-：表示做错或理解错",
+            "prompt": "你把 15 看成了 50。I misread the number 表示什么？",
+            "answer": "我把数字读错了",
+            "options": [
+              "我把数字读错了",
+              "我把数字重读了",
+              "我提前读了数字",
+              "我没有看过数字"
+            ],
+            "study_hint": "mis- 加在动词前，常表示某动作做得不正确或产生错误结果。",
+            "explanation": "mis- 加在动词前，常表示某动作做得不正确或产生错误结果。\nmis- 表示错误方式，不等于否定整个词基。",
+            "examples": [
+              "mis- + read → misread：读错、误读。",
+              "mis- + understand → misunderstand：误解。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-pre",
+        "title": "pre-：表示在……之前",
+        "cards": [
+          {
+            "id": "morphology/prefix-pre/meaning",
+            "title": "pre-：表示在……之前",
+            "prompt": "商店要求 prepay。货物还没寄出，你应当怎么付款？",
+            "answer": "提前付款",
+            "options": [
+              "提前付款",
+              "收到货后付款",
+              "少付一部分钱",
+              "再付一次全款"
+            ],
+            "study_hint": "pre- 常表示某事发生在另一事件或时间点之前。",
+            "explanation": "pre- 常表示某事发生在另一事件或时间点之前。\npre- 表示时间或顺序上的先行；具体搭配仍以实际英语词为准。",
+            "examples": [
+              "pre- + view → preview：提前预览。",
+              "pre- + pay → prepay：预先付款。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-post",
+        "title": "post-：表示在……之后",
+        "cards": [
+          {
+            "id": "morphology/prefix-post/meaning",
+            "title": "post-：表示在……之后",
+            "prompt": "postwar recovery 中的 postwar 指哪个时期？",
+            "answer": "战争结束后",
+            "options": [
+              "战争结束后",
+              "战争爆发前",
+              "战争进行中",
+              "战争即将结束时"
+            ],
+            "study_hint": "post- 常表示某事发生在一个时间点或事件之后。",
+            "explanation": "post- 常表示某事发生在一个时间点或事件之后。\npost- 的时间义与 pre- 相对，但两者不能在每个词里互换。",
+            "examples": [
+              "post- + war → postwar：战后的。",
+              "post- + graduate → postgraduate：研究生阶段的；大学毕业后的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-over",
+        "title": "over-：表示过量或超过适当程度",
+        "cards": [
+          {
+            "id": "morphology/prefix-over/meaning",
+            "title": "over-：表示过量或超过适当程度",
+            "prompt": "饭已经 overcooked。最可能出现了什么问题？",
+            "answer": "煮的时间过长",
+            "options": [
+              "煮的时间过长",
+              "煮的时间不够",
+              "还没有开始煮",
+              "刚好煮熟"
+            ],
+            "study_hint": "加在动词或形容词前时，over- 常表示“太多、过度”。",
+            "explanation": "加在动词或形容词前时，over- 常表示“太多、过度”。\nover- 还有空间或覆盖等用法；本卡只讲常见的“过度”义。",
+            "examples": [
+              "over- + cook → overcook：煮得过久或过熟。",
+              "over- + pay → overpay：付得过多。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-under",
+        "title": "under-：表示不足或低于标准",
+        "cards": [
+          {
+            "id": "morphology/prefix-under/meaning",
+            "title": "under-：表示不足或低于标准",
+            "prompt": "这块鸡肉是 undercooked。最接近哪种情况？",
+            "answer": "还没有充分煮熟",
+            "options": [
+              "还没有充分煮熟",
+              "煮得太久了",
+              "已经重新煮过",
+              "烹煮前被切碎"
+            ],
+            "study_hint": "加在动词或形容词前时，under- 常表示程度不足或低于需要。",
+            "explanation": "加在动词或形容词前时，under- 常表示程度不足或低于需要。\nunder- 也有空间上的“在下方”义；需根据词和语境判断。",
+            "examples": [
+              "under- + cook → undercook：烹煮不足、没有煮熟。",
+              "under- + paid → underpaid：报酬偏低的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-de",
+        "title": "de-：常表示去掉、反向或降低",
+        "cards": [
+          {
+            "id": "morphology/prefix-de/meaning",
+            "title": "de-：常表示去掉、反向或降低",
+            "prompt": "冰箱需要 defrost。这里要做什么？",
+            "answer": "除去结霜",
+            "options": [
+              "除去结霜",
+              "让结霜更多",
+              "再次结霜",
+              "在结霜前降温"
+            ],
+            "study_hint": "de- 可表示移除已有成分、撤销某状态或使程度降低。",
+            "explanation": "de- 可表示移除已有成分、撤销某状态或使程度降低。\nde- 的含义随词基变化；遇到不熟悉的词要查整词，不能只靠前缀猜出定义。",
+            "examples": [
+              "de- + frost → defrost：除霜、解冻。",
+              "de- + value → devalue：降低价值。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-negative-in",
+        "title": "否定前缀 in-：拼写会出现几种形式",
+        "cards": [
+          {
+            "id": "morphology/prefix-negative-in/meaning",
+            "title": "否定前缀 in-：拼写会出现几种形式",
+            "prompt": "legal 表示“合法的”。illegal parking 是哪种停车？",
+            "answer": "违法停车",
+            "options": [
+              "违法停车",
+              "提前停车",
+              "再次停车",
+              "临时停车"
+            ],
+            "study_hint": "拉丁来源的否定前缀 in- 在常见单词中有 im-、il-、ir- 等拼写形式。",
+            "explanation": "拉丁来源的否定前缀 in- 在常见单词中有 im-、il-、ir- 等拼写形式。\n这是同一否定构词家族的常见书写变化；读音条件留给后续音系课程，不在这里展开。",
+            "examples": [
+              "in- + accurate → inaccurate：不准确的。",
+              "im- + possible → impossible：不可能的。",
+              "il- + legal → illegal：不合法的。",
+              "ir- + regular → irregular：不规则的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-inter",
+        "title": "inter-：表示在……之间或相互",
+        "cards": [
+          {
+            "id": "morphology/prefix-inter/meaning",
+            "title": "inter-：表示在……之间或相互",
+            "prompt": "national 与国家有关。international cooperation 强调什么范围？",
+            "answer": "不同国家之间的合作",
+            "options": [
+              "不同国家之间的合作",
+              "同一国家内部的合作",
+              "以前发生的合作",
+              "超出人类能力的合作"
+            ],
+            "study_hint": "inter- 表示两个或多个对象之间的关系，常译为“之间、相互”。",
+            "explanation": "inter- 表示两个或多个对象之间的关系，常译为“之间、相互”。\ninter- 和 intra- 不能混淆：前者强调对象之间，后者强调某个对象内部。",
+            "examples": [
+              "inter- + act → interact：相互作用、互动。",
+              "inter- + national → international：国家之间的、国际的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-sub",
+        "title": "sub-：表示在下方或较低层级",
+        "cards": [
+          {
+            "id": "morphology/prefix-sub/meaning",
+            "title": "sub-：表示在下方或较低层级",
+            "prompt": "一份长文档中的 subsection 通常是什么？",
+            "answer": "某个大节下面的小节",
+            "options": [
+              "某个大节下面的小节",
+              "整份文档的总标题",
+              "小节之前的预告",
+              "文档的再次出版"
+            ],
+            "study_hint": "sub- 常表示空间上位于下方，也可表示系统中的次级部分。",
+            "explanation": "sub- 常表示空间上位于下方，也可表示系统中的次级部分。\nsub- 的“下方”义常延伸为等级或分类上的次级。",
+            "examples": [
+              "sub- + marine → submarine：潜艇；在海面下活动的船。",
+              "sub- + section → subsection：较大部分之下的一个小节。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-trans",
+        "title": "trans-：表示穿过、跨越或转移",
+        "cards": [
+          {
+            "id": "morphology/prefix-trans/meaning",
+            "title": "trans-：表示穿过、跨越或转移",
+            "prompt": "把一份文件从甲部门 transfer 到乙部门，核心变化是什么？",
+            "answer": "从一处转到另一处",
+            "options": [
+              "从一处转到另一处",
+              "把文件彻底删除",
+              "预先保存文件",
+              "多复制一份文件"
+            ],
+            "study_hint": "trans- 常表达从一边到另一边、跨越界线或发生转移。",
+            "explanation": "trans- 常表达从一边到另一边、跨越界线或发生转移。\ntrans- 的词源义不一定能逐词推出现代词义；不熟悉的词应结合词典释义。",
+            "examples": [
+              "trans- + port → transport：运输；把物品从一处运到另一处。",
+              "trans- + fer → transfer：转移、转让到另一处或另一人。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-anti",
+        "title": "anti-：表示反对或对抗",
+        "cards": [
+          {
+            "id": "morphology/prefix-anti/meaning",
+            "title": "anti-：表示反对或对抗",
+            "prompt": "an antiwar campaign 的主要立场是什么？",
+            "answer": "反对战争",
+            "options": [
+              "反对战争",
+              "提前准备战争",
+              "赞成再次开战",
+              "记录战争之后的历史"
+            ],
+            "study_hint": "anti- 常表示反对、抵抗或用于防止某事。",
+            "explanation": "anti- 常表示反对、抵抗或用于防止某事。\nanti- 的目标对象可能是观念、行为或生物；具体关系由整个词说明。",
+            "examples": [
+              "anti- + war → antiwar：反战的。",
+              "anti- + biotic → antibiotic：抗生素；抑制或对抗微生物的药物。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-co",
+        "title": "co-：表示共同参与或一起",
+        "cards": [
+          {
+            "id": "morphology/prefix-co/meaning",
+            "title": "co-：表示共同参与或一起",
+            "prompt": "一本书有两位 coauthors。这两个人是什么关系？",
+            "answer": "共同创作这本书",
+            "options": [
+              "共同创作这本书",
+              "先后翻译这本书",
+              "反对这本书出版",
+              "曾经读过这本书"
+            ],
+            "study_hint": "co- 常加在名词或动词前，表示共同参与、共同拥有或一起完成。",
+            "explanation": "co- 常加在名词或动词前，表示共同参与、共同拥有或一起完成。\ncom-、con- 等拉丁来源形式也有“共同、一起”的词义，但不在本卡中假定它们处处可替换。",
+            "examples": [
+              "co- + worker → coworker：同事；一起工作的同伴。",
+              "co- + author → coauthor：合著者；共同完成作品的人。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-super",
+        "title": "super-：表示在上方、超出或特别强",
+        "cards": [
+          {
+            "id": "morphology/prefix-super/meaning",
+            "title": "super-：表示在上方、超出或特别强",
+            "prompt": "小说中的人物拥有 superhuman strength，强调什么？",
+            "answer": "超出常人的力量",
+            "options": [
+              "超出常人的力量",
+              "尚未充分发展的力量",
+              "再次恢复的力量",
+              "只属于两个人的力量"
+            ],
+            "study_hint": "super- 可表示空间上方、程度超出，也常用于强调特别强或特别大的性质。",
+            "explanation": "super- 可表示空间上方、程度超出，也常用于强调特别强或特别大的性质。\n现代词中的 super- 有时带强调意味；不要把“在上方”硬套到每个单词。",
+            "examples": [
+              "super- + human → superhuman：超出常人能力的。",
+              "super- + natural → supernatural：超自然的；超出通常自然解释范围的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-multi",
+        "title": "multi-：表示多个或多种",
+        "cards": [
+          {
+            "id": "morphology/prefix-multi/meaning",
+            "title": "multi-：表示多个或多种",
+            "prompt": "a multicultural city 强调这座城市具有什么特点？",
+            "answer": "有多种文化",
+            "options": [
+              "有多种文化",
+              "只允许一种文化",
+              "没有文化活动",
+              "在某种文化之前形成"
+            ],
+            "study_hint": "multi- 常表示数量多于一个，或涉及多个部分、种类。",
+            "explanation": "multi- 常表示数量多于一个，或涉及多个部分、种类。\nmulti- 与 bi-、mono- 等数量成分同属常见数字/数量构词资源。",
+            "examples": [
+              "multi- + task → multitask：同时处理多项任务。",
+              "multi- + cultural → multicultural：包含多种文化的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-bi",
+        "title": "bi-：表示二、双或两个",
+        "cards": [
+          {
+            "id": "morphology/prefix-bi/meaning",
+            "title": "bi-：表示二、双或两个",
+            "prompt": "a bilingual dictionary 通常涉及几种语言？",
+            "answer": "两种",
+            "options": [
+              "两种",
+              "一种",
+              "许多种但不确定数量",
+              "完全不用语言"
+            ],
+            "study_hint": "bi- 常表示数量为二，或涉及两个对象。",
+            "explanation": "bi- 常表示数量为二，或涉及两个对象。\n一些 bi- 单词的具体含义已固定；遇到不确定的频率解释时先查整词。",
+            "examples": [
+              "bi- + cycle → bicycle：有两个轮子的车辆。",
+              "bi- + lingual → bilingual：使用两种语言的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-ex-former",
+        "title": "ex-：表示过去曾是",
+        "cards": [
+          {
+            "id": "morphology/prefix-ex-former/meaning",
+            "title": "ex-：表示过去曾是",
+            "prompt": "报道中的 an ex-president 指谁？",
+            "answer": "曾经担任总统的人",
+            "options": [
+              "曾经担任总统的人",
+              "即将就任总统的人",
+              "现任总统的助手",
+              "反对现任总统的人"
+            ],
+            "study_hint": "加在身份或关系名词前时，ex- 表示某人以前担任或拥有过这个身份。",
+            "explanation": "加在身份或关系名词前时，ex- 表示某人以前担任或拥有过这个身份。\nex- 还有“向外”等其他来源和用法；本卡只讲现代英语中常见的“前任”义。",
+            "examples": [
+              "ex- + president → ex-president：前任总统。",
+              "ex- + partner → ex-partner：前伴侣或前合作伙伴。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "prefix-en-cause",
+        "title": "en-：使……进入某状态",
+        "cards": [
+          {
+            "id": "morphology/prefix-en-cause/meaning",
+            "title": "en-：使……进入某状态",
+            "prompt": "rich 表示“丰富的”。enrich the soil 要让土壤怎样？",
+            "answer": "变得更肥沃丰富",
+            "options": [
+              "变得更肥沃丰富",
+              "失去原有养分",
+              "停止吸收养分",
+              "恢复原来的形状"
+            ],
+            "study_hint": "部分动词中的 en- 表示“使某物具有某性质”或“使进入某状态”。",
+            "explanation": "部分动词中的 en- 表示“使某物具有某性质”或“使进入某状态”。\nen- 只能与一部分词基结合；本卡说明常见模式，不是可自由套用的造词公式。",
+            "examples": [
+              "en- + rich → enrich：使更丰富。",
+              "en- + able → enable：使能够、使成为可能。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-agentive-er-or",
+        "title": "名词后缀 -er / -or：表示施事者或工具",
+        "cards": [
+          {
+            "id": "morphology/suffix-agentive-er-or/meaning",
+            "title": "名词后缀 -er / -or：表示施事者或工具",
+            "prompt": "teach 是“教”。teacher 中的 -er 带来了哪种含义？",
+            "answer": "做这件事的人",
+            "options": [
+              "做这件事的人",
+              "做得更加频繁",
+              "这件事的过去形式",
+              "能够被这样做的"
+            ],
+            "study_hint": "-er 和 -or 常接在动词后，构成表示做某动作的人、物或工具的名词。",
+            "explanation": "-er 和 -or 常接在动词后，构成表示做某动作的人、物或工具的名词。\n-er / -or 功能相近但拼写分布受具体词影响，不能自由互换；它们与表示比较级的屈折 -er 同形但功能不同。",
+            "examples": [
+              "teach + -er → teacher：教书的人；teach 的施事名词。",
+              "print + -er → printer：打印的人或打印机；具体指人还是工具看语境。",
+              "act + -or → actor：表演者；act 的施事名词。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-able-ible",
+        "title": "-able / -ible：表示能够或适合被……",
+        "cards": [
+          {
+            "id": "morphology/suffix-able-ible/meaning",
+            "title": "-able / -ible：表示能够或适合被……",
+            "prompt": "read 是“阅读”。a readable report 强调报告怎么样？",
+            "answer": "可以读懂、易读",
+            "options": [
+              "可以读懂、易读",
+              "正在阅读报告的人",
+              "已经阅读这一动作",
+              "完全无法阅读"
+            ],
+            "study_hint": "这组形容词后缀常表示某事能够发生、完成，或某物适合某用途。",
+            "explanation": "这组形容词后缀常表示某事能够发生、完成，或某物适合某用途。\n-able 与 -ible 的拼写分布不能总靠规则预测；遇到具体单词，按词典拼写学习。",
+            "examples": [
+              "read + -able → readable：可读的、容易读懂的。",
+              "access + -ible → accessible：可到达或可使用的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ish",
+        "title": "-ish：带有……特点，或大约……",
+        "cards": [
+          {
+            "id": "morphology/suffix-ish/meaning",
+            "title": "-ish：带有……特点，或大约……",
+            "prompt": "green 是“绿色的”。a greenish light 更接近哪种颜色？",
+            "answer": "略带绿色",
+            "options": [
+              "略带绿色",
+              "完全没有绿色",
+              "曾经是绿色",
+              "比原来更黑"
+            ],
+            "study_hint": "-ish 可接在名词或形容词后，表示“有些像……、带……特点”，也可表示大约的时间或数量。",
+            "explanation": "-ish 可接在名词或形容词后，表示“有些像……、带……特点”，也可表示大约的时间或数量。\n-ish 有时表示近似，有时带评价色彩；语气和具体意思要结合整词判断。",
+            "examples": [
+              "child + -ish → childish：孩子气的；带有孩子的某些特点。",
+              "green + -ish → greenish：略带绿色的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-less",
+        "title": "-less：表示没有或缺少某物",
+        "cards": [
+          {
+            "id": "morphology/suffix-less/meaning",
+            "title": "-less：表示没有或缺少某物",
+            "prompt": "home 是“家”。a homeless person 最接近哪种情况？",
+            "answer": "无家可归",
+            "options": [
+              "无家可归",
+              "经常搬家",
+              "正在建房",
+              "拥有很多房屋"
+            ],
+            "study_hint": "-less 常接在名词后，构成表示“没有……、缺少……”的形容词。",
+            "explanation": "-less 常接在名词后，构成表示“没有……、缺少……”的形容词。\n-less 的含义受词基影响；less 作为独立词时的用法不等于这个后缀。",
+            "examples": [
+              "care + -less → careless：粗心的；缺少应有的注意。",
+              "home + -less → homeless：无家可归的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ful",
+        "title": "-ful：表示充满或具有某种特点",
+        "cards": [
+          {
+            "id": "morphology/suffix-ful/meaning",
+            "title": "-ful：表示充满或具有某种特点",
+            "prompt": "use 是“用途、使用”。a useful tool 是什么样的工具？",
+            "answer": "有用的",
+            "options": [
+              "有用的",
+              "不能使用的",
+              "使用工具的人",
+              "曾经用过的"
+            ],
+            "study_hint": "-ful 常接在名词后，构成表示“充满……、具有……性质”的形容词。",
+            "explanation": "-ful 常接在名词后，构成表示“充满……、具有……性质”的形容词。\n名词后缀 -ful 只有一个 l；不要因为 full 有两个 l 就多写一个。",
+            "examples": [
+              "care + -ful → careful：小心的；做事时带有应有的注意。",
+              "use + -ful → useful：有用的；具有用途的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ness",
+        "title": "-ness：把性质变成名词",
+        "cards": [
+          {
+            "id": "morphology/suffix-ness/meaning",
+            "title": "-ness：把性质变成名词",
+            "prompt": "kind 是“善良的”。Thank you for your kindness 中，kindness 指什么？",
+            "answer": "善良或善意的行为",
+            "options": [
+              "善良或善意的行为",
+              "善良地做某件事",
+              "比别人更善良",
+              "不善良的人"
+            ],
+            "study_hint": "-ness 常接在形容词后，构成表示某种性质或状态的名词。",
+            "explanation": "-ness 常接在形容词后，构成表示某种性质或状态的名词。\n-ness 很常见，但并不是每个形容词都自然地用它构成名词；固定搭配仍需按实际用法学习。",
+            "examples": [
+              "kind + -ness → kindness：善良这种品质；也可指善意的行为。",
+              "dark + -ness → darkness：黑暗的状态或程度。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-adverb-ly",
+        "title": "副词后缀 -ly：表示以某种方式",
+        "cards": [
+          {
+            "id": "morphology/suffix-adverb-ly/meaning",
+            "title": "副词后缀 -ly：表示以某种方式",
+            "prompt": "quick 是“快的”。She answered quickly 中，quickly 说明什么？",
+            "answer": "回答的方式很快",
+            "options": [
+              "回答的方式很快",
+              "回答者是个快人",
+              "回答发生在过去",
+              "这个回答能够被加快"
+            ],
+            "study_hint": "-ly 常接在形容词后，构成表示动作方式或程度的副词。",
+            "explanation": "-ly 常接在形容词后，构成表示动作方式或程度的副词。\n不是所有以 -ly 结尾的词都是副词；例如 friendly 是形容词。",
+            "examples": [
+              "quick + -ly → quickly：迅速地；以快的方式。",
+              "careful + -ly → carefully：仔细地；小心地。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-adjective-ly",
+        "title": "形容词后缀 -ly：表示具有某种关系或特点",
+        "cards": [
+          {
+            "id": "morphology/suffix-adjective-ly/meaning",
+            "title": "形容词后缀 -ly：表示具有某种关系或特点",
+            "prompt": "friend 是“朋友”。a friendly smile 中的 friendly 表示什么？",
+            "answer": "友好的",
+            "options": [
+              "友好的",
+              "以交朋友的方式地",
+              "没有朋友的",
+              "曾经是朋友的人"
+            ],
+            "study_hint": "-ly 也能接在部分名词后构成形容词，表示“与……有关、像……或具有……特点”。",
+            "explanation": "-ly 也能接在部分名词后构成形容词，表示“与……有关、像……或具有……特点”。\n形容词 -ly 与副词 -ly 同形但功能不同；结合词基、句子位置和词义辨认。",
+            "examples": [
+              "friend + -ly → friendly：友好的；像朋友一样的。",
+              "week + -ly → weekly：每周一次的或每周发生的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-y-adjective",
+        "title": "形容词后缀 -y：表示有……特征或很多……",
+        "cards": [
+          {
+            "id": "morphology/suffix-y-adjective/meaning",
+            "title": "形容词后缀 -y：表示有……特征或很多……",
+            "prompt": "rain 是“雨”。a rainy day 是什么样的一天？",
+            "answer": "下雨或多雨的一天",
+            "options": [
+              "下雨或多雨的一天",
+              "完全没有雨的一天",
+              "预报降雨的人",
+              "把雨水去掉的过程"
+            ],
+            "study_hint": "-y 常接在名词后构成形容词，表示“有……特征、带有……或多……的”。",
+            "explanation": "-y 常接在名词后构成形容词，表示“有……特征、带有……或多……的”。\n加 -y 时词尾拼写有时会变化；本卡用词义关系说明后缀，不覆盖拼写规则。",
+            "examples": [
+              "rain + -y → rainy：多雨的、下雨的。",
+              "health + -y → healthy：健康的；具有健康状态的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-al",
+        "title": "-al：表示与某事物有关",
+        "cards": [
+          {
+            "id": "morphology/suffix-al/meaning",
+            "title": "-al：表示与某事物有关",
+            "prompt": "music 是“音乐”。musical instruments 中的 musical 说明什么？",
+            "answer": "与音乐有关的",
+            "options": [
+              "与音乐有关的",
+              "制作音乐的人",
+              "没有音乐的",
+              "再次播放音乐"
+            ],
+            "study_hint": "-al 常接在名词后构成形容词，表示“与……有关、具有……性质”。",
+            "explanation": "-al 常接在名词后构成形容词，表示“与……有关、具有……性质”。\n-al 常见但搭配受词基限制；不要把所有以 -al 结尾的单词都反向拆成名词加后缀。",
+            "examples": [
+              "nation + -al → national：国家的、全国性的；与 nation 有关。",
+              "music + -al → musical：音乐的；与 music 有关。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ation",
+        "title": "-ation：把动作或状态变成名词",
+        "cards": [
+          {
+            "id": "morphology/suffix-ation/meaning",
+            "title": "-ation：把动作或状态变成名词",
+            "prompt": "organize 是“组织”。organization 可以指什么？",
+            "answer": "组织行为或形成的组织",
+            "options": [
+              "组织行为或形成的组织",
+              "能够被组织的",
+              "组织得更快地",
+              "组织某事的那个人"
+            ],
+            "study_hint": "-ation 常见于动词派生名词，可表示一个过程、行为或其结果。",
+            "explanation": "-ation 常见于动词派生名词，可表示一个过程、行为或其结果。\n-ation 的拼写和所接词基会有变化；不能把每个以 -tion 结尾的词都按同一个规则拆分。",
+            "examples": [
+              "inform + -ation → information：信息；与 inform 相关的内容。",
+              "organize + -ation → organization：组织、组织行为或其结果；拼写会省略词基末尾的 e。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ment",
+        "title": "-ment：表示动作、状态或结果",
+        "cards": [
+          {
+            "id": "morphology/suffix-ment/meaning",
+            "title": "-ment：表示动作、状态或结果",
+            "prompt": "develop 是“发展”。the development of a town 中，development 表示什么？",
+            "answer": "发展的过程或结果",
+            "options": [
+              "发展的过程或结果",
+              "一个发展城市的人",
+              "能够发展的",
+              "以发展的方式地"
+            ],
+            "study_hint": "-ment 常接在动词后构成名词，表示动作、状态、产物或结果。",
+            "explanation": "-ment 常接在动词后构成名词，表示动作、状态、产物或结果。\n-ment 的具体名词义由整个单词和语境决定；不能在任意动词后都自然地加上它。",
+            "examples": [
+              "develop + -ment → development：发展过程或发展结果。",
+              "agree + -ment → agreement：同意的行为或达成的协议。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ity",
+        "title": "-ity：表示性质、状态或程度",
+        "cards": [
+          {
+            "id": "morphology/suffix-ity/meaning",
+            "title": "-ity：表示性质、状态或程度",
+            "prompt": "equal 是“平等的”。equality 强调什么？",
+            "answer": "平等这一状态或原则",
+            "options": [
+              "平等这一状态或原则",
+              "使某人再次平等",
+              "比较起来更平等",
+              "平等地完成动作"
+            ],
+            "study_hint": "-ity 常接在形容词后构成抽象名词，表示相应的性质、状态或程度。",
+            "explanation": "-ity 常接在形容词后构成抽象名词，表示相应的性质、状态或程度。\n-ity 和 -ness 都能构成抽象名词，但搭配与词义有惯例，不能一律互换。",
+            "examples": [
+              "equal + -ity → equality：平等的状态或原则。",
+              "active + -ity → activity：活动或活跃状态；词基拼写发生变化。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ism",
+        "title": "-ism：表示思想体系、做法或现象",
+        "cards": [
+          {
+            "id": "morphology/suffix-ism/meaning",
+            "title": "-ism：表示思想体系、做法或现象",
+            "prompt": "real 是“真实的”。艺术中的 realism 指什么？",
+            "answer": "现实主义这一创作取向",
+            "options": [
+              "现实主义这一创作取向",
+              "更加真实的程度",
+              "创造真实事物的人",
+              "把某物变得真实的动作"
+            ],
+            "study_hint": "-ism 常构成表示思想体系、运动、做法或某种现象的名词。",
+            "explanation": "-ism 常构成表示思想体系、运动、做法或某种现象的名词。\n-ism 的意义类型很多，不应只背成一个固定中文词义。",
+            "examples": [
+              "real + -ism → realism：现实主义；一种艺术或思想取向。",
+              "tour + -ism → tourism：旅游业或旅游活动这一社会现象。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ist",
+        "title": "-ist：表示从事某领域的人",
+        "cards": [
+          {
+            "id": "morphology/suffix-ist/meaning",
+            "title": "-ist：表示从事某领域的人",
+            "prompt": "guitar 是“吉他”。a guitarist 是谁？",
+            "answer": "演奏吉他的人",
+            "options": [
+              "演奏吉他的人",
+              "一把小吉他",
+              "没有吉他的乐队",
+              "制作吉他的过程"
+            ],
+            "study_hint": "-ist 常构成表示职业、专长、身份或立场的人的名词。",
+            "explanation": "-ist 常构成表示职业、专长、身份或立场的人的名词。\n-ist 也会表示某种思想、立场或专业身份；具体类别依赖词基和语境。",
+            "examples": [
+              "art + -ist → artist：艺术家；从事艺术创作的人。",
+              "guitar + -ist → guitarist：吉他手；演奏吉他的人。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ize",
+        "title": "-ize：表示使……化或使成为",
+        "cards": [
+          {
+            "id": "morphology/suffix-ize/meaning",
+            "title": "-ize：表示使……化或使成为",
+            "prompt": "modern 是“现代的”。modernize a factory 要做什么？",
+            "answer": "使工厂现代化",
+            "options": [
+              "使工厂现代化",
+              "描述工厂的现代状态",
+              "找到一位现代工人",
+              "以现代的方式地"
+            ],
+            "study_hint": "-ize 常接在名词或形容词后构成动词，表示使某物具有某性质或进入某状态。",
+            "explanation": "-ize 常接在名词或形容词后构成动词，表示使某物具有某性质或进入某状态。\n英式英语中不少词也写作 -ise；同一词内部要保持拼写体系一致。",
+            "examples": [
+              "modern + -ize → modernize：使现代化。",
+              "special + -ize → specialize：使专门化；专门从事某领域。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ous",
+        "title": "-ous：表示具有某性质或特征",
+        "cards": [
+          {
+            "id": "morphology/suffix-ous/meaning",
+            "title": "-ous：表示具有某性质或特征",
+            "prompt": "danger 是“危险”。a dangerous road 是什么样的路？",
+            "answer": "有危险的路",
+            "options": [
+              "有危险的路",
+              "移除危险的动作",
+              "曾经修路的人",
+              "完全没有危险的路"
+            ],
+            "study_hint": "-ous 常见于形容词，表示“具有……的、带有……特征的”。",
+            "explanation": "-ous 常见于形容词，表示“具有……的、带有……特征的”。\n-ous 多见于既有词汇，词基和拼写变化不总能预测；用它分析时要确认整词。",
+            "examples": [
+              "danger + -ous → dangerous：危险的；具有造成危险的可能。",
+              "fame + -ous → famous：有名的；拼写中省略了词基末尾的 e。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ive",
+        "title": "-ive：表示具有某种倾向或功能",
+        "cards": [
+          {
+            "id": "morphology/suffix-ive/meaning",
+            "title": "-ive：表示具有某种倾向或功能",
+            "prompt": "create 是“创造”。a creative solution 强调什么？",
+            "answer": "方案有创造性",
+            "options": [
+              "方案有创造性",
+              "负责创造的人",
+              "已经完成创造这一动作",
+              "方案不能被创造"
+            ],
+            "study_hint": "-ive 常接在动词或相关词基后构成形容词，表示具有某种作用、倾向或特征。",
+            "explanation": "-ive 常接在动词或相关词基后构成形容词，表示具有某种作用、倾向或特征。\n-ive 形成的词义不总能直接从现代动词推算，词类和搭配也有词汇限制。",
+            "examples": [
+              "act + -ive → active：活跃的；有行动或活动的。",
+              "create + -ive → creative：有创造力的；拼写中省略词基末尾的 e。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ship",
+        "title": "-ship：表示身份、关系或状态",
+        "cards": [
+          {
+            "id": "morphology/suffix-ship/meaning",
+            "title": "-ship：表示身份、关系或状态",
+            "prompt": "friend 是“朋友”。a lasting friendship 指什么？",
+            "answer": "持续的朋友关系",
+            "options": [
+              "持续的朋友关系",
+              "一位持续出现的朋友",
+              "更加友好地",
+              "没有朋友的状态"
+            ],
+            "study_hint": "-ship 常接在表示人的名词后，构成表示身份、关系、能力或状态的名词。",
+            "explanation": "-ship 常接在表示人的名词后，构成表示身份、关系、能力或状态的名词。\n-ship 的常见词义围绕身份或关系展开，但每个词的具体含义要单独掌握。",
+            "examples": [
+              "friend + -ship → friendship：友谊；朋友之间的关系。",
+              "leader + -ship → leadership：领导身份、能力或领导行为。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-hood",
+        "title": "-hood：表示身份、状态或人生阶段",
+        "cards": [
+          {
+            "id": "morphology/suffix-hood/meaning",
+            "title": "-hood：表示身份、状态或人生阶段",
+            "prompt": "child 是“孩子”。memories of childhood 指哪一类回忆？",
+            "answer": "童年时期的回忆",
+            "options": [
+              "童年时期的回忆",
+              "像孩子一样做事的方式",
+              "成为父母的动作",
+              "一群孩子的名字"
+            ],
+            "study_hint": "-hood 接在部分名词后，构成表示某种身份、状态、群体或人生阶段的名词。",
+            "explanation": "-hood 接在部分名词后，构成表示某种身份、状态、群体或人生阶段的名词。\n-hood 只与部分词基构成常用词；不能套用到所有表示人的名词上。",
+            "examples": [
+              "child + -hood → childhood：童年；作为孩子的人生阶段。",
+              "neighbor + -hood → neighborhood：邻里或社区；共同生活的区域或群体。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-dom",
+        "title": "-dom：表示领域、身份或状态",
+        "cards": [
+          {
+            "id": "morphology/suffix-dom/meaning",
+            "title": "-dom：表示领域、身份或状态",
+            "prompt": "free 是“自由的”。freedom 表示什么？",
+            "answer": "自由的状态或权利",
+            "options": [
+              "自由的状态或权利",
+              "使某物免费的动作",
+              "自由地做某事",
+              "没有自由的人"
+            ],
+            "study_hint": "-dom 出现在一部分名词中，可表示统治领域、群体范围或某种状态。",
+            "explanation": "-dom 出现在一部分名词中，可表示统治领域、群体范围或某种状态。\n-dom 在现代英语中的新词构成能力有限；把它用于理解词族，不要任意造词。",
+            "examples": [
+              "king + -dom → kingdom：王国；国王统治的领域。",
+              "free + -dom → freedom：自由的状态或权利。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ance-ence",
+        "title": "-ance / -ence：构成动作或状态名词",
+        "cards": [
+          {
+            "id": "morphology/suffix-ance-ence/meaning",
+            "title": "-ance / -ence：构成动作或状态名词",
+            "prompt": "depend 是“依赖”。dependence on others 强调什么？",
+            "answer": "依赖他人的状态",
+            "options": [
+              "依赖他人的状态",
+              "依赖他人的那个人",
+              "可以被依赖的",
+              "更加依赖地"
+            ],
+            "study_hint": "这两种名词后缀常表示动作、过程、状态或结果。",
+            "explanation": "这两种名词后缀常表示动作、过程、状态或结果。\n-ance 和 -ence 的拼写通常无法只凭词义推断，常与词基和词族拼写有关。",
+            "examples": [
+              "accept + -ance → acceptance：接受的行为或被接受的状态。",
+              "depend + -ence → dependence：依赖的状态。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-ify",
+        "title": "-ify：表示使……化或变成……",
+        "cards": [
+          {
+            "id": "morphology/suffix-ify/meaning",
+            "title": "-ify：表示使……化或变成……",
+            "prompt": "pure 是“纯净的”。purify water 的目标是什么？",
+            "answer": "使水变纯净",
+            "options": [
+              "使水变纯净",
+              "描述水的纯净状态",
+              "找出水中的纯物质",
+              "让水重新变脏"
+            ],
+            "study_hint": "-ify 常构成动词，表示使某物具有某种性质或使其进入某种状态。",
+            "explanation": "-ify 常构成动词，表示使某物具有某种性质或使其进入某种状态。\n-ify 常与特定词基结合；遇到陌生词要确认词形变化和实际词义。",
+            "examples": [
+              "class + -ify → classify：分类；使事物归入某一类。",
+              "pure + -ify → purify：净化；使变纯，拼写中省略末尾的 e。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-th",
+        "title": "-th：少量词中表示状态或度量",
+        "cards": [
+          {
+            "id": "morphology/suffix-th/meaning",
+            "title": "-th：少量词中表示状态或度量",
+            "prompt": "warm 是“温暖的”。the warmth of the room 中，warmth 指什么？",
+            "answer": "房间温暖的状态",
+            "options": [
+              "房间温暖的状态",
+              "使房间变暖的人",
+              "房间更加温暖地",
+              "房间不再温暖的动作"
+            ],
+            "study_hint": "-th 保留在一组常见名词中，可把性质或动作概念转成状态、结果或度量名词。",
+            "explanation": "-th 保留在一组常见名词中，可把性质或动作概念转成状态、结果或度量名词。\n-th 是低生产力后缀；这些词适合帮助识别词族，不代表它能自由加在新词上。",
+            "examples": [
+              "grow + -th → growth：成长过程或增长结果。",
+              "warm + -th → warmth：温暖的状态；词基与后缀连写后形成固定拼写。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "suffix-en-verb",
+        "title": "-en：表示使……变得或变成",
+        "cards": [
+          {
+            "id": "morphology/suffix-en-verb/meaning",
+            "title": "-en：表示使……变得或变成",
+            "prompt": "wide 是“宽的”。widen the road 要做什么？",
+            "answer": "使道路变宽",
+            "options": [
+              "使道路变宽",
+              "测量道路原来的宽度",
+              "找到一条宽路",
+              "让道路变窄"
+            ],
+            "study_hint": "-en 可接在部分形容词后构成动词，表示使某性质增强或使对象进入某状态。",
+            "explanation": "-en 可接在部分形容词后构成动词，表示使某性质增强或使对象进入某状态。\n-en 只与一部分形容词自然结合；词形相同的名词或动词结尾不一定是这个后缀。",
+            "examples": [
+              "dark + -en → darken：使变暗或变黑。",
+              "wide + -en → widen：使变宽；拼写中省略词基末尾的 e。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-aud",
+        "title": "aud-：与听觉、倾听有关",
+        "cards": [
+          {
+            "id": "morphology/root-aud/meaning",
+            "title": "aud-：与听觉、倾听有关",
+            "prompt": "audible、audience 中的 aud- 帮助你联想到哪个核心含义？",
+            "answer": "听",
+            "options": [
+              "听",
+              "看",
+              "写",
+              "建造"
+            ],
+            "study_hint": "aud- 是英语一组常见词中的拉丁来源词根，核心意义与“听”有关。",
+            "explanation": "aud- 是英语一组常见词中的拉丁来源词根，核心意义与“听”有关。\naud- 多见于拉丁来源的词族；现代英语中不是可任意独立使用的词。",
+            "examples": [
+              "aud- + -ible → audible：听得见的；能够被听到的。",
+              "aud- + -ience → audience：听众；聚集来听或观看的人。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-dict",
+        "title": "dict-：与说、表达有关",
+        "cards": [
+          {
+            "id": "morphology/root-dict/meaning",
+            "title": "dict-：与说、表达有关",
+            "prompt": "dictate、predict 中的 dict- 帮助你联想到哪类动作？",
+            "answer": "说出、表达",
+            "options": [
+              "说出、表达",
+              "搬运、携带",
+              "观察、看见",
+              "拉动、牵引"
+            ],
+            "study_hint": "dict- 出现在若干英语词中，词族核心与“说出、表达”相关。",
+            "explanation": "dict- 出现在若干英语词中，词族核心与“说出、表达”相关。\n词根提示词族联系，但 predict 的现代词义需要作为整词学习。",
+            "examples": [
+              "dict- + -ate → dictate：口述或命令；把话说给他人记录或执行。",
+              "pre- + dict- → predict：预言、预测；字面词族关系与提前说出有关。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-port",
+        "title": "port-：与携带、运输有关",
+        "cards": [
+          {
+            "id": "morphology/root-port/meaning",
+            "title": "port-：与携带、运输有关",
+            "prompt": "portable 表示“便携的”。结合 transport，port- 的核心含义是什么？",
+            "answer": "携带、搬运",
+            "options": [
+              "携带、搬运",
+              "听见、聆听",
+              "说出、命令",
+              "打破、中断"
+            ],
+            "study_hint": "port- 在一组英语词中表示“携带、运输”，常与前缀或后缀共同出现。",
+            "explanation": "port- 在一组英语词中表示“携带、运输”，常与前缀或后缀共同出现。\nport- 的词族分析有助于识别词间联系；遇到固定词义时仍需查整词。",
+            "examples": [
+              "trans- + port- → transport：运输；把人或物从一处运到另一处。",
+              "port- + -able → portable：便携的；能够被携带的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-spect",
+        "title": "spect-：与看、观察有关",
+        "cards": [
+          {
+            "id": "morphology/root-spect/meaning",
+            "title": "spect-：与看、观察有关",
+            "prompt": "inspect 是“检查”，spectator 是“观众”。spect- 把这两个词联系在哪个含义上？",
+            "answer": "看、观察",
+            "options": [
+              "看、观察",
+              "写、记录",
+              "送、派遣",
+              "形成、塑造"
+            ],
+            "study_hint": "spect- 出现在 inspect、spectator 等词中，词族核心与“看、观察”有关。",
+            "explanation": "spect- 出现在 inspect、spectator 等词中，词族核心与“看、观察”有关。\nspect- 是拉丁来源的黏着词根；不能因为拼写相似就拆分 respect 等所有单词。",
+            "examples": [
+              "in- + spect- → inspect：检查；仔细查看。",
+              "spect- + -ator → spectator：观众；观看活动的人。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-struct",
+        "title": "struct-：与建造、组织结构有关",
+        "cards": [
+          {
+            "id": "morphology/root-struct/meaning",
+            "title": "struct-：与建造、组织结构有关",
+            "prompt": "construct、structure 中的 struct- 更接近哪一组含义？",
+            "answer": "建造、组织结构",
+            "options": [
+              "建造、组织结构",
+              "运送、移动位置",
+              "看见、观察对象",
+              "拉出、减去数量"
+            ],
+            "study_hint": "struct- 出现在 construct、structure 等词中，词族核心与“建造、排列结构”有关。",
+            "explanation": "struct- 出现在 construct、structure 等词中，词族核心与“建造、排列结构”有关。\nstruct- 在现代英语里通常不能独立成词；同词族具体词义仍有差别。",
+            "examples": [
+              "con- + struct- → construct：建造、构成；把部分组合起来。",
+              "struct- + -ure → structure：结构；组成部分的组织方式。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-form",
+        "title": "form：与形状、形成有关",
+        "cards": [
+          {
+            "id": "morphology/root-form/meaning",
+            "title": "form：与形状、形成有关",
+            "prompt": "reform、transform 共有的 form 线索与什么有关？",
+            "answer": "形状、形成",
+            "options": [
+              "形状、形成",
+              "声音、聆听",
+              "时间、先后",
+              "打破、中断"
+            ],
+            "study_hint": "form 既可独立成词，也可作为复杂词的词根，表示形状、形式或形成。",
+            "explanation": "form 既可独立成词，也可作为复杂词的词根，表示形状、形式或形成。\nform 是自由形式，所以与许多只能附着出现的古典词根不同。",
+            "examples": [
+              "re- + form → reform：改革；重新形成或改进现有结构。",
+              "trans- + form → transform：改变形态或性质。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-tract",
+        "title": "tract-：与拉、牵引有关",
+        "cards": [
+          {
+            "id": "morphology/root-tract/meaning",
+            "title": "tract-：与拉、牵引有关",
+            "prompt": "extract 是“提取”，subtract 是“减去”。tract- 的线索是什么？",
+            "answer": "拉、牵引",
+            "options": [
+              "拉、牵引",
+              "写、记录",
+              "看、观察",
+              "送、派遣"
+            ],
+            "study_hint": "tract- 出现在 extract、subtract 等词中，词族历史核心与“拉、牵引”有关。",
+            "explanation": "tract- 出现在 extract、subtract 等词中，词族历史核心与“拉、牵引”有关。\n词根义能帮助记忆词族，但不保证可以从构件直接推出所有现代词义。",
+            "examples": [
+              "ex- + tract- → extract：提取；把某物从整体中取出。",
+              "sub- + tract- → subtract：减去；从总量中拿掉一部分。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-ject",
+        "title": "ject-：与投、抛或使移动有关",
+        "cards": [
+          {
+            "id": "morphology/root-ject/meaning",
+            "title": "ject-：与投、抛或使移动有关",
+            "prompt": "reject、project 这个词族中的 ject- 与哪种核心动作有关？",
+            "answer": "投、抛",
+            "options": [
+              "投、抛",
+              "拉、拖",
+              "听、辨认",
+              "写、描画"
+            ],
+            "study_hint": "ject- 出现在 reject、project、inject 等词中，词族核心与“投、抛”有关。",
+            "explanation": "ject- 出现在 reject、project、inject 等词中，词族核心与“投、抛”有关。\nject- 需要与前缀一起出现在单词中；同一个词的不同词类还可能有不同意思。",
+            "examples": [
+              "re- + ject- → reject：拒绝；比喻为把某提议推开。",
+              "pro- + ject- → project：项目；也可作动词表示计划或投射，词义随词类变化。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-scrib-script",
+        "title": "scribe- / script-：与写、记录有关",
+        "cards": [
+          {
+            "id": "morphology/root-scrib-script/meaning",
+            "title": "scribe- / script-：与写、记录有关",
+            "prompt": "describe、transcript 中的 scrib-/script- 主要提供什么含义线索？",
+            "answer": "写、记录",
+            "options": [
+              "写、记录",
+              "看、观察",
+              "运输、携带",
+              "发热、温度"
+            ],
+            "study_hint": "scribe- 和 script- 出现在 describe、transcript 等英语词族中，词源核心与“写、记录”有关。",
+            "explanation": "scribe- 和 script- 出现在 describe、transcript 等英语词族中，词源核心与“写、记录”有关。\n这是有词形变化的拉丁来源词族；scribe- 与 script- 不应机械替换，遇到具体单词仍要核对拼写与词义。",
+            "examples": [
+              "de- + scribe → describe：描述；用语言写出事物的特征。",
+              "trans- + script- → transcript：转录稿；从录音或其他来源转写出的文本。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-vis-vid",
+        "title": "vis- / vid-：与看、视觉有关",
+        "cards": [
+          {
+            "id": "morphology/root-vis-vid/meaning",
+            "title": "vis- / vid-：与看、视觉有关",
+            "prompt": "visible 是“可见的”，video 是“视频”。vis-/vid- 的共同线索是什么？",
+            "answer": "看、视觉",
+            "options": [
+              "看、视觉",
+              "听、声音",
+              "拉、牵引",
+              "建造、组织"
+            ],
+            "study_hint": "vis- 和 vid- 保留在 visible、vision、video 等词中，词族历史核心与“看”有关。",
+            "explanation": "vis- 和 vid- 保留在 visible、vision、video 等词中，词族历史核心与“看”有关。\n两个形式属于相关的拉丁来源词族；现代学习中优先记住常用整词及其关联。",
+            "examples": [
+              "vis- + -ible → visible：可见的；能够被看见的。",
+              "vid- → video：视频；通过画面呈现的记录。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-rupt",
+        "title": "rupt-：与破裂、中断有关",
+        "cards": [
+          {
+            "id": "morphology/root-rupt/meaning",
+            "title": "rupt-：与破裂、中断有关",
+            "prompt": "interrupt、erupt 中的 rupt- 更接近哪种变化？",
+            "answer": "破裂、打断",
+            "options": [
+              "破裂、打断",
+              "送往另一处",
+              "写成文字",
+              "重新形成"
+            ],
+            "study_hint": "rupt- 出现在 interrupt、erupt 等词中，词族核心与“破开、断开”有关。",
+            "explanation": "rupt- 出现在 interrupt、erupt 等词中，词族核心与“破开、断开”有关。\nrupt- 不是自由词；前缀会影响整词方向，陌生词不能只靠词根猜义。",
+            "examples": [
+              "inter- + rupt- → interrupt：打断；使正在进行的事情中断。",
+              "e- + rupt- → erupt：爆发；突然冲出或破裂而出。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "root-mit-miss",
+        "title": "mit- / miss-：与送出、派遣有关",
+        "cards": [
+          {
+            "id": "morphology/root-mit-miss/meaning",
+            "title": "mit- / miss-：与送出、派遣有关",
+            "prompt": "transmit、mission 中的 mit-/miss- 与什么核心含义有关？",
+            "answer": "送、派遣",
+            "options": [
+              "送、派遣",
+              "看、检查",
+              "拉、提取",
+              "写、描写"
+            ],
+            "study_hint": "mit- 与 miss- 出现在 submit、transmit、mission 等词中，词族核心与“送、派遣”有关。",
+            "explanation": "mit- 与 miss- 出现在 submit、transmit、mission 等词中，词族核心与“送、派遣”有关。\nmit- / miss- 是拉丁来源的词形交替；将它们作为相关词族记忆，不要把拼写看作任意变体。",
+            "examples": [
+              "trans- + mit- → transmit：传送、传递；把信息或信号送到别处。",
+              "miss- + -ion → mission：任务或使命；词族历史上与派遣去执行有关。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-bio",
+        "title": "bio-：表示生命或生物",
+        "cards": [
+          {
+            "id": "morphology/combining-bio/meaning",
+            "title": "bio-：表示生命或生物",
+            "prompt": "biography、biodegradable 中的 bio- 指向什么主题？",
+            "answer": "生命、生物",
+            "options": [
+              "生命、生物",
+              "地球、地理",
+              "遥远、远距离",
+              "微小、尺寸"
+            ],
+            "study_hint": "bio- 是常见的希腊来源结合形式，表示“生命、生物”，常与其他词根组合。",
+            "explanation": "bio- 是常见的希腊来源结合形式，表示“生命、生物”，常与其他词根组合。\nbio- 多出现在专业或复合构词中；在本课程里把它作为结合形式，与普通自由词根区分。",
+            "examples": [
+              "bio- + -graphy → biography：传记；记录一个人的生命经历。",
+              "bio- + degradable → biodegradable：可生物降解的；可由生物过程分解。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-geo",
+        "title": "geo-：表示地球或土地",
+        "cards": [
+          {
+            "id": "morphology/combining-geo/meaning",
+            "title": "geo-：表示地球或土地",
+            "prompt": "geography、geology 中的 geo- 提供哪类含义线索？",
+            "answer": "地球、大地",
+            "options": [
+              "地球、大地",
+              "生命、生物",
+              "光、照明",
+              "时间、次序"
+            ],
+            "study_hint": "geo- 是希腊来源的结合形式，表示“地球、土地”，常见于地理与地球科学词汇。",
+            "explanation": "geo- 是希腊来源的结合形式，表示“地球、土地”，常见于地理与地球科学词汇。\ngeo- 常见于学科和技术词汇；它不是普通英语里可独立使用的词。",
+            "examples": [
+              "geo- + -graphy → geography：地理学；研究地表及其区域。",
+              "geo- + -logy → geology：地质学；研究地球及其物质结构。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-graph",
+        "title": "graph-：与书写、记录有关",
+        "cards": [
+          {
+            "id": "morphology/combining-graph/meaning",
+            "title": "graph-：与书写、记录有关",
+            "prompt": "photograph、geography 中的 -graph/-graphy 与什么有关？",
+            "answer": "记录、描写",
+            "options": [
+              "记录、描写",
+              "温度、热量",
+              "生命、生物",
+              "远处、远距离"
+            ],
+            "study_hint": "graph- / -graphy 出现在表示记录、描写或相关活动的词中，常见于希腊来源组合。",
+            "explanation": "graph- / -graphy 出现在表示记录、描写或相关活动的词中，常见于希腊来源组合。\ngraph- 有时指记录的结果，有时出现在学科名称中；形式接近不代表词义完全相同。",
+            "examples": [
+              "photo- + -graph → photograph：照片；由光形成并记录的图像。",
+              "geo- + -graphy → geography：地理学；学科名称中的 -graphy 指描写、研究。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-photo",
+        "title": "photo-：表示光或摄影",
+        "cards": [
+          {
+            "id": "morphology/combining-photo/meaning",
+            "title": "photo-：表示光或摄影",
+            "prompt": "photograph、photocopy 中的 photo- 指向什么？",
+            "answer": "光",
+            "options": [
+              "光",
+              "热",
+              "时间",
+              "土地"
+            ],
+            "study_hint": "photo- 源自表示“光”的希腊成分，常出现在与光线、摄影或光能有关的组合词里。",
+            "explanation": "photo- 源自表示“光”的希腊成分，常出现在与光线、摄影或光能有关的组合词里。\nphoto- 在现代词中也常直接指摄影或照片；具体分析要看它出现的词族和用法。",
+            "examples": [
+              "photo- + -graph → photograph：照片；通过光记录形成的图像。",
+              "photo- + copy → photocopy：影印件；通过光学方式复制的文件。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-tele",
+        "title": "tele-：表示远距离",
+        "cards": [
+          {
+            "id": "morphology/combining-tele/meaning",
+            "title": "tele-：表示远距离",
+            "prompt": "television、telecommute 中的 tele- 共同强调什么？",
+            "answer": "远距离",
+            "options": [
+              "远距离",
+              "微小尺寸",
+              "高温",
+              "两个对象"
+            ],
+            "study_hint": "tele- 是表示“远、远距离”的希腊来源结合形式，常出现在通信和远程活动词汇中。",
+            "explanation": "tele- 是表示“远、远距离”的希腊来源结合形式，常出现在通信和远程活动词汇中。\ntele- 表示远距离的含义在一些词里已固定；构件分析不能替代整词解释。",
+            "examples": [
+              "tele- + vision → television：电视；通过远距离传送画面和声音的媒介。",
+              "tele- + commute → telecommute：远程通勤；不去通常工作地点而远程工作。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-micro",
+        "title": "micro-：表示很小或微观",
+        "cards": [
+          {
+            "id": "morphology/combining-micro/meaning",
+            "title": "micro-：表示很小或微观",
+            "prompt": "microscope、microchip 中的 micro- 更接近哪个含义？",
+            "answer": "微小的",
+            "options": [
+              "微小的",
+              "遥远的",
+              "多种的",
+              "相反的"
+            ],
+            "study_hint": "micro- 是表示“小、微小”的希腊来源结合形式，常见于科学和日常技术词汇。",
+            "explanation": "micro- 是表示“小、微小”的希腊来源结合形式，常见于科学和日常技术词汇。\nmicro- 表示“小”时常与尺度有关，也会出现在已固定的术语中。",
+            "examples": [
+              "micro- + -scope → microscope：显微镜；用于观察微小物体的仪器。",
+              "micro- + chip → microchip：微芯片；尺寸很小的集成电路。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-scope",
+        "title": "-scope：表示观察或检查用的仪器",
+        "cards": [
+          {
+            "id": "morphology/combining-scope/meaning",
+            "title": "-scope：表示观察或检查用的仪器",
+            "prompt": "microscope、telescope 都是仪器。-scope 提供什么功能线索？",
+            "answer": "观察、查看",
+            "options": [
+              "观察、查看",
+              "测量重量",
+              "记录声音",
+              "产生热量"
+            ],
+            "study_hint": "-scope 常出现在观察或检查工具名称中，表示用于观看、检查的仪器。",
+            "explanation": "-scope 常出现在观察或检查工具名称中，表示用于观看、检查的仪器。\n-scope 通常作为结合形式出现；并非所有相关仪器名称都按同一个构词模板形成。",
+            "examples": [
+              "micro- + -scope → microscope：显微镜；观察微小对象的仪器。",
+              "tele- + -scope → telescope：望远镜；观察遥远对象的仪器。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-chron",
+        "title": "chron-：与时间有关",
+        "cards": [
+          {
+            "id": "morphology/combining-chron/meaning",
+            "title": "chron-：与时间有关",
+            "prompt": "chronology、chronic 中的 chron- 让你关注什么？",
+            "answer": "时间",
+            "options": [
+              "时间",
+              "温度",
+              "光线",
+              "地球"
+            ],
+            "study_hint": "chron- 是表示“时间”的希腊来源词根或结合形式，出现在若干英语词族中。",
+            "explanation": "chron- 是表示“时间”的希腊来源词根或结合形式，出现在若干英语词族中。\nchron- 不是独立的日常单词；只把常见词族联系作为记忆线索，不由词根直接推导全部释义。",
+            "examples": [
+              "chron- + -ology → chronology：年代学；按时间顺序排列的记录。",
+              "chron- + -ic → chronic：长期持续的；时间上不断延续的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-therm",
+        "title": "therm-：与热、温度有关",
+        "cards": [
+          {
+            "id": "morphology/combining-therm/meaning",
+            "title": "therm-：与热、温度有关",
+            "prompt": "thermometer、thermal 中的 therm- 与什么有关？",
+            "answer": "热、温度",
+            "options": [
+              "热、温度",
+              "时间、次序",
+              "光、图像",
+              "微小、尺寸"
+            ],
+            "study_hint": "therm- 出现在 thermometer、thermal 等词中，表示热或温度相关概念。",
+            "explanation": "therm- 出现在 thermometer、thermal 等词中，表示热或温度相关概念。\ntherm- 常见于科学和技术语境；它是结合形式，不是现代英语中独立使用的普通词。",
+            "examples": [
+              "therm- + -ometer → thermometer：温度计；测量温度的工具。",
+              "therm- + -al → thermal：热的、与热能有关的。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "combining-logy",
+        "title": "-logy：表示学科或系统研究",
+        "cards": [
+          {
+            "id": "morphology/combining-logy/meaning",
+            "title": "-logy：表示学科或系统研究",
+            "prompt": "biology、geology 中的 -logy 说明这些词通常表示什么？",
+            "answer": "学科或系统研究",
+            "options": [
+              "学科或系统研究",
+              "研究某事的人",
+              "用于观察的仪器",
+              "缺少某种性质的"
+            ],
+            "study_hint": "-logy 常见于学科名称，表示某个研究领域或系统知识类别。",
+            "explanation": "-logy 常见于学科名称，表示某个研究领域或系统知识类别。\n-logy 不是在所有词中都可机械译为“学”；生物学等学科名称仍需作为词汇掌握。",
+            "examples": [
+              "bio- + -logy → biology：生物学；研究生命和生物的学科。",
+              "geo- + -logy → geology：地质学；研究地球物质与结构的学科。"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "morphology-foundations",
+        "title": "拆词分析的基本工具：词素、词根、词基和词缀",
+        "cards": []
+      },
+      {
+        "id": "english-inflection",
+        "title": "英语的屈折变化：语法形式、派生与异形",
+        "cards": []
+      },
+      {
+        "id": "derivation-patterns",
+        "title": "派生规律：词缀次序和构词生产力",
+        "cards": []
+      },
+      {
+        "id": "compounding-and-conversion",
+        "title": "复合与转类：两个主要构词过程",
+        "cards": []
+      },
+      {
+        "id": "extended-word-formation",
+        "title": "其他构词方式与边界：截短、混成、缩略和借词",
+        "cards": []
+      }
+    ]
+  },
+  {
+    "id": "phonics",
+    "title": "自然拼读",
+    "lessons": [
+      {
+        "id": "letter-name-and-sound",
+        "title": "字母名称不等于单词里的发音",
+        "cards": []
+      },
+      {
+        "id": "hear-segment-spell",
+        "title": "听音拆分，再对应拼写",
+        "cards": []
+      },
+      {
+        "id": "short-a-cvc",
+        "title": "短 a：CVC 拼读与 -at、-an、-ap 词族",
+        "cards": [
+          {
+            "id": "phonics/short-a-cvc/a%3A%2F%C3%A6%2F",
+            "title": "a → /æ/",
+            "prompt": "在单词 sat 中，拼写 a 表示哪个音？",
+            "answer": "/æ/",
+            "study_hint": "掌握短 a 的开大口发音 /æ/，练习首音替换快速拼读押韵词族。",
+            "explanation": "三个字母各对应一个音，从左至右合读。\nCVC 指辅音-元音-辅音短词。/æ/ 口型要大，舌尖抵下齿。掌握 -at、-an 等固定韵脚后，可以通过替换首辅音练习同族词。",
+            "examples": [
+              "sat /sæt/：三个字母各对应一个音，从左至右合读。",
+              "man /mæn/：-an 词族常见词，只替换首辅音为 /m/。",
+              "map /mæp/：-ap 词族，首音换为 /m/，尾音闭唇 /p/。"
+            ],
+            "options": [
+              "/æ/",
+              "/æn/",
+              "/æp/",
+              "/ɪt/"
+            ]
+          },
+          {
+            "id": "phonics/short-a-cvc/an%3A%2F%C3%A6n%2F",
+            "title": "an → /æn/",
+            "prompt": "在单词 man 中，拼写 an 表示哪个音？",
+            "answer": "/æn/",
+            "study_hint": "掌握短 a 的开大口发音 /æ/，练习首音替换快速拼读押韵词族。",
+            "explanation": "-an 词族常见词，只替换首辅音为 /m/。\nCVC 指辅音-元音-辅音短词。/æ/ 口型要大，舌尖抵下齿。掌握 -at、-an 等固定韵脚后，可以通过替换首辅音练习同族词。",
+            "examples": [
+              "sat /sæt/：三个字母各对应一个音，从左至右合读。",
+              "man /mæn/：-an 词族常见词，只替换首辅音为 /m/。",
+              "map /mæp/：-ap 词族，首音换为 /m/，尾音闭唇 /p/。"
+            ],
+            "options": [
+              "/æn/",
+              "/æp/",
+              "/ɪt/",
+              "/ɪn/"
+            ]
+          },
+          {
+            "id": "phonics/short-a-cvc/ap%3A%2F%C3%A6p%2F",
+            "title": "ap → /æp/",
+            "prompt": "在单词 map 中，拼写 ap 表示哪个音？",
+            "answer": "/æp/",
+            "study_hint": "掌握短 a 的开大口发音 /æ/，练习首音替换快速拼读押韵词族。",
+            "explanation": "-ap 词族，首音换为 /m/，尾音闭唇 /p/。\nCVC 指辅音-元音-辅音短词。/æ/ 口型要大，舌尖抵下齿。掌握 -at、-an 等固定韵脚后，可以通过替换首辅音练习同族词。",
+            "examples": [
+              "sat /sæt/：三个字母各对应一个音，从左至右合读。",
+              "man /mæn/：-an 词族常见词，只替换首辅音为 /m/。",
+              "map /mæp/：-ap 词族，首音换为 /m/，尾音闭唇 /p/。"
+            ],
+            "options": [
+              "/æp/",
+              "/ɪt/",
+              "/ɪn/",
+              "/ɪp/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "short-i-cvc",
+        "title": "短 i：CVC 拼读与 -it、-in、-ip 词族",
+        "cards": [
+          {
+            "id": "phonics/short-i-cvc/it%3A%2F%C9%AAt%2F",
+            "title": "it → /ɪt/",
+            "prompt": "在单词 sit 中，拼写 it 表示哪个音？",
+            "answer": "/ɪt/",
+            "study_hint": "在闭音节短词中辨认短促放松的 /ɪ/，练习常见 -it、-in 词族。",
+            "explanation": "首音 /s/ 加 -it 韵脚。\n短 i 常见于 sit、pin 这类词。发音短促、口型放松，介于 /iː/ 与 /e/ 之间。固定韵脚后替换首音，可以大幅提高识词速度。",
+            "examples": [
+              "sit /sɪt/：首音 /s/ 加 -it 韵脚。",
+              "pin /pɪn/：首音 /p/ 加 -in 韵脚。",
+              "lip /lɪp/：把 -ip 当作韵脚整体识别，再确认首音 /l/。"
+            ],
+            "options": [
+              "/ɪt/",
+              "/ɪn/",
+              "/ɪp/",
+              "/ɒt/"
+            ]
+          },
+          {
+            "id": "phonics/short-i-cvc/in%3A%2F%C9%AAn%2F",
+            "title": "in → /ɪn/",
+            "prompt": "在单词 pin 中，拼写 in 表示哪个音？",
+            "answer": "/ɪn/",
+            "study_hint": "在闭音节短词中辨认短促放松的 /ɪ/，练习常见 -it、-in 词族。",
+            "explanation": "首音 /p/ 加 -in 韵脚。\n短 i 常见于 sit、pin 这类词。发音短促、口型放松，介于 /iː/ 与 /e/ 之间。固定韵脚后替换首音，可以大幅提高识词速度。",
+            "examples": [
+              "sit /sɪt/：首音 /s/ 加 -it 韵脚。",
+              "pin /pɪn/：首音 /p/ 加 -in 韵脚。",
+              "lip /lɪp/：把 -ip 当作韵脚整体识别，再确认首音 /l/。"
+            ],
+            "options": [
+              "/ɪn/",
+              "/ɪp/",
+              "/ɒt/",
+              "/ɒp/"
+            ]
+          },
+          {
+            "id": "phonics/short-i-cvc/ip%3A%2F%C9%AAp%2F",
+            "title": "ip → /ɪp/",
+            "prompt": "在单词 lip 中，拼写 ip 表示哪个音？",
+            "answer": "/ɪp/",
+            "study_hint": "在闭音节短词中辨认短促放松的 /ɪ/，练习常见 -it、-in 词族。",
+            "explanation": "把 -ip 当作韵脚整体识别，再确认首音 /l/。\n短 i 常见于 sit、pin 这类词。发音短促、口型放松，介于 /iː/ 与 /e/ 之间。固定韵脚后替换首音，可以大幅提高识词速度。",
+            "examples": [
+              "sit /sɪt/：首音 /s/ 加 -it 韵脚。",
+              "pin /pɪn/：首音 /p/ 加 -in 韵脚。",
+              "lip /lɪp/：把 -ip 当作韵脚整体识别，再确认首音 /l/。"
+            ],
+            "options": [
+              "/ɪp/",
+              "/ɒt/",
+              "/ɒp/",
+              "/ɒɡ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "short-o-cvc",
+        "title": "短 o：CVC 拼读与 -ot、-op、-og 词族",
+        "cards": [
+          {
+            "id": "phonics/short-o-cvc/ot%3A%2F%C9%92t%2F",
+            "title": "ot → /ɒt/",
+            "prompt": "在单词 hot 中，拼写 ot 表示哪个音？",
+            "answer": "/ɒt/",
+            "study_hint": "认识短元音 o，对比 -ot、-op、-og 韵脚的词尾变化。",
+            "explanation": "首音 /h/ 加 -ot 韵脚。\n英式英语中短 o 读短促圆唇的 /ɒ/（美式常略微扁平偏向 /ɑː/）。在 hot、top 这类闭音节词中，元音保持短促。",
+            "examples": [
+              "hot /hɒt/：首音 /h/ 加 -ot 韵脚。",
+              "top /tɒp/：短 o 相同，词尾换为闭唇爆破音 /p/。",
+              "dog /dɒɡ/：-og 词族，词尾保持浊音 /ɡ/。"
+            ],
+            "options": [
+              "/ɒt/",
+              "/ɒp/",
+              "/ɒɡ/",
+              "/e/"
+            ]
+          },
+          {
+            "id": "phonics/short-o-cvc/op%3A%2F%C9%92p%2F",
+            "title": "op → /ɒp/",
+            "prompt": "在单词 top 中，拼写 op 表示哪个音？",
+            "answer": "/ɒp/",
+            "study_hint": "认识短元音 o，对比 -ot、-op、-og 韵脚的词尾变化。",
+            "explanation": "短 o 相同，词尾换为闭唇爆破音 /p/。\n英式英语中短 o 读短促圆唇的 /ɒ/（美式常略微扁平偏向 /ɑː/）。在 hot、top 这类闭音节词中，元音保持短促。",
+            "examples": [
+              "hot /hɒt/：首音 /h/ 加 -ot 韵脚。",
+              "top /tɒp/：短 o 相同，词尾换为闭唇爆破音 /p/。",
+              "dog /dɒɡ/：-og 词族，词尾保持浊音 /ɡ/。"
+            ],
+            "options": [
+              "/ɒp/",
+              "/ɒɡ/",
+              "/e/",
+              "/et/"
+            ]
+          },
+          {
+            "id": "phonics/short-o-cvc/og%3A%2F%C9%92%C9%A1%2F",
+            "title": "og → /ɒɡ/",
+            "prompt": "在单词 dog 中，拼写 og 表示哪个音？",
+            "answer": "/ɒɡ/",
+            "study_hint": "认识短元音 o，对比 -ot、-op、-og 韵脚的词尾变化。",
+            "explanation": "-og 词族，词尾保持浊音 /ɡ/。\n英式英语中短 o 读短促圆唇的 /ɒ/（美式常略微扁平偏向 /ɑː/）。在 hot、top 这类闭音节词中，元音保持短促。",
+            "examples": [
+              "hot /hɒt/：首音 /h/ 加 -ot 韵脚。",
+              "top /tɒp/：短 o 相同，词尾换为闭唇爆破音 /p/。",
+              "dog /dɒɡ/：-og 词族，词尾保持浊音 /ɡ/。"
+            ],
+            "options": [
+              "/ɒɡ/",
+              "/e/",
+              "/et/",
+              "/en/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "short-e-cvc",
+        "title": "短 e：CVC 拼读与 -et、-en、-ed 词族",
+        "cards": [
+          {
+            "id": "phonics/short-e-cvc/e%3A%2Fe%2F",
+            "title": "e → /e/",
+            "prompt": "在单词 bed 中，拼写 e 表示哪个音？",
+            "answer": "/e/",
+            "study_hint": "对比 /e/ 与其他短元音口型，练习 -et、-en 常见押韵短词。",
+            "explanation": "e 在闭音节中读短 /e/。\n短 e 读 /e/，口型比 /æ/ 小，嘴角自然向两边放松展开。在 bed、pet、ten 中中间元音都保持稳定短促。",
+            "examples": [
+              "bed /bed/：e 在闭音节中读短 /e/。",
+              "pet /pet/：首音 /p/ 加 -et 韵脚。",
+              "ten /ten/：-en 词族高频词，舌尖顶齿龈出鼻音 /n/。"
+            ],
+            "options": [
+              "/e/",
+              "/et/",
+              "/en/",
+              "/ʌn/"
+            ]
+          },
+          {
+            "id": "phonics/short-e-cvc/et%3A%2Fet%2F",
+            "title": "et → /et/",
+            "prompt": "在单词 pet 中，拼写 et 表示哪个音？",
+            "answer": "/et/",
+            "study_hint": "对比 /e/ 与其他短元音口型，练习 -et、-en 常见押韵短词。",
+            "explanation": "首音 /p/ 加 -et 韵脚。\n短 e 读 /e/，口型比 /æ/ 小，嘴角自然向两边放松展开。在 bed、pet、ten 中中间元音都保持稳定短促。",
+            "examples": [
+              "bed /bed/：e 在闭音节中读短 /e/。",
+              "pet /pet/：首音 /p/ 加 -et 韵脚。",
+              "ten /ten/：-en 词族高频词，舌尖顶齿龈出鼻音 /n/。"
+            ],
+            "options": [
+              "/et/",
+              "/en/",
+              "/ʌn/",
+              "/ʌp/"
+            ]
+          },
+          {
+            "id": "phonics/short-e-cvc/en%3A%2Fen%2F",
+            "title": "en → /en/",
+            "prompt": "在单词 ten 中，拼写 en 表示哪个音？",
+            "answer": "/en/",
+            "study_hint": "对比 /e/ 与其他短元音口型，练习 -et、-en 常见押韵短词。",
+            "explanation": "-en 词族高频词，舌尖顶齿龈出鼻音 /n/。\n短 e 读 /e/，口型比 /æ/ 小，嘴角自然向两边放松展开。在 bed、pet、ten 中中间元音都保持稳定短促。",
+            "examples": [
+              "bed /bed/：e 在闭音节中读短 /e/。",
+              "pet /pet/：首音 /p/ 加 -et 韵脚。",
+              "ten /ten/：-en 词族高频词，舌尖顶齿龈出鼻音 /n/。"
+            ],
+            "options": [
+              "/en/",
+              "/ʌn/",
+              "/ʌp/",
+              "/ʌɡ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "short-u-cvc",
+        "title": "短 u：CVC 拼读与 -ut、-un、-ug 词族",
+        "cards": [
+          {
+            "id": "phonics/short-u-cvc/un%3A%2F%CA%8Cn%2F",
+            "title": "un → /ʌn/",
+            "prompt": "在单词 sun 中，拼写 un 表示哪个音？",
+            "answer": "/ʌn/",
+            "study_hint": "稳定读出口腔中央放松的短元音 /ʌ/，结合词族巩固拼读。",
+            "explanation": "首音 /s/ 加 -un 韵脚。\n短 u 常见于 sun、cup 这类闭音节短词。口型放松微张，发音在口腔中部短促有力，不要读成字母 U 的名称 /juː/。",
+            "examples": [
+              "sun /sʌn/：首音 /s/ 加 -un 韵脚。",
+              "cup /kʌp/：c 在 u 前读 /k/，连接 -up 韵脚。",
+              "bug /bʌɡ/：-ug 词族，尾音舌根闭锁释放 /ɡ/。"
+            ],
+            "options": [
+              "/ʌn/",
+              "/ʌp/",
+              "/ʌɡ/",
+              "/eɪ/"
+            ]
+          },
+          {
+            "id": "phonics/short-u-cvc/up%3A%2F%CA%8Cp%2F",
+            "title": "up → /ʌp/",
+            "prompt": "在单词 cup 中，拼写 up 表示哪个音？",
+            "answer": "/ʌp/",
+            "study_hint": "稳定读出口腔中央放松的短元音 /ʌ/，结合词族巩固拼读。",
+            "explanation": "c 在 u 前读 /k/，连接 -up 韵脚。\n短 u 常见于 sun、cup 这类闭音节短词。口型放松微张，发音在口腔中部短促有力，不要读成字母 U 的名称 /juː/。",
+            "examples": [
+              "sun /sʌn/：首音 /s/ 加 -un 韵脚。",
+              "cup /kʌp/：c 在 u 前读 /k/，连接 -up 韵脚。",
+              "bug /bʌɡ/：-ug 词族，尾音舌根闭锁释放 /ɡ/。"
+            ],
+            "options": [
+              "/ʌp/",
+              "/ʌɡ/",
+              "/eɪ/",
+              "/aɪ/"
+            ]
+          },
+          {
+            "id": "phonics/short-u-cvc/ug%3A%2F%CA%8C%C9%A1%2F",
+            "title": "ug → /ʌɡ/",
+            "prompt": "在单词 bug 中，拼写 ug 表示哪个音？",
+            "answer": "/ʌɡ/",
+            "study_hint": "稳定读出口腔中央放松的短元音 /ʌ/，结合词族巩固拼读。",
+            "explanation": "-ug 词族，尾音舌根闭锁释放 /ɡ/。\n短 u 常见于 sun、cup 这类闭音节短词。口型放松微张，发音在口腔中部短促有力，不要读成字母 U 的名称 /juː/。",
+            "examples": [
+              "sun /sʌn/：首音 /s/ 加 -un 韵脚。",
+              "cup /kʌp/：c 在 u 前读 /k/，连接 -up 韵脚。",
+              "bug /bʌɡ/：-ug 词族，尾音舌根闭锁释放 /ɡ/。"
+            ],
+            "options": [
+              "/ʌɡ/",
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "consonants-and-ck",
+        "title": "基础辅音总览与词尾 -ck 规则",
+        "cards": [
+          {
+            "id": "phonics/consonants-and-ck/ck%3A%2Fk%2F",
+            "title": "ck → /k/",
+            "prompt": "在单词 duck 中，拼写 ck 表示哪个音？",
+            "answer": "/k/",
+            "study_hint": "掌握单辅音清晰发音要点，理解短元音后结尾 /k/ 写作 ck 的高频模式。",
+            "explanation": "短元音 /ʌ/ 之后，词尾 /k/ 写作双字母 ck。\n读辅音时要干净利落，避免在尾部拖出额外的 /ə/（如不要把 /b/ 念成“玻”）。短元音紧跟单音素 /k/ 结尾时，英语正字法高频使用 ck 拼写。",
+            "examples": [
+              "duck /dʌk/：短元音 /ʌ/ 之后，词尾 /k/ 写作双字母 ck。",
+              "big /bɪɡ/：双唇紧闭后短促爆破出 /b/，不带多余拖音。",
+              "van /væn/：上齿轻触下唇发振动摩擦音 /v/，与双唇音 /w/ 严格区分。"
+            ],
+            "options": [
+              "/k/",
+              "/b/",
+              "/v/",
+              "/ʃ/"
+            ]
+          },
+          {
+            "id": "phonics/consonants-and-ck/b%3A%2Fb%2F",
+            "title": "b → /b/",
+            "prompt": "在单词 big 中，拼写 b 表示哪个音？",
+            "answer": "/b/",
+            "study_hint": "掌握单辅音清晰发音要点，理解短元音后结尾 /k/ 写作 ck 的高频模式。",
+            "explanation": "双唇紧闭后短促爆破出 /b/，不带多余拖音。\n读辅音时要干净利落，避免在尾部拖出额外的 /ə/（如不要把 /b/ 念成“玻”）。短元音紧跟单音素 /k/ 结尾时，英语正字法高频使用 ck 拼写。",
+            "examples": [
+              "duck /dʌk/：短元音 /ʌ/ 之后，词尾 /k/ 写作双字母 ck。",
+              "big /bɪɡ/：双唇紧闭后短促爆破出 /b/，不带多余拖音。",
+              "van /væn/：上齿轻触下唇发振动摩擦音 /v/，与双唇音 /w/ 严格区分。"
+            ],
+            "options": [
+              "/b/",
+              "/v/",
+              "/ʃ/",
+              "/tʃ/"
+            ]
+          },
+          {
+            "id": "phonics/consonants-and-ck/v%3A%2Fv%2F",
+            "title": "v → /v/",
+            "prompt": "在单词 van 中，拼写 v 表示哪个音？",
+            "answer": "/v/",
+            "study_hint": "掌握单辅音清晰发音要点，理解短元音后结尾 /k/ 写作 ck 的高频模式。",
+            "explanation": "上齿轻触下唇发振动摩擦音 /v/，与双唇音 /w/ 严格区分。\n读辅音时要干净利落，避免在尾部拖出额外的 /ə/（如不要把 /b/ 念成“玻”）。短元音紧跟单音素 /k/ 结尾时，英语正字法高频使用 ck 拼写。",
+            "examples": [
+              "duck /dʌk/：短元音 /ʌ/ 之后，词尾 /k/ 写作双字母 ck。",
+              "big /bɪɡ/：双唇紧闭后短促爆破出 /b/，不带多余拖音。",
+              "van /væn/：上齿轻触下唇发振动摩擦音 /v/，与双唇音 /w/ 严格区分。"
+            ],
+            "options": [
+              "/v/",
+              "/ʃ/",
+              "/tʃ/",
+              "/θ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "consonant-digraphs",
+        "title": "辅音二合字母：sh、ch、th、ng",
+        "cards": [
+          {
+            "id": "phonics/consonant-digraphs/sh%3A%2F%CA%83%2F",
+            "title": "sh → /ʃ/",
+            "prompt": "在单词 ship 中，拼写 sh 表示哪个音？",
+            "answer": "/ʃ/",
+            "study_hint": "两个辅音字母组合在一起表示一个全新的单辅音音素。",
+            "explanation": "sh 两个字母合起来表示一个单音 /ʃ/。\n二合字母（Digraph）不是两个音连续读，而是一个独立声音。sh 读摩擦音 /ʃ/，ch 读破擦音 /tʃ/，th 分清音 /θ/ 与浊音 /ð/，ng 在词尾表鼻音 /ŋ/。",
+            "examples": [
+              "ship /ʃɪp/：sh 两个字母合起来表示一个单音 /ʃ/。",
+              "chip /tʃɪp/：ch 是先阻塞再摩擦释放的一个破擦音 /tʃ/。",
+              "thin /θɪn/：thin 的 th 舌尖在上下齿间，声带不振动。"
+            ],
+            "options": [
+              "/ʃ/",
+              "/tʃ/",
+              "/θ/",
+              "/bl/"
+            ]
+          },
+          {
+            "id": "phonics/consonant-digraphs/ch%3A%2Ft%CA%83%2F",
+            "title": "ch → /tʃ/",
+            "prompt": "在单词 chip 中，拼写 ch 表示哪个音？",
+            "answer": "/tʃ/",
+            "study_hint": "两个辅音字母组合在一起表示一个全新的单辅音音素。",
+            "explanation": "ch 是先阻塞再摩擦释放的一个破擦音 /tʃ/。\n二合字母（Digraph）不是两个音连续读，而是一个独立声音。sh 读摩擦音 /ʃ/，ch 读破擦音 /tʃ/，th 分清音 /θ/ 与浊音 /ð/，ng 在词尾表鼻音 /ŋ/。",
+            "examples": [
+              "ship /ʃɪp/：sh 两个字母合起来表示一个单音 /ʃ/。",
+              "chip /tʃɪp/：ch 是先阻塞再摩擦释放的一个破擦音 /tʃ/。",
+              "thin /θɪn/：thin 的 th 舌尖在上下齿间，声带不振动。"
+            ],
+            "options": [
+              "/tʃ/",
+              "/θ/",
+              "/bl/",
+              "/kl/"
+            ]
+          },
+          {
+            "id": "phonics/consonant-digraphs/th%3A%2F%CE%B8%2F",
+            "title": "th → /θ/",
+            "prompt": "在单词 thin 中，拼写 th 表示哪个音？",
+            "answer": "/θ/",
+            "study_hint": "两个辅音字母组合在一起表示一个全新的单辅音音素。",
+            "explanation": "thin 的 th 舌尖在上下齿间，声带不振动。\n二合字母（Digraph）不是两个音连续读，而是一个独立声音。sh 读摩擦音 /ʃ/，ch 读破擦音 /tʃ/，th 分清音 /θ/ 与浊音 /ð/，ng 在词尾表鼻音 /ŋ/。",
+            "examples": [
+              "ship /ʃɪp/：sh 两个字母合起来表示一个单音 /ʃ/。",
+              "chip /tʃɪp/：ch 是先阻塞再摩擦释放的一个破擦音 /tʃ/。",
+              "thin /θɪn/：thin 的 th 舌尖在上下齿间，声带不振动。"
+            ],
+            "options": [
+              "/θ/",
+              "/bl/",
+              "/kl/",
+              "/fl/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "initial-l-blends",
+        "title": "词首 L 辅音连缀：bl、cl、fl、gl、pl、sl",
+        "cards": [
+          {
+            "id": "phonics/initial-l-blends/bl%3A%2Fbl%2F",
+            "title": "bl → /bl/",
+            "prompt": "在单词 black 中，拼写 bl 表示哪个音？",
+            "answer": "/bl/",
+            "study_hint": "每个辅音都保留自己的发音，两个声音紧密贴合滑入后面的元音。",
+            "explanation": "b、l 各自发音并平滑连缀，随后接短 a 与 ck。\n辅音连缀（Blend）不是新声音。bl 中的 /b/ 和 /l/ 都要听见，发音时快速从前一个辅音滑动到 /l/，中间绝对不要插入多余的元音。",
+            "examples": [
+              "black /blæk/：b、l 各自发音并平滑连缀，随后接短 a 与 ck。",
+              "clap /klæp/：从舌根爆破 /k/ 迅速滑入舌尖音 /l/。",
+              "flag /flæɡ/：上齿唇音 /f/ 直接滑动到边音 /l/。"
+            ],
+            "options": [
+              "/bl/",
+              "/kl/",
+              "/fl/",
+              "/fr/"
+            ]
+          },
+          {
+            "id": "phonics/initial-l-blends/cl%3A%2Fkl%2F",
+            "title": "cl → /kl/",
+            "prompt": "在单词 clap 中，拼写 cl 表示哪个音？",
+            "answer": "/kl/",
+            "study_hint": "每个辅音都保留自己的发音，两个声音紧密贴合滑入后面的元音。",
+            "explanation": "从舌根爆破 /k/ 迅速滑入舌尖音 /l/。\n辅音连缀（Blend）不是新声音。bl 中的 /b/ 和 /l/ 都要听见，发音时快速从前一个辅音滑动到 /l/，中间绝对不要插入多余的元音。",
+            "examples": [
+              "black /blæk/：b、l 各自发音并平滑连缀，随后接短 a 与 ck。",
+              "clap /klæp/：从舌根爆破 /k/ 迅速滑入舌尖音 /l/。",
+              "flag /flæɡ/：上齿唇音 /f/ 直接滑动到边音 /l/。"
+            ],
+            "options": [
+              "/kl/",
+              "/fl/",
+              "/fr/",
+              "/ɡr/"
+            ]
+          },
+          {
+            "id": "phonics/initial-l-blends/fl%3A%2Ffl%2F",
+            "title": "fl → /fl/",
+            "prompt": "在单词 flag 中，拼写 fl 表示哪个音？",
+            "answer": "/fl/",
+            "study_hint": "每个辅音都保留自己的发音，两个声音紧密贴合滑入后面的元音。",
+            "explanation": "上齿唇音 /f/ 直接滑动到边音 /l/。\n辅音连缀（Blend）不是新声音。bl 中的 /b/ 和 /l/ 都要听见，发音时快速从前一个辅音滑动到 /l/，中间绝对不要插入多余的元音。",
+            "examples": [
+              "black /blæk/：b、l 各自发音并平滑连缀，随后接短 a 与 ck。",
+              "clap /klæp/：从舌根爆破 /k/ 迅速滑入舌尖音 /l/。",
+              "flag /flæɡ/：上齿唇音 /f/ 直接滑动到边音 /l/。"
+            ],
+            "options": [
+              "/fl/",
+              "/fr/",
+              "/ɡr/",
+              "/tr/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "initial-r-blends",
+        "title": "词首 R 辅音连缀：br、cr、dr、fr、gr、tr",
+        "cards": [
+          {
+            "id": "phonics/initial-r-blends/fr%3A%2Ffr%2F",
+            "title": "fr → /fr/",
+            "prompt": "在单词 frog 中，拼写 fr 表示哪个音？",
+            "answer": "/fr/",
+            "study_hint": "把词首辅音与 /r/ 快速接合，舌尖向硬腭卷起不触碰口腔。",
+            "explanation": "f 与 r 连续出现，各自清晰发音。\nbr、gr、tr 中的两个辅音都能听见。英语 /r/ 发音时舌尖后缩隆起，不触碰齿龈；先轻短发出首辅音，紧接着顺畅带出 /r/。",
+            "examples": [
+              "frog /frɒɡ/：f 与 r 连续出现，各自清晰发音。",
+              "grin /ɡrɪn/：从浊辅音 /ɡ/ 平滑进入 /r/ 和短 i。",
+              "tree /triː/：辅音连缀 tr 后面顺畅连接长元音 /iː/。"
+            ],
+            "options": [
+              "/fr/",
+              "/ɡr/",
+              "/tr/",
+              "/st/"
+            ]
+          },
+          {
+            "id": "phonics/initial-r-blends/gr%3A%2F%C9%A1r%2F",
+            "title": "gr → /ɡr/",
+            "prompt": "在单词 grin 中，拼写 gr 表示哪个音？",
+            "answer": "/ɡr/",
+            "study_hint": "把词首辅音与 /r/ 快速接合，舌尖向硬腭卷起不触碰口腔。",
+            "explanation": "从浊辅音 /ɡ/ 平滑进入 /r/ 和短 i。\nbr、gr、tr 中的两个辅音都能听见。英语 /r/ 发音时舌尖后缩隆起，不触碰齿龈；先轻短发出首辅音，紧接着顺畅带出 /r/。",
+            "examples": [
+              "frog /frɒɡ/：f 与 r 连续出现，各自清晰发音。",
+              "grin /ɡrɪn/：从浊辅音 /ɡ/ 平滑进入 /r/ 和短 i。",
+              "tree /triː/：辅音连缀 tr 后面顺畅连接长元音 /iː/。"
+            ],
+            "options": [
+              "/ɡr/",
+              "/tr/",
+              "/st/",
+              "/sw/"
+            ]
+          },
+          {
+            "id": "phonics/initial-r-blends/tr%3A%2Ftr%2F",
+            "title": "tr → /tr/",
+            "prompt": "在单词 tree 中，拼写 tr 表示哪个音？",
+            "answer": "/tr/",
+            "study_hint": "把词首辅音与 /r/ 快速接合，舌尖向硬腭卷起不触碰口腔。",
+            "explanation": "辅音连缀 tr 后面顺畅连接长元音 /iː/。\nbr、gr、tr 中的两个辅音都能听见。英语 /r/ 发音时舌尖后缩隆起，不触碰齿龈；先轻短发出首辅音，紧接着顺畅带出 /r/。",
+            "examples": [
+              "frog /frɒɡ/：f 与 r 连续出现，各自清晰发音。",
+              "grin /ɡrɪn/：从浊辅音 /ɡ/ 平滑进入 /r/ 和短 i。",
+              "tree /triː/：辅音连缀 tr 后面顺畅连接长元音 /iː/。"
+            ],
+            "options": [
+              "/tr/",
+              "/st/",
+              "/sw/",
+              "/kw/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "initial-s-and-other-blends",
+        "title": "词首 S 连缀与特殊连缀：sp、st、sk、sw、qu、tw",
+        "cards": [
+          {
+            "id": "phonics/initial-s-and-other-blends/st%3A%2Fst%2F",
+            "title": "st → /st/",
+            "prompt": "在单词 stop 中，拼写 st 表示哪个音？",
+            "answer": "/st/",
+            "study_hint": "读清气流音 /s/ 后直接启动辅音，避免在词首增加多余元音。",
+            "explanation": "起始的 s、t 各自发音，连续滑出。\n读 stop 时直接从 /s/ 开始，不要在前面加音读成“额-stop”。qu 通常代表 /kw/ 两个辅音的连缀，按双辅音处理即可。",
+            "examples": [
+              "stop /stɒp/：起始的 s、t 各自发音，连续滑出。",
+              "swim /swɪm/：圆唇滑音 /w/ 紧随摩擦音 /s/。",
+              "quit /kwɪt/：qu 对应 /kw/ 辅音连缀，随后接短 i。"
+            ],
+            "options": [
+              "/st/",
+              "/sw/",
+              "/kw/",
+              "/nd/"
+            ]
+          },
+          {
+            "id": "phonics/initial-s-and-other-blends/sw%3A%2Fsw%2F",
+            "title": "sw → /sw/",
+            "prompt": "在单词 swim 中，拼写 sw 表示哪个音？",
+            "answer": "/sw/",
+            "study_hint": "读清气流音 /s/ 后直接启动辅音，避免在词首增加多余元音。",
+            "explanation": "圆唇滑音 /w/ 紧随摩擦音 /s/。\n读 stop 时直接从 /s/ 开始，不要在前面加音读成“额-stop”。qu 通常代表 /kw/ 两个辅音的连缀，按双辅音处理即可。",
+            "examples": [
+              "stop /stɒp/：起始的 s、t 各自发音，连续滑出。",
+              "swim /swɪm/：圆唇滑音 /w/ 紧随摩擦音 /s/。",
+              "quit /kwɪt/：qu 对应 /kw/ 辅音连缀，随后接短 i。"
+            ],
+            "options": [
+              "/sw/",
+              "/kw/",
+              "/nd/",
+              "/mp/"
+            ]
+          },
+          {
+            "id": "phonics/initial-s-and-other-blends/qu%3A%2Fkw%2F",
+            "title": "qu → /kw/",
+            "prompt": "在单词 quit 中，拼写 qu 表示哪个音？",
+            "answer": "/kw/",
+            "study_hint": "读清气流音 /s/ 后直接启动辅音，避免在词首增加多余元音。",
+            "explanation": "qu 对应 /kw/ 辅音连缀，随后接短 i。\n读 stop 时直接从 /s/ 开始，不要在前面加音读成“额-stop”。qu 通常代表 /kw/ 两个辅音的连缀，按双辅音处理即可。",
+            "examples": [
+              "stop /stɒp/：起始的 s、t 各自发音，连续滑出。",
+              "swim /swɪm/：圆唇滑音 /w/ 紧随摩擦音 /s/。",
+              "quit /kwɪt/：qu 对应 /kw/ 辅音连缀，随后接短 i。"
+            ],
+            "options": [
+              "/kw/",
+              "/nd/",
+              "/mp/",
+              "/str/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "final-clusters-and-triple-blends",
+        "title": "词尾连缀与三辅音连缀：-nd、-mp 与 scr-、spl-、str-",
+        "cards": [
+          {
+            "id": "phonics/final-clusters-and-triple-blends/nd%3A%2Fnd%2F",
+            "title": "nd → /nd/",
+            "prompt": "在单词 hand 中，拼写 nd 表示哪个音？",
+            "answer": "/nd/",
+            "study_hint": "读清词尾辅音群防止吞音，并掌握三辅音连缀的顺畅过渡。",
+            "explanation": "元音后的 n 与 d 两个声音都要清晰交代。\n词尾辅音群（如 hand 中的 nd）容易被母语习惯吞掉，必须逐音清晰收尾。三辅音连缀可看作 s + 已熟悉的连缀（s + tr = str），逐步减少停顿。",
+            "examples": [
+              "hand /hænd/：元音后的 n 与 d 两个声音都要清晰交代。",
+              "lamp /læmp/：闭唇鼻音 /m/ 与清爆破音 /p/ 连缀收尾。",
+              "strap /stræp/：词首依次含 /s/、/t/、/r/ 三个连续辅音。"
+            ],
+            "options": [
+              "/nd/",
+              "/mp/",
+              "/str/",
+              "/s/"
+            ]
+          },
+          {
+            "id": "phonics/final-clusters-and-triple-blends/mp%3A%2Fmp%2F",
+            "title": "mp → /mp/",
+            "prompt": "在单词 lamp 中，拼写 mp 表示哪个音？",
+            "answer": "/mp/",
+            "study_hint": "读清词尾辅音群防止吞音，并掌握三辅音连缀的顺畅过渡。",
+            "explanation": "闭唇鼻音 /m/ 与清爆破音 /p/ 连缀收尾。\n词尾辅音群（如 hand 中的 nd）容易被母语习惯吞掉，必须逐音清晰收尾。三辅音连缀可看作 s + 已熟悉的连缀（s + tr = str），逐步减少停顿。",
+            "examples": [
+              "hand /hænd/：元音后的 n 与 d 两个声音都要清晰交代。",
+              "lamp /læmp/：闭唇鼻音 /m/ 与清爆破音 /p/ 连缀收尾。",
+              "strap /stræp/：词首依次含 /s/、/t/、/r/ 三个连续辅音。"
+            ],
+            "options": [
+              "/mp/",
+              "/str/",
+              "/s/",
+              "/dʒ/"
+            ]
+          },
+          {
+            "id": "phonics/final-clusters-and-triple-blends/str%3A%2Fstr%2F",
+            "title": "str → /str/",
+            "prompt": "在单词 strap 中，拼写 str 表示哪个音？",
+            "answer": "/str/",
+            "study_hint": "读清词尾辅音群防止吞音，并掌握三辅音连缀的顺畅过渡。",
+            "explanation": "词首依次含 /s/、/t/、/r/ 三个连续辅音。\n词尾辅音群（如 hand 中的 nd）容易被母语习惯吞掉，必须逐音清晰收尾。三辅音连缀可看作 s + 已熟悉的连缀（s + tr = str），逐步减少停顿。",
+            "examples": [
+              "hand /hænd/：元音后的 n 与 d 两个声音都要清晰交代。",
+              "lamp /læmp/：闭唇鼻音 /m/ 与清爆破音 /p/ 连缀收尾。",
+              "strap /stræp/：词首依次含 /s/、/t/、/r/ 三个连续辅音。"
+            ],
+            "options": [
+              "/str/",
+              "/s/",
+              "/dʒ/",
+              "/j/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "silent-magic-e",
+        "title": "Magic E 规则：无声词尾 -e 唤醒长元音",
+        "cards": [
+          {
+            "id": "phonics/silent-magic-e/a_e%3A%2Fe%C9%AA%2F",
+            "title": "a_e → /eɪ/",
+            "prompt": "在单词 make 中，拼写 a_e 表示哪个音？",
+            "answer": "/eɪ/",
+            "study_hint": "词尾不发音的 e 让前面的元音字母发出自己的字母名称音（长元音）。",
+            "explanation": "a_e 隔着辅音合起来表示长音 /eɪ/，末尾 e 不发音。\n在 a_e、i_e、o_e、u_e 模式中，词尾 e 保持静音，但改变了前面元音的发音。对比 cap -> cape, hop -> hope，长元音就是字母本身的读音。\nMagic E 规律性极强；遇到少数高频历史词（如 have、come）需结合词典特殊标记。",
+            "examples": [
+              "make /meɪk/：a_e 隔着辅音合起来表示长音 /eɪ/，末尾 e 不发音。",
+              "time /taɪm/：i_e 模式让中间元音读出字母名称 /aɪ/。",
+              "home /həʊm/：o_e 模式让元音读出长音 /əʊ/（美式 /oʊ/）。"
+            ],
+            "options": [
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/"
+            ]
+          },
+          {
+            "id": "phonics/silent-magic-e/i_e%3A%2Fa%C9%AA%2F",
+            "title": "i_e → /aɪ/",
+            "prompt": "在单词 time 中，拼写 i_e 表示哪个音？",
+            "answer": "/aɪ/",
+            "study_hint": "词尾不发音的 e 让前面的元音字母发出自己的字母名称音（长元音）。",
+            "explanation": "i_e 模式让中间元音读出字母名称 /aɪ/。\n在 a_e、i_e、o_e、u_e 模式中，词尾 e 保持静音，但改变了前面元音的发音。对比 cap -> cape, hop -> hope，长元音就是字母本身的读音。\nMagic E 规律性极强；遇到少数高频历史词（如 have、come）需结合词典特殊标记。",
+            "examples": [
+              "make /meɪk/：a_e 隔着辅音合起来表示长音 /eɪ/，末尾 e 不发音。",
+              "time /taɪm/：i_e 模式让中间元音读出字母名称 /aɪ/。",
+              "home /həʊm/：o_e 模式让元音读出长音 /əʊ/（美式 /oʊ/）。"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          },
+          {
+            "id": "phonics/silent-magic-e/o_e%3A%2F%C9%99%CA%8A%2F",
+            "title": "o_e → /əʊ/",
+            "prompt": "在单词 home 中，拼写 o_e 表示哪个音？",
+            "answer": "/əʊ/",
+            "study_hint": "词尾不发音的 e 让前面的元音字母发出自己的字母名称音（长元音）。",
+            "explanation": "o_e 模式让元音读出长音 /əʊ/（美式 /oʊ/）。\n在 a_e、i_e、o_e、u_e 模式中，词尾 e 保持静音，但改变了前面元音的发音。对比 cap -> cape, hop -> hope，长元音就是字母本身的读音。\nMagic E 规律性极强；遇到少数高频历史词（如 have、come）需结合词典特殊标记。",
+            "examples": [
+              "make /meɪk/：a_e 隔着辅音合起来表示长音 /eɪ/，末尾 e 不发音。",
+              "time /taɪm/：i_e 模式让中间元音读出字母名称 /aɪ/。",
+              "home /həʊm/：o_e 模式让元音读出长音 /əʊ/（美式 /oʊ/）。"
+            ],
+            "options": [
+              "/əʊ/",
+              "/iː/",
+              "/juː/",
+              "/uː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "long-a-spellings",
+        "title": "长 A /eɪ/ 拼写体系：a_e、ai、ay",
+        "cards": [
+          {
+            "id": "phonics/long-a-spellings/a_e%3A%2Fe%C9%AA%2F",
+            "title": "a_e → /eɪ/",
+            "prompt": "在单词 cake 中，拼写 a_e 表示哪个音？",
+            "answer": "/eɪ/",
+            "study_hint": "同一个声音 /eɪ/ 在词的不同位置拥有稳定的拼写偏好。",
+            "explanation": "词中出现长 A，配合词尾无声 e 构成 a_e。\n听见长音 /eɪ/ 时：词尾常用 ay（如 day、play）；词中常用 ai（如 rain、wait）或分离双字母 a_e（如 cake、make）。位置是选择拼写的核心线索。",
+            "examples": [
+              "cake /keɪk/：词中出现长 A，配合词尾无声 e 构成 a_e。",
+              "rain /reɪn/：词中长 A 常使用元音组合 ai。",
+              "day /deɪ/：词尾长 A 几乎统一采用 ay 拼写。"
+            ],
+            "options": [
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/"
+            ]
+          },
+          {
+            "id": "phonics/long-a-spellings/ai%3A%2Fe%C9%AA%2F",
+            "title": "ai → /eɪ/",
+            "prompt": "在单词 rain 中，拼写 ai 表示哪个音？",
+            "answer": "/eɪ/",
+            "study_hint": "同一个声音 /eɪ/ 在词的不同位置拥有稳定的拼写偏好。",
+            "explanation": "词中长 A 常使用元音组合 ai。\n听见长音 /eɪ/ 时：词尾常用 ay（如 day、play）；词中常用 ai（如 rain、wait）或分离双字母 a_e（如 cake、make）。位置是选择拼写的核心线索。",
+            "examples": [
+              "cake /keɪk/：词中出现长 A，配合词尾无声 e 构成 a_e。",
+              "rain /reɪn/：词中长 A 常使用元音组合 ai。",
+              "day /deɪ/：词尾长 A 几乎统一采用 ay 拼写。"
+            ],
+            "options": [
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/"
+            ]
+          },
+          {
+            "id": "phonics/long-a-spellings/ay%3A%2Fe%C9%AA%2F",
+            "title": "ay → /eɪ/",
+            "prompt": "在单词 day 中，拼写 ay 表示哪个音？",
+            "answer": "/eɪ/",
+            "study_hint": "同一个声音 /eɪ/ 在词的不同位置拥有稳定的拼写偏好。",
+            "explanation": "词尾长 A 几乎统一采用 ay 拼写。\n听见长音 /eɪ/ 时：词尾常用 ay（如 day、play）；词中常用 ai（如 rain、wait）或分离双字母 a_e（如 cake、make）。位置是选择拼写的核心线索。",
+            "examples": [
+              "cake /keɪk/：词中出现长 A，配合词尾无声 e 构成 a_e。",
+              "rain /reɪn/：词中长 A 常使用元音组合 ai。",
+              "day /deɪ/：词尾长 A 几乎统一采用 ay 拼写。"
+            ],
+            "options": [
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "long-e-spellings",
+        "title": "长 E /iː/ 拼写体系：ee、ea、e_e",
+        "cards": [
+          {
+            "id": "phonics/long-e-spellings/ee%3A%2Fi%CB%90%2F",
+            "title": "ee → /iː/",
+            "prompt": "在单词 see 中，拼写 ee 表示哪个音？",
+            "answer": "/iː/",
+            "study_hint": "掌握 ee 与 ea 的长音 /iː/，注意 ea 在部分常见词中的多音现象。",
+            "explanation": "ee 两个字母极为稳定地表示 /iː/。\nee 在任何位置都极稳定地发长元音 /iː/；ea 也普遍表示 /iː/，但在少数词（如 head、bread）中读短 /e/。分离双字母 e_e 见于 these。",
+            "examples": [
+              "see /siː/：ee 两个字母极为稳定地表示 /iː/。",
+              "team /tiːm/：ea 在词中常读长元音 /iː/。",
+              "these /ðiːz/：e_e 分离双字母模式，末尾 e 促使前面读 /iː/。"
+            ],
+            "options": [
+              "/iː/",
+              "/juː/",
+              "/uː/",
+              "/ɑː/"
+            ]
+          },
+          {
+            "id": "phonics/long-e-spellings/ea%3A%2Fi%CB%90%2F",
+            "title": "ea → /iː/",
+            "prompt": "在单词 team 中，拼写 ea 表示哪个音？",
+            "answer": "/iː/",
+            "study_hint": "掌握 ee 与 ea 的长音 /iː/，注意 ea 在部分常见词中的多音现象。",
+            "explanation": "ea 在词中常读长元音 /iː/。\nee 在任何位置都极稳定地发长元音 /iː/；ea 也普遍表示 /iː/，但在少数词（如 head、bread）中读短 /e/。分离双字母 e_e 见于 these。",
+            "examples": [
+              "see /siː/：ee 两个字母极为稳定地表示 /iː/。",
+              "team /tiːm/：ea 在词中常读长元音 /iː/。",
+              "these /ðiːz/：e_e 分离双字母模式，末尾 e 促使前面读 /iː/。"
+            ],
+            "options": [
+              "/iː/",
+              "/juː/",
+              "/uː/",
+              "/ɑː/"
+            ]
+          },
+          {
+            "id": "phonics/long-e-spellings/e_e%3A%2Fi%CB%90%2F",
+            "title": "e_e → /iː/",
+            "prompt": "在单词 these 中，拼写 e_e 表示哪个音？",
+            "answer": "/iː/",
+            "study_hint": "掌握 ee 与 ea 的长音 /iː/，注意 ea 在部分常见词中的多音现象。",
+            "explanation": "e_e 分离双字母模式，末尾 e 促使前面读 /iː/。\nee 在任何位置都极稳定地发长元音 /iː/；ea 也普遍表示 /iː/，但在少数词（如 head、bread）中读短 /e/。分离双字母 e_e 见于 these。",
+            "examples": [
+              "see /siː/：ee 两个字母极为稳定地表示 /iː/。",
+              "team /tiːm/：ea 在词中常读长元音 /iː/。",
+              "these /ðiːz/：e_e 分离双字母模式，末尾 e 促使前面读 /iː/。"
+            ],
+            "options": [
+              "/iː/",
+              "/juː/",
+              "/uː/",
+              "/ɑː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "long-i-spellings",
+        "title": "长 I /aɪ/ 拼写体系：i_e、igh、-y、ie",
+        "cards": [
+          {
+            "id": "phonics/long-i-spellings/i_e%3A%2Fa%C9%AA%2F",
+            "title": "i_e → /aɪ/",
+            "prompt": "在单词 time 中，拼写 i_e 表示哪个音？",
+            "answer": "/aɪ/",
+            "study_hint": "对比词尾 -y、词中 igh 与 i_e，形成长 I 声音拼写映射图。",
+            "explanation": "i_e 分离双字母模式表示长音 /aɪ/。\n短单音节词词尾常写成 y（如 fly、my）；词中常写成 i_e（如 time）或 igh（如 night、light）；ie 在词尾也见于 pie、tie。",
+            "examples": [
+              "time /taɪm/：i_e 分离双字母模式表示长音 /aɪ/。",
+              "night /naɪt/：igh 三合字素整体对应一个长元音 /aɪ/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读 /aɪ/。"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          },
+          {
+            "id": "phonics/long-i-spellings/igh%3A%2Fa%C9%AA%2F",
+            "title": "igh → /aɪ/",
+            "prompt": "在单词 night 中，拼写 igh 表示哪个音？",
+            "answer": "/aɪ/",
+            "study_hint": "对比词尾 -y、词中 igh 与 i_e，形成长 I 声音拼写映射图。",
+            "explanation": "igh 三合字素整体对应一个长元音 /aɪ/。\n短单音节词词尾常写成 y（如 fly、my）；词中常写成 i_e（如 time）或 igh（如 night、light）；ie 在词尾也见于 pie、tie。",
+            "examples": [
+              "time /taɪm/：i_e 分离双字母模式表示长音 /aɪ/。",
+              "night /naɪt/：igh 三合字素整体对应一个长元音 /aɪ/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读 /aɪ/。"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          },
+          {
+            "id": "phonics/long-i-spellings/y%3A%2Fa%C9%AA%2F",
+            "title": "y → /aɪ/",
+            "prompt": "在单词 fly 中，拼写 y 表示哪个音？",
+            "answer": "/aɪ/",
+            "study_hint": "对比词尾 -y、词中 igh 与 i_e，形成长 I 声音拼写映射图。",
+            "explanation": "单音节词词尾 y 充当元音读 /aɪ/。\n短单音节词词尾常写成 y（如 fly、my）；词中常写成 i_e（如 time）或 igh（如 night、light）；ie 在词尾也见于 pie、tie。",
+            "examples": [
+              "time /taɪm/：i_e 分离双字母模式表示长音 /aɪ/。",
+              "night /naɪt/：igh 三合字素整体对应一个长元音 /aɪ/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读 /aɪ/。"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "long-o-spellings",
+        "title": "长 O /əʊ/ 拼写体系：o_e、oa、ow",
+        "cards": [
+          {
+            "id": "phonics/long-o-spellings/o_e%3A%2F%C9%99%CA%8A%2F",
+            "title": "o_e → /əʊ/",
+            "prompt": "在单词 home 中，拼写 o_e 表示哪个音？",
+            "answer": "/əʊ/",
+            "study_hint": "区分词中常见 oa、词尾常见 ow 与相对开音节 o_e。",
+            "explanation": "o_e 形成长元音模式。\n英式 /əʊ/（美式 /oʊ/）在词中多用 oa（如 boat、road）或 o_e（如 home）；在词尾则高频使用 ow（如 snow、grow）。注意 ow 也可能发双元音 /aʊ/。",
+            "examples": [
+              "home /həʊm/：o_e 形成长元音模式。",
+              "road /rəʊd/：oa 两个字母在词中表示长元音。",
+              "snow /snəʊ/：词尾 ow 在 snow 中表示长音 /əʊ/。"
+            ],
+            "options": [
+              "/əʊ/",
+              "/iː/",
+              "/juː/",
+              "/uː/"
+            ]
+          },
+          {
+            "id": "phonics/long-o-spellings/oa%3A%2F%C9%99%CA%8A%2F",
+            "title": "oa → /əʊ/",
+            "prompt": "在单词 road 中，拼写 oa 表示哪个音？",
+            "answer": "/əʊ/",
+            "study_hint": "区分词中常见 oa、词尾常见 ow 与相对开音节 o_e。",
+            "explanation": "oa 两个字母在词中表示长元音。\n英式 /əʊ/（美式 /oʊ/）在词中多用 oa（如 boat、road）或 o_e（如 home）；在词尾则高频使用 ow（如 snow、grow）。注意 ow 也可能发双元音 /aʊ/。",
+            "examples": [
+              "home /həʊm/：o_e 形成长元音模式。",
+              "road /rəʊd/：oa 两个字母在词中表示长元音。",
+              "snow /snəʊ/：词尾 ow 在 snow 中表示长音 /əʊ/。"
+            ],
+            "options": [
+              "/əʊ/",
+              "/iː/",
+              "/juː/",
+              "/uː/"
+            ]
+          },
+          {
+            "id": "phonics/long-o-spellings/ow%3A%2F%C9%99%CA%8A%2F",
+            "title": "ow → /əʊ/",
+            "prompt": "在单词 snow 中，拼写 ow 表示哪个音？",
+            "answer": "/əʊ/",
+            "study_hint": "区分词中常见 oa、词尾常见 ow 与相对开音节 o_e。",
+            "explanation": "词尾 ow 在 snow 中表示长音 /əʊ/。\n英式 /əʊ/（美式 /oʊ/）在词中多用 oa（如 boat、road）或 o_e（如 home）；在词尾则高频使用 ow（如 snow、grow）。注意 ow 也可能发双元音 /aʊ/。",
+            "examples": [
+              "home /həʊm/：o_e 形成长元音模式。",
+              "road /rəʊd/：oa 两个字母在词中表示长元音。",
+              "snow /snəʊ/：词尾 ow 在 snow 中表示长音 /əʊ/。"
+            ],
+            "options": [
+              "/əʊ/",
+              "/iː/",
+              "/juː/",
+              "/uː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "long-u-spellings",
+        "title": "长 U 两种读音：/juː/ 与 /uː/（u_e、oo、ue、ew）",
+        "cards": [
+          {
+            "id": "phonics/long-u-spellings/u_e%3A%2Fju%CB%90%2F",
+            "title": "u_e → /juː/",
+            "prompt": "在单词 cube 中，拼写 u_e 表示哪个音？",
+            "answer": "/juː/",
+            "study_hint": "辨析长 U 带滑音的 /juː/ 与纯长音 /uː/ 的对应字母拼写。",
+            "explanation": "u_e 呈现带 /j/ 起始滑音的长 U。\n长 U 有两种常见变体：带滑音的 /juː/（如 cube, new, cue）和不带滑音的纯长音 /uː/（如 moon, blue, flute）。在不同辅音环境和英美口音中略有差别。\n在 /t/、/d/、/n/ 等辅音后，美式英语普遍倾向于省略 /j/ 滑音（如 new 读 /nuː/）。",
+            "examples": [
+              "cube /kjuːb/：u_e 呈现带 /j/ 起始滑音的长 U。",
+              "moon /muːn/：oo 呈现纯长元音 /uː/。",
+              "blue /bluː/：词尾 ue 读纯长元音 /uː/。"
+            ],
+            "options": [
+              "/juː/",
+              "/uː/",
+              "/ɑː/",
+              "/ɔː/"
+            ]
+          },
+          {
+            "id": "phonics/long-u-spellings/oo%3A%2Fu%CB%90%2F",
+            "title": "oo → /uː/",
+            "prompt": "在单词 moon 中，拼写 oo 表示哪个音？",
+            "answer": "/uː/",
+            "study_hint": "辨析长 U 带滑音的 /juː/ 与纯长音 /uː/ 的对应字母拼写。",
+            "explanation": "oo 呈现纯长元音 /uː/。\n长 U 有两种常见变体：带滑音的 /juː/（如 cube, new, cue）和不带滑音的纯长音 /uː/（如 moon, blue, flute）。在不同辅音环境和英美口音中略有差别。\n在 /t/、/d/、/n/ 等辅音后，美式英语普遍倾向于省略 /j/ 滑音（如 new 读 /nuː/）。",
+            "examples": [
+              "cube /kjuːb/：u_e 呈现带 /j/ 起始滑音的长 U。",
+              "moon /muːn/：oo 呈现纯长元音 /uː/。",
+              "blue /bluː/：词尾 ue 读纯长元音 /uː/。"
+            ],
+            "options": [
+              "/uː/",
+              "/ɑː/",
+              "/ɔː/",
+              "/ɜː/"
+            ]
+          },
+          {
+            "id": "phonics/long-u-spellings/ue%3A%2Fu%CB%90%2F",
+            "title": "ue → /uː/",
+            "prompt": "在单词 blue 中，拼写 ue 表示哪个音？",
+            "answer": "/uː/",
+            "study_hint": "辨析长 U 带滑音的 /juː/ 与纯长音 /uː/ 的对应字母拼写。",
+            "explanation": "词尾 ue 读纯长元音 /uː/。\n长 U 有两种常见变体：带滑音的 /juː/（如 cube, new, cue）和不带滑音的纯长音 /uː/（如 moon, blue, flute）。在不同辅音环境和英美口音中略有差别。\n在 /t/、/d/、/n/ 等辅音后，美式英语普遍倾向于省略 /j/ 滑音（如 new 读 /nuː/）。",
+            "examples": [
+              "cube /kjuːb/：u_e 呈现带 /j/ 起始滑音的长 U。",
+              "moon /muːn/：oo 呈现纯长元音 /uː/。",
+              "blue /bluː/：词尾 ue 读纯长元音 /uː/。"
+            ],
+            "options": [
+              "/uː/",
+              "/ɑː/",
+              "/ɔː/",
+              "/ɜː/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "r-controlled-ar-or",
+        "title": "R 控制元音 (1)：ar 与 or",
+        "cards": [
+          {
+            "id": "phonics/r-controlled-ar-or/ar%3A%2F%C9%91%CB%90%2F",
+            "title": "ar → /ɑː/",
+            "prompt": "在单词 car 中，拼写 ar 表示哪个音？",
+            "answer": "/ɑː/",
+            "study_hint": "元音字母被 r“绑架”，ar 发长音 /ɑː/，or 发长音 /ɔː/。",
+            "explanation": "ar 在词尾形成长元音，英式不单独念 r 尾音。\n当元音字母紧邻 r 时，短元音特性消失。ar 读深沉开阔的 /ɑː/（如 car, star），or 读后圆唇长音 /ɔː/（如 short, fork）。在美式中带明显卷舌。\n本课例词以英式标准注音为基础；在美式英语中 r 控制元音通常伴随明显的卷舌色彩。",
+            "examples": [
+              "car /kɑː/：ar 在词尾形成长元音，英式不单独念 r 尾音。",
+              "star /stɑː/：辅音连缀 st 后接开阔长元音 ar。",
+              "short /ʃɔːt/：or 形成长圆唇元音 /ɔː/。"
+            ],
+            "options": [
+              "/ɑː/",
+              "/ɔː/",
+              "/ɜː/",
+              "/ɔɪ/"
+            ]
+          },
+          {
+            "id": "phonics/r-controlled-ar-or/or%3A%2F%C9%94%CB%90%2F",
+            "title": "or → /ɔː/",
+            "prompt": "在单词 short 中，拼写 or 表示哪个音？",
+            "answer": "/ɔː/",
+            "study_hint": "元音字母被 r“绑架”，ar 发长音 /ɑː/，or 发长音 /ɔː/。",
+            "explanation": "or 形成长圆唇元音 /ɔː/。\n当元音字母紧邻 r 时，短元音特性消失。ar 读深沉开阔的 /ɑː/（如 car, star），or 读后圆唇长音 /ɔː/（如 short, fork）。在美式中带明显卷舌。\n本课例词以英式标准注音为基础；在美式英语中 r 控制元音通常伴随明显的卷舌色彩。",
+            "examples": [
+              "car /kɑː/：ar 在词尾形成长元音，英式不单独念 r 尾音。",
+              "star /stɑː/：辅音连缀 st 后接开阔长元音 ar。",
+              "short /ʃɔːt/：or 形成长圆唇元音 /ɔː/。"
+            ],
+            "options": [
+              "/ɔː/",
+              "/ɜː/",
+              "/ɔɪ/",
+              "/aʊ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "r-controlled-er-ir-ur",
+        "title": "R 控制元音 (2)：er、ir、ur 的统合读音 /ɜː/",
+        "cards": [
+          {
+            "id": "phonics/r-controlled-er-ir-ur/ir%3A%2F%C9%9C%CB%90%2F",
+            "title": "ir → /ɜː/",
+            "prompt": "在单词 bird 中，拼写 ir 表示哪个音？",
+            "answer": "/ɜː/",
+            "study_hint": "er、ir、ur 在重读音节中拥有完全相同的央长元音读音 /ɜː/。",
+            "explanation": "ir 读中央长元音 /ɜː/。\n在重读音节中，er、ir、ur 是一组“三姐妹”，通常读完全一样的中央长元音 /ɜː/（美式卷舌 /ɜːr/）。拼写上需按词汇积累固定字母。",
+            "examples": [
+              "bird /bɜːd/：ir 读中央长元音 /ɜː/。",
+              "turn /tɜːn/：ur 发音与 bird 中的 ir 音完全一致。",
+              "burn /bɜːn/：读中央音时口型自然放松微张，舌身平放。"
+            ],
+            "options": [
+              "/ɜː/",
+              "/ɔɪ/",
+              "/aʊ/",
+              "/ɪə/"
+            ]
+          },
+          {
+            "id": "phonics/r-controlled-er-ir-ur/ur%3A%2F%C9%9C%CB%90%2F",
+            "title": "ur → /ɜː/",
+            "prompt": "在单词 turn 中，拼写 ur 表示哪个音？",
+            "answer": "/ɜː/",
+            "study_hint": "er、ir、ur 在重读音节中拥有完全相同的央长元音读音 /ɜː/。",
+            "explanation": "ur 发音与 bird 中的 ir 音完全一致。\n在重读音节中，er、ir、ur 是一组“三姐妹”，通常读完全一样的中央长元音 /ɜː/（美式卷舌 /ɜːr/）。拼写上需按词汇积累固定字母。",
+            "examples": [
+              "bird /bɜːd/：ir 读中央长元音 /ɜː/。",
+              "turn /tɜːn/：ur 发音与 bird 中的 ir 音完全一致。",
+              "burn /bɜːn/：读中央音时口型自然放松微张，舌身平放。"
+            ],
+            "options": [
+              "/ɜː/",
+              "/ɔɪ/",
+              "/aʊ/",
+              "/ɪə/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "diphthongs-oi-oy-ou-ow",
+        "title": "双元音滑动：oi/oy 与 ou/ow",
+        "cards": [
+          {
+            "id": "phonics/diphthongs-oi-oy-ou-ow/oi%3A%2F%C9%94%C9%AA%2F",
+            "title": "oi → /ɔɪ/",
+            "prompt": "在单词 coin 中，拼写 oi 表示哪个音？",
+            "answer": "/ɔɪ/",
+            "study_hint": "发音时舌位和口型在同一个音节内从前一个元音滑向后一个元音。",
+            "explanation": "oi 在词中由圆唇滑向扁唇 /ɔɪ/。\n双元音（Diphthongs）是一个连续滑动的整体，切勿拆成两个独立音节。oi 常在词中（coin），oy 常在词尾（boy）；ou 常在词中（shout），ow 在词尾（cow）。",
+            "examples": [
+              "coin /kɔɪn/：oi 在词中由圆唇滑向扁唇 /ɔɪ/。",
+              "shout /ʃaʊt/：ou 在词中由开大口滑向合唇 /aʊ/。",
+              "cow /kaʊ/：词尾 ow 在 cow 中读双元音 /aʊ/。"
+            ],
+            "options": [
+              "/ɔɪ/",
+              "/aʊ/",
+              "/ɪə/",
+              "/eə/"
+            ]
+          },
+          {
+            "id": "phonics/diphthongs-oi-oy-ou-ow/ou%3A%2Fa%CA%8A%2F",
+            "title": "ou → /aʊ/",
+            "prompt": "在单词 shout 中，拼写 ou 表示哪个音？",
+            "answer": "/aʊ/",
+            "study_hint": "发音时舌位和口型在同一个音节内从前一个元音滑向后一个元音。",
+            "explanation": "ou 在词中由开大口滑向合唇 /aʊ/。\n双元音（Diphthongs）是一个连续滑动的整体，切勿拆成两个独立音节。oi 常在词中（coin），oy 常在词尾（boy）；ou 常在词中（shout），ow 在词尾（cow）。",
+            "examples": [
+              "coin /kɔɪn/：oi 在词中由圆唇滑向扁唇 /ɔɪ/。",
+              "shout /ʃaʊt/：ou 在词中由开大口滑向合唇 /aʊ/。",
+              "cow /kaʊ/：词尾 ow 在 cow 中读双元音 /aʊ/。"
+            ],
+            "options": [
+              "/aʊ/",
+              "/ɪə/",
+              "/eə/",
+              "/jʊə/"
+            ]
+          },
+          {
+            "id": "phonics/diphthongs-oi-oy-ou-ow/ow%3A%2Fa%CA%8A%2F",
+            "title": "ow → /aʊ/",
+            "prompt": "在单词 cow 中，拼写 ow 表示哪个音？",
+            "answer": "/aʊ/",
+            "study_hint": "发音时舌位和口型在同一个音节内从前一个元音滑向后一个元音。",
+            "explanation": "词尾 ow 在 cow 中读双元音 /aʊ/。\n双元音（Diphthongs）是一个连续滑动的整体，切勿拆成两个独立音节。oi 常在词中（coin），oy 常在词尾（boy）；ou 常在词中（shout），ow 在词尾（cow）。",
+            "examples": [
+              "coin /kɔɪn/：oi 在词中由圆唇滑向扁唇 /ɔɪ/。",
+              "shout /ʃaʊt/：ou 在词中由开大口滑向合唇 /aʊ/。",
+              "cow /kaʊ/：词尾 ow 在 cow 中读双元音 /aʊ/。"
+            ],
+            "options": [
+              "/aʊ/",
+              "/ɪə/",
+              "/eə/",
+              "/jʊə/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "special-vowels-complex-teams",
+        "title": "特殊与较复杂元音组合：短 oo、ear、air、ure",
+        "cards": [
+          {
+            "id": "phonics/special-vowels-complex-teams/ear%3A%2F%C9%AA%C9%99%2F",
+            "title": "ear → /ɪə/",
+            "prompt": "在单词 near 中，拼写 ear 表示哪个音？",
+            "answer": "/ɪə/",
+            "study_hint": "掌握书本短音 oo，以及带集中滑音的复合多字母拼写。",
+            "explanation": "ear 在 near 中由前高元音滑向央元音。\noo 除了长音 /uː/，在 book/foot 等词中发短松音 /ʊ/。ear、air、ure 属于相对复杂的复合字素，分别对应 /ɪə/、/eə/、/jʊə/，现代口音中各有变体。\n现代英美口音中，/ɪə/、/eə/、/ʊə/ 的实际读法因地区、年龄有较大合并趋势。",
+            "examples": [
+              "near /nɪə/：ear 在 near 中由前高元音滑向央元音。",
+              "chair /tʃeə/：air 在 chair 中表示前开滑动元音。",
+              "pure /pjʊə/：ure 在标准英音中包含 /jʊə/，现代美音常简化。"
+            ],
+            "options": [
+              "/ɪə/",
+              "/eə/",
+              "/jʊə/",
+              "/i/"
+            ]
+          },
+          {
+            "id": "phonics/special-vowels-complex-teams/air%3A%2Fe%C9%99%2F",
+            "title": "air → /eə/",
+            "prompt": "在单词 chair 中，拼写 air 表示哪个音？",
+            "answer": "/eə/",
+            "study_hint": "掌握书本短音 oo，以及带集中滑音的复合多字母拼写。",
+            "explanation": "air 在 chair 中表示前开滑动元音。\noo 除了长音 /uː/，在 book/foot 等词中发短松音 /ʊ/。ear、air、ure 属于相对复杂的复合字素，分别对应 /ɪə/、/eə/、/jʊə/，现代口音中各有变体。\n现代英美口音中，/ɪə/、/eə/、/ʊə/ 的实际读法因地区、年龄有较大合并趋势。",
+            "examples": [
+              "near /nɪə/：ear 在 near 中由前高元音滑向央元音。",
+              "chair /tʃeə/：air 在 chair 中表示前开滑动元音。",
+              "pure /pjʊə/：ure 在标准英音中包含 /jʊə/，现代美音常简化。"
+            ],
+            "options": [
+              "/eə/",
+              "/jʊə/",
+              "/i/",
+              "/ə/"
+            ]
+          },
+          {
+            "id": "phonics/special-vowels-complex-teams/ure%3A%2Fj%CA%8A%C9%99%2F",
+            "title": "ure → /jʊə/",
+            "prompt": "在单词 pure 中，拼写 ure 表示哪个音？",
+            "answer": "/jʊə/",
+            "study_hint": "掌握书本短音 oo，以及带集中滑音的复合多字母拼写。",
+            "explanation": "ure 在标准英音中包含 /jʊə/，现代美音常简化。\noo 除了长音 /uː/，在 book/foot 等词中发短松音 /ʊ/。ear、air、ure 属于相对复杂的复合字素，分别对应 /ɪə/、/eə/、/jʊə/，现代口音中各有变体。\n现代英美口音中，/ɪə/、/eə/、/ʊə/ 的实际读法因地区、年龄有较大合并趋势。",
+            "examples": [
+              "near /nɪə/：ear 在 near 中由前高元音滑向央元音。",
+              "chair /tʃeə/：air 在 chair 中表示前开滑动元音。",
+              "pure /pjʊə/：ure 在标准英音中包含 /jʊə/，现代美音常简化。"
+            ],
+            "options": [
+              "/jʊə/",
+              "/i/",
+              "/ə/",
+              "/wʌ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hard-and-soft-c-g",
+        "title": "软硬音规则：字母 c 与 g 在 e、i、y 前的软化",
+        "cards": [
+          {
+            "id": "phonics/hard-and-soft-c-g/c%3A%2Fk%2F",
+            "title": "c → /k/",
+            "prompt": "在单词 cat 中，拼写 c 表示哪个音？",
+            "answer": "/k/",
+            "study_hint": "c/g 在 a、o、u 前读硬音，在 e、i、y 前通常软化为 /s/ 与 /dʒ/。",
+            "explanation": "c 在 a 前读硬音 /k/。\n比较 cat (/k/) 与 city (/s/)、game (/ɡ/) 与 gem (/dʒ/)。后面的元音字母是软化的强信号。但注意英语存在少数例外（如 get、girl 仍读硬音）。\n软硬音是高频概率规律而非数学定理，遇到新词结合词典确认。",
+            "examples": [
+              "cat /kæt/：c 在 a 前读硬音 /k/。",
+              "city /ˈsɪti/：c 在 i 前软化读摩擦音 /s/。",
+              "gem /dʒem/：g 在 e 前软化读破擦音 /dʒ/。"
+            ],
+            "options": [
+              "/k/",
+              "/b/",
+              "/v/",
+              "/ʃ/"
+            ]
+          },
+          {
+            "id": "phonics/hard-and-soft-c-g/c%3A%2Fs%2F",
+            "title": "c → /s/",
+            "prompt": "在单词 city 中，拼写 c 表示哪个音？",
+            "answer": "/s/",
+            "study_hint": "c/g 在 a、o、u 前读硬音，在 e、i、y 前通常软化为 /s/ 与 /dʒ/。",
+            "explanation": "c 在 i 前软化读摩擦音 /s/。\n比较 cat (/k/) 与 city (/s/)、game (/ɡ/) 与 gem (/dʒ/)。后面的元音字母是软化的强信号。但注意英语存在少数例外（如 get、girl 仍读硬音）。\n软硬音是高频概率规律而非数学定理，遇到新词结合词典确认。",
+            "examples": [
+              "cat /kæt/：c 在 a 前读硬音 /k/。",
+              "city /ˈsɪti/：c 在 i 前软化读摩擦音 /s/。",
+              "gem /dʒem/：g 在 e 前软化读破擦音 /dʒ/。"
+            ],
+            "options": [
+              "/s/",
+              "/dʒ/",
+              "/j/",
+              "/p/"
+            ]
+          },
+          {
+            "id": "phonics/hard-and-soft-c-g/g%3A%2Fd%CA%92%2F",
+            "title": "g → /dʒ/",
+            "prompt": "在单词 gem 中，拼写 g 表示哪个音？",
+            "answer": "/dʒ/",
+            "study_hint": "c/g 在 a、o、u 前读硬音，在 e、i、y 前通常软化为 /s/ 与 /dʒ/。",
+            "explanation": "g 在 e 前软化读破擦音 /dʒ/。\n比较 cat (/k/) 与 city (/s/)、game (/ɡ/) 与 gem (/dʒ/)。后面的元音字母是软化的强信号。但注意英语存在少数例外（如 get、girl 仍读硬音）。\n软硬音是高频概率规律而非数学定理，遇到新词结合词典确认。",
+            "examples": [
+              "cat /kæt/：c 在 a 前读硬音 /k/。",
+              "city /ˈsɪti/：c 在 i 前软化读摩擦音 /s/。",
+              "gem /dʒem/：g 在 e 前软化读破擦音 /dʒ/。"
+            ],
+            "options": [
+              "/dʒ/",
+              "/j/",
+              "/p/",
+              "/t/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "letter-y-multirole",
+        "title": "字母 y 的多重角色：辅音音素与多种元音拼写",
+        "cards": [
+          {
+            "id": "phonics/letter-y-multirole/y%3A%2Fj%2F",
+            "title": "y → /j/",
+            "prompt": "在单词 yes 中，拼写 y 表示哪个音？",
+            "answer": "/j/",
+            "study_hint": "词首 y 是辅音 /j/；词尾 y 在单音节读 /aɪ/，在双/多音节读短 /i/。",
+            "explanation": "词首 y 充当辅音音素 /j/。\ny 是英语中极具特色的“两面派”。在词首作辅音（yes, yet）；单音节词尾充当元音读 /aɪ/（fly, my）；在多音节词尾通常读短元音 /i/（happy, baby）。",
+            "examples": [
+              "yes /jes/：词首 y 充当辅音音素 /j/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读长音 /aɪ/。",
+              "happy /ˈhæpi/：多音节词词尾 y 读短元音 /i/。"
+            ],
+            "options": [
+              "/j/",
+              "/p/",
+              "/t/",
+              "/d/"
+            ]
+          },
+          {
+            "id": "phonics/letter-y-multirole/y%3A%2Fa%C9%AA%2F",
+            "title": "y → /aɪ/",
+            "prompt": "在单词 fly 中，拼写 y 表示哪个音？",
+            "answer": "/aɪ/",
+            "study_hint": "词首 y 是辅音 /j/；词尾 y 在单音节读 /aɪ/，在双/多音节读短 /i/。",
+            "explanation": "单音节词词尾 y 充当元音读长音 /aɪ/。\ny 是英语中极具特色的“两面派”。在词首作辅音（yes, yet）；单音节词尾充当元音读 /aɪ/（fly, my）；在多音节词尾通常读短元音 /i/（happy, baby）。",
+            "examples": [
+              "yes /jes/：词首 y 充当辅音音素 /j/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读长音 /aɪ/。",
+              "happy /ˈhæpi/：多音节词词尾 y 读短元音 /i/。"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          },
+          {
+            "id": "phonics/letter-y-multirole/y%3A%2Fi%2F",
+            "title": "y → /i/",
+            "prompt": "在单词 happy 中，拼写 y 表示哪个音？",
+            "answer": "/i/",
+            "study_hint": "词首 y 是辅音 /j/；词尾 y 在单音节读 /aɪ/，在双/多音节读短 /i/。",
+            "explanation": "多音节词词尾 y 读短元音 /i/。\ny 是英语中极具特色的“两面派”。在词首作辅音（yes, yet）；单音节词尾充当元音读 /aɪ/（fly, my）；在多音节词尾通常读短元音 /i/（happy, baby）。",
+            "examples": [
+              "yes /jes/：词首 y 充当辅音音素 /j/。",
+              "fly /flaɪ/：单音节词词尾 y 充当元音读长音 /aɪ/。",
+              "happy /ˈhæpi/：多音节词词尾 y 读短元音 /i/。"
+            ],
+            "options": [
+              "/i/",
+              "/ə/",
+              "/wʌ/",
+              "/ɪ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "syllable-division",
+        "title": "音节切分规则：多音节词的分块拼读策略",
+        "cards": [
+          {
+            "id": "phonics/syllable-division/closed-syllables",
+            "title": "闭音节长词的分块拼读",
+            "prompt": "sunset 由 sun（太阳）和 set（落下）组合。先分块再拼读，哪种切分最合适？",
+            "answer": "sun + set",
+            "options": [
+              "sun + set",
+              "s + unset",
+              "su + nset",
+              "suns + et"
+            ],
+            "study_hint": "长词不要逐字母硬拼，先找元音核心，按音节切块后再自然拼合。",
+            "explanation": "一个单词有几个发音的元音，就有几个音节。识别常见音节块（如闭音节 sun-set, nap-kin）和词缀，逐块拼读后再连成整词，先读准各块，再合读整词。",
+            "examples": [
+              "sun + set → sunset /ˈsʌnset/",
+              "nap + kin → napkin /ˈnæpkɪn/",
+              "fan + tas + tic → fantastic /fænˈtæstɪk/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "schwa-and-unstressed",
+        "title": "弱读音 Schwa /ə/ 与非重读音节的元音弱化",
+        "cards": [
+          {
+            "id": "phonics/schwa-and-unstressed/a%3A%2F%C9%99%2F",
+            "title": "a → /ə/",
+            "prompt": "在单词 about 中，拼写 a 表示哪个音？",
+            "answer": "/ə/",
+            "study_hint": "英语多音节词的非重读音节中，几乎所有元音都会弱化为极轻短的 /ə/。",
+            "explanation": "首音节非重读，字母 a 弱化为含糊的 /ə/。\nSchwa /ə/ 是英语中使用频率最高的声音。它出现在非重读音节中，嘴唇舌头完全放松，声音极短极轻。理解弱读是告别中式硬拼、听懂真实现代英语的关键。",
+            "examples": [
+              "about /əˈbaʊt/：首音节非重读，字母 a 弱化为含糊的 /ə/。",
+              "father /ˈfɑːðə/：非重读词尾 er 在英式英语中弱化为 /ə/。",
+              "lemon /ˈlemən/：第二个音节非重读，字母 o 弱化为 /ə/。"
+            ],
+            "options": [
+              "/ə/",
+              "/wʌ/",
+              "/ɪ/",
+              "/ʌ/"
+            ]
+          },
+          {
+            "id": "phonics/schwa-and-unstressed/er%3A%2F%C9%99%2F",
+            "title": "er → /ə/",
+            "prompt": "在单词 father 中，拼写 er 表示哪个音？",
+            "answer": "/ə/",
+            "study_hint": "英语多音节词的非重读音节中，几乎所有元音都会弱化为极轻短的 /ə/。",
+            "explanation": "非重读词尾 er 在英式英语中弱化为 /ə/。\nSchwa /ə/ 是英语中使用频率最高的声音。它出现在非重读音节中，嘴唇舌头完全放松，声音极短极轻。理解弱读是告别中式硬拼、听懂真实现代英语的关键。",
+            "examples": [
+              "about /əˈbaʊt/：首音节非重读，字母 a 弱化为含糊的 /ə/。",
+              "father /ˈfɑːðə/：非重读词尾 er 在英式英语中弱化为 /ə/。",
+              "lemon /ˈlemən/：第二个音节非重读，字母 o 弱化为 /ə/。"
+            ],
+            "options": [
+              "/ə/",
+              "/wʌ/",
+              "/ɪ/",
+              "/ʌ/"
+            ]
+          },
+          {
+            "id": "phonics/schwa-and-unstressed/o%3A%2F%C9%99%2F",
+            "title": "o → /ə/",
+            "prompt": "在单词 lemon 中，拼写 o 表示哪个音？",
+            "answer": "/ə/",
+            "study_hint": "英语多音节词的非重读音节中，几乎所有元音都会弱化为极轻短的 /ə/。",
+            "explanation": "第二个音节非重读，字母 o 弱化为 /ə/。\nSchwa /ə/ 是英语中使用频率最高的声音。它出现在非重读音节中，嘴唇舌头完全放松，声音极短极轻。理解弱读是告别中式硬拼、听懂真实现代英语的关键。",
+            "examples": [
+              "about /əˈbaʊt/：首音节非重读，字母 a 弱化为含糊的 /ə/。",
+              "father /ˈfɑːðə/：非重读词尾 er 在英式英语中弱化为 /ə/。",
+              "lemon /ˈlemən/：第二个音节非重读，字母 o 弱化为 /ə/。"
+            ],
+            "options": [
+              "/ə/",
+              "/wʌ/",
+              "/ɪ/",
+              "/ʌ/"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "common-exceptions-and-sight-words",
+        "title": "常见例外与常见高频词（Sight Words）",
+        "cards": [
+          {
+            "id": "phonics/common-exceptions-and-sight-words/o%3A%2Fw%CA%8C%2F",
+            "title": "o → /wʌ/",
+            "prompt": "在单词 one 中，拼写 o 表示哪个音？",
+            "answer": "/wʌ/",
+            "study_hint": "积累 one、said、have 等常见例外，记住它们与常规拼读不同的部分。",
+            "explanation": "开头发 /wʌ/，属于需要整体记忆的历史特殊拼写。\n英语保留了大量古英语和外来语的历史拼写。像 one、said、have 属于不可用常规拼读生套的词。先读出符合规则的部分，把特殊点单独标记并借助录音记忆。\n遇到不能可靠推断的新词，结合词典和录音确认读音。",
+            "examples": [
+              "one /wʌn/：开头发 /wʌ/，属于需要整体记忆的历史特殊拼写。",
+              "said /sed/：ai 没有读 /eɪ/，而是读短音 /e/。",
+              "have /hæv/：末尾有 e 但 a 仍然保持短音 /æ/。"
+            ],
+            "options": [
+              "/wʌ/",
+              "/ɪ/",
+              "/ʌ/",
+              "/ɒ/"
+            ]
+          },
+          {
+            "id": "phonics/common-exceptions-and-sight-words/ai%3A%2Fe%2F",
+            "title": "ai → /e/",
+            "prompt": "在单词 said 中，拼写 ai 表示哪个音？",
+            "answer": "/e/",
+            "study_hint": "积累 one、said、have 等常见例外，记住它们与常规拼读不同的部分。",
+            "explanation": "ai 没有读 /eɪ/，而是读短音 /e/。\n英语保留了大量古英语和外来语的历史拼写。像 one、said、have 属于不可用常规拼读生套的词。先读出符合规则的部分，把特殊点单独标记并借助录音记忆。\n遇到不能可靠推断的新词，结合词典和录音确认读音。",
+            "examples": [
+              "one /wʌn/：开头发 /wʌ/，属于需要整体记忆的历史特殊拼写。",
+              "said /sed/：ai 没有读 /eɪ/，而是读短音 /e/。",
+              "have /hæv/：末尾有 e 但 a 仍然保持短音 /æ/。"
+            ],
+            "options": [
+              "/e/",
+              "/et/",
+              "/en/",
+              "/ʌn/"
+            ]
+          },
+          {
+            "id": "phonics/common-exceptions-and-sight-words/a%3A%2F%C3%A6%2F",
+            "title": "a → /æ/",
+            "prompt": "在单词 have 中，拼写 a 表示哪个音？",
+            "answer": "/æ/",
+            "study_hint": "积累 one、said、have 等常见例外，记住它们与常规拼读不同的部分。",
+            "explanation": "末尾有 e 但 a 仍然保持短音 /æ/。\n英语保留了大量古英语和外来语的历史拼写。像 one、said、have 属于不可用常规拼读生套的词。先读出符合规则的部分，把特殊点单独标记并借助录音记忆。\n遇到不能可靠推断的新词，结合词典和录音确认读音。",
+            "examples": [
+              "one /wʌn/：开头发 /wʌ/，属于需要整体记忆的历史特殊拼写。",
+              "said /sed/：ai 没有读 /eɪ/，而是读短音 /e/。",
+              "have /hæv/：末尾有 e 但 a 仍然保持短音 /æ/。"
+            ],
+            "options": [
+              "/æ/",
+              "/æn/",
+              "/æp/",
+              "/ɪt/"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "phonetic-chart",
+    "title": "DJ 音标图表",
+    "lessons": [
+      {
+        "id": "chart",
+        "title": "DJ 音标图表",
+        "cards": [
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%AA%2F",
+            "title": "/ɪ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 sit 中，拼写 i 对应哪个音标？",
+            "answer": "/ɪ/",
+            "study_hint": "短促的前元音，发音时嘴唇放松。",
+            "explanation": "短促的前元音，发音时嘴唇放松。",
+            "examples": [
+              "sit /sɪt/，i → /ɪ/"
+            ],
+            "options": [
+              "/ɪ/",
+              "/ʌ/",
+              "/ɒ/",
+              "/ʊ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fe%2F",
+            "title": "/e/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 bed 中，拼写 e 对应哪个音标？",
+            "answer": "/e/",
+            "study_hint": "舌前部抬到中间位置，嘴巴微开。",
+            "explanation": "舌前部抬到中间位置，嘴巴微开。",
+            "examples": [
+              "bed /bed/，e → /e/"
+            ],
+            "options": [
+              "/e/",
+              "/et/",
+              "/en/",
+              "/ʌn/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C3%A6%2F",
+            "title": "/æ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 cat 中，拼写 a 对应哪个音标？",
+            "answer": "/æ/",
+            "study_hint": "舌位靠前，开口比 /e/ 大。",
+            "explanation": "舌位靠前，开口比 /e/ 大。",
+            "examples": [
+              "cat /kæt/，a → /æ/"
+            ],
+            "options": [
+              "/æ/",
+              "/æn/",
+              "/æp/",
+              "/ɪt/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CA%8C%2F",
+            "title": "/ʌ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 cup 中，拼写 u 对应哪个音标？",
+            "answer": "/ʌ/",
+            "study_hint": "嘴唇放松，舌头处在口腔中部。",
+            "explanation": "嘴唇放松，舌头处在口腔中部。",
+            "examples": [
+              "cup /kʌp/，u → /ʌ/"
+            ],
+            "options": [
+              "/ʌ/",
+              "/ɒ/",
+              "/ʊ/",
+              "/ʊə/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%92%2F",
+            "title": "/ɒ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 hot 中，拼写 o 对应哪个音标？",
+            "answer": "/ɒ/",
+            "study_hint": "英式英语中的短后元音，嘴唇略圆。",
+            "explanation": "英式英语中的短后元音，嘴唇略圆。",
+            "examples": [
+              "hot /hɒt/，o → /ɒ/"
+            ],
+            "options": [
+              "/ɒ/",
+              "/ʊ/",
+              "/ʊə/",
+              "/æ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CA%8A%2F",
+            "title": "/ʊ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 book 中，拼写 oo 对应哪个音标？",
+            "answer": "/ʊ/",
+            "study_hint": "短促、放松的后元音，嘴唇略圆。",
+            "explanation": "短促、放松的后元音，嘴唇略圆。",
+            "examples": [
+              "book /bʊk/，oo → /ʊ/"
+            ],
+            "options": [
+              "/ʊ/",
+              "/ʊə/",
+              "/æ/",
+              "/æn/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%99%2F",
+            "title": "/ə/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 about 中，拼写 a 对应哪个音标？",
+            "answer": "/ə/",
+            "study_hint": "弱读音节常见的中央元音，轻而短。",
+            "explanation": "弱读音节常见的中央元音，轻而短。",
+            "examples": [
+              "about /əˈbaʊt/，a → /ə/"
+            ],
+            "options": [
+              "/ə/",
+              "/wʌ/",
+              "/ɪ/",
+              "/ʌ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fi%CB%90%2F",
+            "title": "/iː/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 see 中，拼写 ee 对应哪个音标？",
+            "answer": "/iː/",
+            "study_hint": "舌前部抬高，嘴角稍向两边展开。",
+            "explanation": "舌前部抬高，嘴角稍向两边展开。",
+            "examples": [
+              "see /siː/，ee → /iː/"
+            ],
+            "options": [
+              "/iː/",
+              "/juː/",
+              "/uː/",
+              "/ɑː/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%91%CB%90%2F",
+            "title": "/ɑː/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 car 中，拼写 ar 对应哪个音标？",
+            "answer": "/ɑː/",
+            "study_hint": "舌位靠后，口腔打开，发音延长。",
+            "explanation": "舌位靠后，口腔打开，发音延长。",
+            "examples": [
+              "car /kɑː/，ar → /ɑː/"
+            ],
+            "options": [
+              "/ɑː/",
+              "/ɔː/",
+              "/ɜː/",
+              "/ɔɪ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%94%CB%90%2F",
+            "title": "/ɔː/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 door 中，拼写 oor 对应哪个音标？",
+            "answer": "/ɔː/",
+            "study_hint": "舌位靠后，嘴唇收圆，发音延长。",
+            "explanation": "舌位靠后，嘴唇收圆，发音延长。",
+            "examples": [
+              "door /dɔː/，oor → /ɔː/"
+            ],
+            "options": [
+              "/ɔː/",
+              "/ɜː/",
+              "/ɔɪ/",
+              "/aʊ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fu%CB%90%2F",
+            "title": "/uː/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 blue 中，拼写 ue 对应哪个音标？",
+            "answer": "/uː/",
+            "study_hint": "舌后部抬高，嘴唇收圆，发音延长。",
+            "explanation": "舌后部抬高，嘴唇收圆，发音延长。",
+            "examples": [
+              "blue /bluː/，ue → /uː/"
+            ],
+            "options": [
+              "/uː/",
+              "/ɑː/",
+              "/ɔː/",
+              "/ɜː/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%9C%CB%90%2F",
+            "title": "/ɜː/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 bird 中，拼写 ir 对应哪个音标？",
+            "answer": "/ɜː/",
+            "study_hint": "舌头放在口腔中部，声音持续一拍。",
+            "explanation": "舌头放在口腔中部，声音持续一拍。",
+            "examples": [
+              "bird /bɜːd/，ir → /ɜː/"
+            ],
+            "options": [
+              "/ɜː/",
+              "/ɔɪ/",
+              "/aʊ/",
+              "/ɪə/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fe%C9%AA%2F",
+            "title": "/eɪ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 day 中，拼写 ay 对应哪个音标？",
+            "answer": "/eɪ/",
+            "study_hint": "舌位从中前部向高前部滑动。",
+            "explanation": "舌位从中前部向高前部滑动。",
+            "examples": [
+              "day /deɪ/，ay → /eɪ/"
+            ],
+            "options": [
+              "/eɪ/",
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fa%C9%AA%2F",
+            "title": "/aɪ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 time 中，拼写 i 对应哪个音标？",
+            "answer": "/aɪ/",
+            "study_hint": "从较开的位置滑向高前部。",
+            "explanation": "从较开的位置滑向高前部。",
+            "examples": [
+              "time /taɪm/，i → /aɪ/"
+            ],
+            "options": [
+              "/aɪ/",
+              "/əʊ/",
+              "/iː/",
+              "/juː/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%94%C9%AA%2F",
+            "title": "/ɔɪ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 boy 中，拼写 oy 对应哪个音标？",
+            "answer": "/ɔɪ/",
+            "study_hint": "从圆唇的后元音滑向前元音。",
+            "explanation": "从圆唇的后元音滑向前元音。",
+            "examples": [
+              "boy /bɔɪ/，oy → /ɔɪ/"
+            ],
+            "options": [
+              "/ɔɪ/",
+              "/aʊ/",
+              "/ɪə/",
+              "/eə/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fa%CA%8A%2F",
+            "title": "/aʊ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 now 中，拼写 ow 对应哪个音标？",
+            "answer": "/aʊ/",
+            "study_hint": "从较开的元音滑向圆唇的后元音。",
+            "explanation": "从较开的元音滑向圆唇的后元音。",
+            "examples": [
+              "now /naʊ/，ow → /aʊ/"
+            ],
+            "options": [
+              "/aʊ/",
+              "/ɪə/",
+              "/eə/",
+              "/jʊə/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%99%CA%8A%2F",
+            "title": "/əʊ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 go 中，拼写 o 对应哪个音标？",
+            "answer": "/əʊ/",
+            "study_hint": "舌位从中央向后部移动，嘴唇逐渐收圆。",
+            "explanation": "舌位从中央向后部移动，嘴唇逐渐收圆。",
+            "examples": [
+              "go /ɡəʊ/，o → /əʊ/"
+            ],
+            "options": [
+              "/əʊ/",
+              "/iː/",
+              "/juː/",
+              "/uː/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%AA%C9%99%2F",
+            "title": "/ɪə/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 ear 中，拼写 ear 对应哪个音标？",
+            "answer": "/ɪə/",
+            "study_hint": "从前元音滑向中央位置，现代口音读法有差异。",
+            "explanation": "从前元音滑向中央位置，现代口音读法有差异。",
+            "examples": [
+              "ear /ɪə/，ear → /ɪə/"
+            ],
+            "options": [
+              "/ɪə/",
+              "/eə/",
+              "/jʊə/",
+              "/i/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fe%C9%99%2F",
+            "title": "/eə/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 hair 中，拼写 air 对应哪个音标？",
+            "answer": "/eə/",
+            "study_hint": "从中前元音滑向中央位置，现代口音读法有差异。",
+            "explanation": "从中前元音滑向中央位置，现代口音读法有差异。",
+            "examples": [
+              "hair /heə/，air → /eə/"
+            ],
+            "options": [
+              "/eə/",
+              "/jʊə/",
+              "/i/",
+              "/ə/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CA%8A%C9%99%2F",
+            "title": "/ʊə/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 pure 中，拼写 ure 对应哪个音标？",
+            "answer": "/ʊə/",
+            "study_hint": "从圆唇后元音滑向中央位置，现代口音读法有差异。",
+            "explanation": "从圆唇后元音滑向中央位置，现代口音读法有差异。",
+            "examples": [
+              "pure /pjʊə/，ure → /ʊə/"
+            ],
+            "options": [
+              "/ʊə/",
+              "/æ/",
+              "/æn/",
+              "/æp/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fp%2F",
+            "title": "/p/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 pen 中，拼写 p 对应哪个音标？",
+            "answer": "/p/",
+            "study_hint": "双唇闭合后放开，声带不振动。",
+            "explanation": "双唇闭合后放开，声带不振动。",
+            "examples": [
+              "pen /pen/，p → /p/"
+            ],
+            "options": [
+              "/p/",
+              "/t/",
+              "/d/",
+              "/ɡ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fb%2F",
+            "title": "/b/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 bat 中，拼写 b 对应哪个音标？",
+            "answer": "/b/",
+            "study_hint": "双唇闭合后放开，声带振动。",
+            "explanation": "双唇闭合后放开，声带振动。",
+            "examples": [
+              "bat /bæt/，b → /b/"
+            ],
+            "options": [
+              "/b/",
+              "/v/",
+              "/ʃ/",
+              "/tʃ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Ft%2F",
+            "title": "/t/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 top 中，拼写 t 对应哪个音标？",
+            "answer": "/t/",
+            "study_hint": "舌尖抵住齿龈后放开，声带不振动。",
+            "explanation": "舌尖抵住齿龈后放开，声带不振动。",
+            "examples": [
+              "top /tɒp/，t → /t/"
+            ],
+            "options": [
+              "/t/",
+              "/d/",
+              "/ɡ/",
+              "/f/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fd%2F",
+            "title": "/d/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 dog 中，拼写 d 对应哪个音标？",
+            "answer": "/d/",
+            "study_hint": "舌尖抵住齿龈后放开，声带振动。",
+            "explanation": "舌尖抵住齿龈后放开，声带振动。",
+            "examples": [
+              "dog /dɒɡ/，d → /d/"
+            ],
+            "options": [
+              "/d/",
+              "/ɡ/",
+              "/f/",
+              "/ð/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fk%2F",
+            "title": "/k/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 cat 中，拼写 c 对应哪个音标？",
+            "answer": "/k/",
+            "study_hint": "舌后部抵住软腭后放开，声带不振动。",
+            "explanation": "舌后部抵住软腭后放开，声带不振动。",
+            "examples": [
+              "cat /kæt/，c → /k/"
+            ],
+            "options": [
+              "/k/",
+              "/b/",
+              "/v/",
+              "/ʃ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C9%A1%2F",
+            "title": "/ɡ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 go 中，拼写 g 对应哪个音标？",
+            "answer": "/ɡ/",
+            "study_hint": "舌后部抵住软腭后放开，声带振动。",
+            "explanation": "舌后部抵住软腭后放开，声带振动。",
+            "examples": [
+              "go /ɡəʊ/，g → /ɡ/"
+            ],
+            "options": [
+              "/ɡ/",
+              "/f/",
+              "/ð/",
+              "/z/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Ff%2F",
+            "title": "/f/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 fish 中，拼写 f 对应哪个音标？",
+            "answer": "/f/",
+            "study_hint": "上齿轻触下唇，让气流从缝隙摩擦而出。",
+            "explanation": "上齿轻触下唇，让气流从缝隙摩擦而出。",
+            "examples": [
+              "fish /fɪʃ/，f → /f/"
+            ],
+            "options": [
+              "/f/",
+              "/ð/",
+              "/z/",
+              "/ʒ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fv%2F",
+            "title": "/v/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 van 中，拼写 v 对应哪个音标？",
+            "answer": "/v/",
+            "study_hint": "口型与 /f/ 相近，发音时声带振动。",
+            "explanation": "口型与 /f/ 相近，发音时声带振动。",
+            "examples": [
+              "van /væn/，v → /v/"
+            ],
+            "options": [
+              "/v/",
+              "/ʃ/",
+              "/tʃ/",
+              "/θ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CE%B8%2F",
+            "title": "/θ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 think 中，拼写 th 对应哪个音标？",
+            "answer": "/θ/",
+            "study_hint": "舌尖轻放在上下齿之间，声带不振动。",
+            "explanation": "舌尖轻放在上下齿之间，声带不振动。",
+            "examples": [
+              "think /θɪŋk/，th → /θ/"
+            ],
+            "options": [
+              "/θ/",
+              "/bl/",
+              "/kl/",
+              "/fl/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C3%B0%2F",
+            "title": "/ð/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 this 中，拼写 th 对应哪个音标？",
+            "answer": "/ð/",
+            "study_hint": "口型与 /θ/ 相近，发音时声带振动。",
+            "explanation": "口型与 /θ/ 相近，发音时声带振动。",
+            "examples": [
+              "this /ðɪs/，th → /ð/"
+            ],
+            "options": [
+              "/ð/",
+              "/z/",
+              "/ʒ/",
+              "/h/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fs%2F",
+            "title": "/s/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 see 中，拼写 s 对应哪个音标？",
+            "answer": "/s/",
+            "study_hint": "舌尖接近齿龈，气流从齿缝摩擦而过。",
+            "explanation": "舌尖接近齿龈，气流从齿缝摩擦而过。",
+            "examples": [
+              "see /siː/，s → /s/"
+            ],
+            "options": [
+              "/s/",
+              "/dʒ/",
+              "/j/",
+              "/p/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fz%2F",
+            "title": "/z/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 zoo 中，拼写 z 对应哪个音标？",
+            "answer": "/z/",
+            "study_hint": "口型与 /s/ 相近，发音时声带振动。",
+            "explanation": "口型与 /s/ 相近，发音时声带振动。",
+            "examples": [
+              "zoo /zuː/，z → /z/"
+            ],
+            "options": [
+              "/z/",
+              "/ʒ/",
+              "/h/",
+              "/m/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CA%83%2F",
+            "title": "/ʃ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 ship 中，拼写 sh 对应哪个音标？",
+            "answer": "/ʃ/",
+            "study_hint": "舌面靠近硬腭后部，嘴唇略向前收。",
+            "explanation": "舌面靠近硬腭后部，嘴唇略向前收。",
+            "examples": [
+              "ship /ʃɪp/，sh → /ʃ/"
+            ],
+            "options": [
+              "/ʃ/",
+              "/tʃ/",
+              "/θ/",
+              "/bl/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%CA%92%2F",
+            "title": "/ʒ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 measure 中，拼写 s 对应哪个音标？",
+            "answer": "/ʒ/",
+            "study_hint": "发音位置接近 /ʃ/，同时让声带振动。",
+            "explanation": "发音位置接近 /ʃ/，同时让声带振动。",
+            "examples": [
+              "measure /ˈmeʒə/，s → /ʒ/"
+            ],
+            "options": [
+              "/ʒ/",
+              "/h/",
+              "/m/",
+              "/n/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fh%2F",
+            "title": "/h/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 hat 中，拼写 h 对应哪个音标？",
+            "answer": "/h/",
+            "study_hint": "气流从喉部轻轻呼出，口型随后的元音变化。",
+            "explanation": "气流从喉部轻轻呼出，口型随后的元音变化。",
+            "examples": [
+              "hat /hæt/，h → /h/"
+            ],
+            "options": [
+              "/h/",
+              "/m/",
+              "/n/",
+              "/ŋ/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Ft%CA%83%2F",
+            "title": "/tʃ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 chip 中，拼写 ch 对应哪个音标？",
+            "answer": "/tʃ/",
+            "study_hint": "先阻住气流，再从窄缝摩擦放出，声带不振动。",
+            "explanation": "先阻住气流，再从窄缝摩擦放出，声带不振动。",
+            "examples": [
+              "chip /tʃɪp/，ch → /tʃ/"
+            ],
+            "options": [
+              "/tʃ/",
+              "/θ/",
+              "/bl/",
+              "/kl/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fd%CA%92%2F",
+            "title": "/dʒ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 jam 中，拼写 j 对应哪个音标？",
+            "answer": "/dʒ/",
+            "study_hint": "口型与 /tʃ/ 接近，发音时声带振动。",
+            "explanation": "口型与 /tʃ/ 接近，发音时声带振动。",
+            "examples": [
+              "jam /dʒæm/，j → /dʒ/"
+            ],
+            "options": [
+              "/dʒ/",
+              "/j/",
+              "/p/",
+              "/t/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fm%2F",
+            "title": "/m/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 map 中，拼写 m 对应哪个音标？",
+            "answer": "/m/",
+            "study_hint": "双唇闭合，气流从鼻腔通过。",
+            "explanation": "双唇闭合，气流从鼻腔通过。",
+            "examples": [
+              "map /mæp/，m → /m/"
+            ],
+            "options": [
+              "/m/",
+              "/n/",
+              "/ŋ/",
+              "/l/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fn%2F",
+            "title": "/n/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 net 中，拼写 n 对应哪个音标？",
+            "answer": "/n/",
+            "study_hint": "舌尖抵住齿龈，气流从鼻腔通过。",
+            "explanation": "舌尖抵住齿龈，气流从鼻腔通过。",
+            "examples": [
+              "net /net/，n → /n/"
+            ],
+            "options": [
+              "/n/",
+              "/ŋ/",
+              "/l/",
+              "/r/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2F%C5%8B%2F",
+            "title": "/ŋ/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 sing 中，拼写 ng 对应哪个音标？",
+            "answer": "/ŋ/",
+            "study_hint": "舌后部抬起抵住软腭，气流从鼻腔通过。",
+            "explanation": "舌后部抬起抵住软腭，气流从鼻腔通过。",
+            "examples": [
+              "sing /sɪŋ/，ng → /ŋ/"
+            ],
+            "options": [
+              "/ŋ/",
+              "/l/",
+              "/r/",
+              "/w/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fl%2F",
+            "title": "/l/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 lip 中，拼写 l 对应哪个音标？",
+            "answer": "/l/",
+            "study_hint": "舌尖接触齿龈，气流从舌头两侧流出。",
+            "explanation": "舌尖接触齿龈，气流从舌头两侧流出。",
+            "examples": [
+              "lip /lɪp/，l → /l/"
+            ],
+            "options": [
+              "/l/",
+              "/r/",
+              "/w/",
+              "/k/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fr%2F",
+            "title": "/r/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 red 中，拼写 r 对应哪个音标？",
+            "answer": "/r/",
+            "study_hint": "舌头靠近口腔顶部但不接触；这里采用传统 DJ 写法。",
+            "explanation": "舌头靠近口腔顶部但不接触；这里采用传统 DJ 写法。",
+            "examples": [
+              "red /red/，r → /r/"
+            ],
+            "options": [
+              "/r/",
+              "/w/",
+              "/k/",
+              "/b/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fj%2F",
+            "title": "/j/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 yes 中，拼写 y 对应哪个音标？",
+            "answer": "/j/",
+            "study_hint": "舌面靠近硬腭，快速滑向后面的元音。",
+            "explanation": "舌面靠近硬腭，快速滑向后面的元音。",
+            "examples": [
+              "yes /jes/，y → /j/"
+            ],
+            "options": [
+              "/j/",
+              "/p/",
+              "/t/",
+              "/d/"
+            ]
+          },
+          {
+            "id": "phonetic-chart/chart/symbol-%2Fw%2F",
+            "title": "/w/ 的发音与拼写",
+            "prompt": "根据音标图表，在例词 wet 中，拼写 w 对应哪个音标？",
+            "answer": "/w/",
+            "study_hint": "双唇先收圆，再快速滑向后面的元音。",
+            "explanation": "双唇先收圆，再快速滑向后面的元音。",
+            "examples": [
+              "wet /wet/，w → /w/"
+            ],
+            "options": [
+              "/w/",
+              "/k/",
+              "/b/",
+              "/v/"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

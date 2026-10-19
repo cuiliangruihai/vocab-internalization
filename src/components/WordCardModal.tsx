@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { motion } from "framer-motion";
 import { useWordCardOriginMotion } from "../motion/useWordCardOriginMotion";
+import "./word-card-continuity.css";
 import { useMotionPreference } from "../motion/useMotionPreference";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { BookOpenCheck, ChevronDown, Play, X } from "lucide-react";
 import { request } from "../api/client";
 import { skillLabels } from "../constants";
@@ -12,6 +13,7 @@ import type { ExampleSource, ExampleSourceType, Item, PronunciationLookup, Skill
 import type { ScoreChange } from "./editorial/EditorialProgress";
 import { UiButton } from "./primitives";
 import { motionCssVariables, motionTokens } from "../motion/tokens";
+import { motionPresets, motionSeconds, type WordCardMotionPhase } from "../motion/presets";
 import { ScoreBar } from "./ui";
 import { PronunciationWordButton } from "./PronunciationWord";
 import { WordCardMorphology, type MorphologyRelatedWord } from "./WordCardMorphology";
@@ -91,6 +93,11 @@ export function WordCardModal({
   onOpenDetails,
   onPlayVideoContext,
   learningSkill,
+  onMotionPhaseChange,
+  restoreFocus = true,
+  closeRequestRef,
+  pronunciationRequestRef,
+  pronunciationGamepadKey,
 }: {
   item: Item;
   setView?: (view: View) => void;
@@ -106,10 +113,14 @@ export function WordCardModal({
   onOpenDetails?: () => void;
   onPlayVideoContext?: (videoContext: VideoContext) => void;
   learningSkill?: SkillName;
+  onMotionPhaseChange?: (phase: WordCardMotionPhase) => void;
+  restoreFocus?: boolean;
+  closeRequestRef?: RefObject<(() => void) | null>;
+  pronunciationRequestRef?: RefObject<(() => void) | null>;
+  pronunciationGamepadKey?: string;
 }) {
   const reduce = useMotionPreference();
-  const hasOrigin = Boolean(originElement || originMeaningElement);
-  const scoreChangeDelay = useRef(scoreChanges?.length ? hasOrigin ? motionTokens.duration.wordCardOpen : motionTokens.duration.modal : 0);
+  const [motionPhase, setMotionPhase] = useState<WordCardMotionPhase>(reduce ? "open" : "opening");
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const pronunciationControllerRef = useRef<AbortController | null>(null);
@@ -119,6 +130,11 @@ export function WordCardModal({
     closingRef.current = true;
     setClosing(true);
   }
+  useLayoutEffect(() => {
+    if (!closeRequestRef) return;
+    closeRequestRef.current = requestClose;
+    return () => { if (closeRequestRef.current === requestClose) closeRequestRef.current = null; };
+  }, [closeRequestRef]);
   const [displayItem, setDisplayItem] = useState(item);
   const [relatedItemStack, setRelatedItemStack] = useState<Item[]>([]);
   const [rootOnlyWord, setRootOnlyWord] = useState<string | null>(null);
@@ -261,7 +277,7 @@ export function WordCardModal({
     setAudioPlaying(false);
     setAudioError("");
     try {
-      const pronunciation = await request<PronunciationLookup>(`/pronunciation?text=${encodeURIComponent(word)}`);
+      const pronunciation = await request<PronunciationLookup>(`/pronunciation?text=${encodeURIComponent(word)}`, { timeoutMs: 70_000 });
       if (!isCurrent()) return;
       const recording = pronunciation.phonetics[0];
       if (!recording) throw new Error("暂无可用发音，请点击单词重试");
@@ -276,6 +292,15 @@ export function WordCardModal({
       if (isCurrent()) setAudioLoading(false);
     }
   }, [displayItem.text, closing]);
+
+  useLayoutEffect(() => {
+    if (!pronunciationRequestRef) return;
+    const requestPronunciation = () => { void replayPronunciation(); };
+    pronunciationRequestRef.current = requestPronunciation;
+    return () => {
+      if (pronunciationRequestRef.current === requestPronunciation) pronunciationRequestRef.current = null;
+    };
+  }, [pronunciationRequestRef, replayPronunciation]);
 
   useEffect(() => {
     setAudioLoading(false);
@@ -325,11 +350,18 @@ export function WordCardModal({
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
       if (appRoot) appRoot.inert = previousInert;
-      if (previousActiveElement?.isConnected) previousActiveElement.focus();
+      if (restoreFocus && previousActiveElement?.isConnected) previousActiveElement.focus({ preventScroll: true });
     };
   }, []);
 
-  useWordCardOriginMotion(dialogRef, originElement, closing, reduce, () => onCloseRef.current(), originMeaningElement);
+  useWordCardOriginMotion({ dialogRef, source: originElement, meaningSource: originMeaningElement, closing, reduce,
+    onClosed: () => onCloseRef.current(), onPhaseChange: (phase) => {
+      const commit = () => { setMotionPhase(phase); onMotionPhaseChange?.(phase); };
+      // Only readable arrives from the async content-animation completion.
+      // Commit it before a coalesced origin completion can replace it with open.
+      if (phase === "readable") flushSync(commit);
+      else commit();
+    } });
 
   const defaultFooter = onOpenDetails && relatedItemStack.length === 0 ? <div className="grid grid-cols-2 gap-3">
     <UiButton variant="outline" onClick={onOpenDetails}>查看详情</UiButton>
@@ -337,15 +369,13 @@ export function WordCardModal({
   </div> : <UiButton className="w-full" onClick={requestClose}>{closeLabel}</UiButton>;
   const activeFooter = relatedItemStack.length > 0 ? defaultFooter : footer ?? defaultFooter;
 
-  return createPortal(<motion.div initial={false} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: reduce ? 0 : (hasOrigin && closing ? motionTokens.duration.wordCardClose : motionTokens.duration.overlay) / 1000 }} style={motionCssVariables} className="motion-system word-card-modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-ui-black/60" onClick={requestClose}>
-    <motion.div initial={reduce || hasOrigin ? false : { opacity: 0, y: motionTokens.distance.panel, scale: .985 }}
-      animate={hasOrigin ? { opacity: 1, y: 0, scale: 1 } : closing ? { opacity: 0, y: reduce ? 0 : motionTokens.distance.panel, scale: reduce ? 1 : .985 } : { opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: reduce ? 0 : motionTokens.duration.modal / 1000, ease: motionTokens.easing.out }}
-      onAnimationComplete={() => { if (closingRef.current && !hasOrigin) onCloseRef.current(); }}
-      ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${displayItem.text}单词卡`} tabIndex={-1} className="word-card-modal relative flex w-full max-w-md flex-col rounded-2xl border border-ui-black bg-white shadow-soft-lg" onClick={(event) => event.stopPropagation()}>
+  return createPortal(<motion.div initial={false} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: reduce ? 0 : motionSeconds(closing ? motionPresets.wordCard.closeDuration : motionTokens.duration.overlay) }} style={motionCssVariables} className="motion-system word-card-modal-backdrop word-card-continuity-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-ui-black/60" onClick={requestClose}>
+    <div data-motion-phase={motionPhase}
+      ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${displayItem.text}单词卡`} tabIndex={-1} className="word-card-modal word-card-continuity relative flex w-full max-w-md flex-col rounded-2xl border border-ui-black bg-white shadow-soft-lg" onClick={(event) => event.stopPropagation()}>
+      <div className="word-card-paper-spine" aria-hidden="true"><span>{displayItem.item_type === "word" ? "WORD" : "EXPRESSION"}</span><span>KEEP THIS ONE.</span></div>
       <div className="word-card-modal-header flex flex-wrap items-center gap-3">
         {relatedItemStack.length > 0 && <button type="button" className="word-card-related-back" onClick={returnToPreviousRelatedItem}>← 返回 {relatedItemStack[relatedItemStack.length - 1].text}</button>}
-        <h2 className="min-w-0 max-w-full break-words text-2xl font-black sm:text-3xl"><PronunciationWordButton word={displayItem.text} playing={audioPlaying} loading={audioLoading} disabled={closing} onPlay={() => void replayPronunciation()} /></h2>
+        <h2 className="min-w-0 max-w-full break-words text-2xl font-black sm:text-3xl"><PronunciationWordButton word={displayItem.text} playing={audioPlaying} loading={audioLoading} disabled={closing} onPlay={() => void replayPronunciation()} />{pronunciationGamepadKey && <kbd className="practice-gamepad-key word-card-pronunciation-key" aria-label={`手柄 ${pronunciationGamepadKey}`}>{pronunciationGamepadKey}</kbd>}</h2>
         {displayItem.item_type === "word" && rootOnlyWord === displayItem.text.trim().toLowerCase() && <span className="word-card-root-badge">词根</span>}
         <button type="button" aria-label="关闭单词卡" className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center border border-ui-black bg-white shadow-soft-sm" onClick={requestClose}><X size={20}/></button>
         {audioError && <p className="w-full text-sm" role="alert">{audioError}</p>}
@@ -390,7 +420,7 @@ export function WordCardModal({
           const change = scoreChanges?.find((entry) => entry.skill === skill);
           return <ScoreBar key={skill} label={skillLabels[skill]}
             score={change?.to ?? displayItem.skills?.[skill] ?? displayItem.skill_states?.find((state) => state.skill === skill)?.score ?? 0}
-            change={change} changeDelay={scoreChangeDelay.current} />;
+            change={change} changeReady={!closing && (reduce || motionPhase === "readable" || motionPhase === "open")} />;
         })}
       </div>
       {hasMoreContent && <details className="wordcard-more mb-4">
@@ -417,6 +447,6 @@ export function WordCardModal({
       </details>}
       </div>
       <div className="word-card-modal-footer">{activeFooter}</div>
-    </motion.div>
+    </div>
   </motion.div>, document.body);
 }

@@ -10,8 +10,8 @@ const require = createRequire(import.meta.url);
 const playwrightCli = require.resolve("@playwright/test/cli");
 const manualMode = process.argv[2] === "--manual";
 const qaRoot = path.join(repoRoot, "work", "ui-qa");
-const runsRoot = path.join(qaRoot, "runs");
-const leasesRoot = path.join(qaRoot, ".port-leases");
+const runsRoot = path.resolve(process.env.UI_QA_RUNS_DIR ?? path.join(qaRoot, "runs"));
+const leasesRoot = path.resolve(process.env.UI_QA_LEASES_DIR ?? path.join(qaRoot, ".port-leases"));
 const reservedPorts = new Set([5513, 5514]);
 
 await mkdir(runsRoot, { recursive: true });

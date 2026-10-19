@@ -7,6 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import uiEvidence from "./ui-evidence.cjs";
+
+const { assertViewport, createEvidenceMetadata } = uiEvidence;
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cliPath = path.join(projectRoot, "scripts", "capture-ui.mjs");
@@ -26,7 +29,7 @@ function runCli(args) {
 test("截图工具在元数据和错误中脱敏敏感查询值", async () => {
   const server = createServer((_request, response) => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end("<!doctype html><html><head><title>Capture test</title></head><body>Ready</body></html>");
+    response.end("<!doctype html><html><head><title>Capture test</title></head><body><script>document.title = location.href</script>Ready</body></html>");
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -44,6 +47,10 @@ test("截图工具在元数据和错误中脱敏敏感查询值", async () => {
       `${baseUrl}?%74oken=${secret}`,
       "--wait-for",
       selector,
+      "--width",
+      "384",
+      "--height",
+      "640",
       "--output",
       output,
     ]);
@@ -54,6 +61,19 @@ test("截图工具在元数据和错误中脱敏敏感查询值", async () => {
     assert.equal(metadata.waitForSelector, selector.replace(secret, "[REDACTED]"));
     assert.equal(metadataText.includes(secret), false);
     assert.equal(metadata.requestedUrl.includes(secret), false);
+    assert.equal(metadata.title.includes(secret), false);
+    assert.equal(metadata.schemaVersion, 1);
+    assert.equal(metadata.viewportCss.width, 384);
+    assert.equal(metadata.viewportCss.height, 640);
+    assert.equal(metadata.viewport.innerWidth, 384);
+    assert.equal(metadata.viewport.innerHeight, 640);
+    assert.equal(metadata.screenshot.widthPx, 384);
+    assert.equal(metadata.screenshot.heightPx, 640);
+    assert.equal(metadata.screenshot.metadataFile, metadataPath);
+    assert.equal(metadata.screenshot.file, output);
+    assert.equal(metadata.fullPage, false);
+    assert.equal(metadata.timeoutMs, 15_000);
+    assert.ok(metadata.elapsedMs >= 0);
     const nestedUrl = new URL(metadata.requestedUrl).searchParams.get("next");
     assert.equal(nestedUrl.includes("%3F"), true);
     assert.equal(nestedUrl.includes("[REDACTED]"), true);
@@ -84,4 +104,67 @@ test("截图工具在元数据和错误中脱敏敏感查询值", async () => {
     });
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("共享交互证据元数据遵守视口、源码哈希和脱敏契约", () => {
+  const secret = "interactive-private-value";
+  const pageInfo = {
+    viewport: {
+      innerWidth: 375,
+      innerHeight: 812,
+      clientWidth: 375,
+      clientHeight: 812,
+      visualWidth: 375,
+      visualHeight: 812,
+      devicePixelRatio: 1,
+    },
+    document: { width: 375, height: 1200 },
+  };
+  const image = Buffer.alloc(24);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(image, 0);
+  image.writeUInt32BE(375, 16);
+  image.writeUInt32BE(260, 20);
+
+  assertViewport(pageInfo, { width: 375, height: 812 });
+  assert.throws(
+    () => assertViewport(pageInfo, { width: 320, height: 812 }),
+    /视口与请求尺寸不符/,
+  );
+
+  const metadata = createEvidenceMetadata({
+    startedAt: new Date("2026-10-18T10:00:00.000Z"),
+    capturedAt: new Date("2026-10-18T10:00:00.125Z"),
+    revisionHash: "a".repeat(64),
+    requestedUrl: `http://127.0.0.1:5173/?access_token=${secret}`,
+    finalUrl: `http://127.0.0.1:5173/?access_token=${secret}`,
+    title: `Interactive ?access_token=${secret}`,
+    pageInfo,
+    waitForSelector: `[data-state="?password=${secret}"]`,
+    screenshotPath: "/tmp/interactive.png",
+    metadataPath: "/tmp/interactive.json",
+    image,
+  });
+  const serialized = JSON.stringify(metadata);
+  assert.equal(serialized.includes(secret), false);
+  assert.equal(metadata.schemaVersion, 1);
+  assert.equal(metadata.sourceHash, "a".repeat(64));
+  assert.equal(metadata.elapsedMs, 125);
+  assert.deepEqual(metadata.viewportCss, { width: 375, height: 812 });
+  assert.equal(metadata.screenshot.widthPx, 375);
+  assert.equal(metadata.screenshot.heightPx, 260);
+  assert.equal(metadata.screenshot.byteLength, image.length);
+  assert.equal(metadata.waitForSelector.includes("[REDACTED]"), true);
+  assert.throws(
+    () => createEvidenceMetadata({
+      startedAt: new Date(),
+      revisionHash: "invalid",
+      requestedUrl: "http://127.0.0.1/",
+      finalUrl: "http://127.0.0.1/",
+      title: "test",
+      pageInfo,
+      screenshotPath: "/tmp/invalid.png",
+      image,
+    }),
+    /有效的 SHA-256/,
+  );
 });

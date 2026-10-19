@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
-import { UiButton, UiCard, UiLabel, UiSelect, UiTextarea } from "../components/primitives";
+import { UiButton, UiCard, UiInput, UiLabel, UiSelect, UiTextarea } from "../components/primitives";
 import { BackButton, Field } from "../components/ui";
-import { request } from "../api/client";
+import { request, requestBlob } from "../api/client";
 import { skillLabels } from "../constants";
 import { getInterfaceTheme, saveInterfaceTheme, type InterfaceTheme } from "../lib/interfaceTheme";
 import type { AppSettings, SkillName, UnlockRule, View } from "../types";
+import { DesktopSettings } from "../components/desktop/DesktopRuntime";
+import { SyncSettingsCard } from "../components/SyncSettingsCard";
 
+const GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const GEMINI_TTS_VOICES = [
+  "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
+  "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
+  "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
+  "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
+];
 
 
 export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
@@ -287,6 +296,13 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
   const [settingsError, setSettingsError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [agentKeys, setAgentKeys] = useState("");
+  const [ttsApiKey, setTtsApiKey] = useState("");
+  const [ttsPreviewText, setTtsPreviewText] = useState("Have a wonderful day!");
+  const [ttsPreviewUrl, setTtsPreviewUrl] = useState("");
+  const [ttsPreviewError, setTtsPreviewError] = useState("");
+  const [ttsPreviewNotice, setTtsPreviewNotice] = useState("");
+  const [ttsPreviewing, setTtsPreviewing] = useState(false);
+  const ttsPreviewAudioRef = useRef<HTMLAudioElement>(null);
   const [saving, setSaving] = useState(false);
   const [interfaceTheme, setInterfaceTheme] = useState<InterfaceTheme>(() => getInterfaceTheme());
 
@@ -303,6 +319,22 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
       .catch((error) => { if (active) setSettingsError(error instanceof Error ? error.message : "设置加载失败"); });
     return () => { active = false; };
   }, [reloadKey]);
+
+  useEffect(() => () => {
+    if (ttsPreviewUrl) URL.revokeObjectURL(ttsPreviewUrl);
+  }, [ttsPreviewUrl]);
+
+  useEffect(() => {
+    const audio = ttsPreviewAudioRef.current;
+    if (!ttsPreviewUrl || !audio) return;
+    let active = true;
+    void audio.play().then(() => {
+      if (active) setTtsPreviewNotice("");
+    }).catch(() => {
+      if (active) setTtsPreviewNotice("浏览器未允许自动播放，请点击下方播放器的播放按钮。");
+    });
+    return () => { active = false; };
+  }, [ttsPreviewUrl]);
 
   function updateAgent<K extends keyof AppSettings["agent"]>(key: K, value: AppSettings["agent"][K]) {
     setSettings((prev) => (prev ? { ...prev, agent: { ...prev.agent, [key]: value } } : prev));
@@ -406,11 +438,12 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             api_keys: agentKeys.trim() ? agentKeys.split(/[\n,]/).map((key) => key.trim()).filter(Boolean) : null,
           },
           tts: {
-            enabled: false,
+            provider: "gemini",
+            enabled: settings.tts.enabled,
             base_url: settings.tts.base_url,
             model: settings.tts.model,
             voice: settings.tts.voice,
-            api_key: null
+            api_key: ttsApiKey.trim() || null,
           },
           practice: {
             mixed_skills: settings.practice.mixed_skills,
@@ -423,6 +456,7 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
       });
       setSettings(updated);
       setAgentKeys("");
+      setTtsApiKey("");
       flash("设置已保存");
     } finally {
       setSaving(false);
@@ -451,6 +485,7 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             api_keys: null,
           },
           tts: {
+            provider: "gemini",
             enabled: settings.tts.enabled,
             base_url: settings.tts.base_url,
             model: settings.tts.model,
@@ -464,12 +499,37 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
     return () => window.clearTimeout(timer);
   }, [settings, flash]);
 
+  async function previewGeminiTts() {
+    const text = ttsPreviewText.trim();
+    if (!text) {
+      setTtsPreviewError("请输入试听文本");
+      return;
+    }
+    setTtsPreviewing(true);
+    setTtsPreviewError("");
+    setTtsPreviewNotice("");
+    try {
+      const audio = await requestBlob("/settings/tts/preview", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+        timeoutMs: 65_000,
+      });
+      setTtsPreviewUrl(URL.createObjectURL(audio));
+    } catch (error) {
+      setTtsPreviewError(error instanceof Error ? error.message : "试听生成失败");
+    } finally {
+      setTtsPreviewing(false);
+    }
+  }
+
 
   if (!settings) {
     return (
       <section className="studio-settings-page mx-auto max-w-5xl px-4 py-8">
         <SettingsPageHeading setView={setView} />
         <AppearanceSettings theme={interfaceTheme} onChange={changeInterfaceTheme} />
+        <SyncSettingsCard />
+        <DesktopSettings />
         {settingsError ? <div className="studio-items-message" role="alert">{settingsError}<button type="button" onClick={() => setReloadKey((key) => key + 1)}>重试</button></div> : <div className="empty" role="status">设置加载中...</div>}
       </section>
     );
@@ -483,6 +543,8 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
       </div>
 
       <div className="grid grid-cols-1 gap-6">
+        <DesktopSettings />
+        <SyncSettingsCard />
         {/* Agent */}
         <UiCard className="p-6">
           <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
@@ -530,8 +592,67 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
         <UiCard className="p-6">
           <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-black uppercase tracking-tight">单词发音</h2>
-              <p className="text-sm font-bold text-ui-black/70">练习使用 pronunciation-audio 真人录音。MiMo TTS 已暂停，旧缓存仍保留。</p>
+              <h2 className="text-xl font-black uppercase tracking-tight">Gemini 单词语音</h2>
+              <p className="text-sm font-bold text-ui-black/70">使用 Gemini 3.8 Flash TTS 生成试听；练习中的 pronunciation-audio 真人录音保持原样。</p>
+            </div>
+            <label className="studio-settings-toggle flex cursor-pointer items-center gap-2 border border-ui-black bg-white px-3 py-2 shadow-soft-sm">
+              <input
+                type="checkbox"
+                checked={settings.tts.enabled}
+                onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, enabled: event.target.checked } } : prev)}
+                className="h-5 w-5 accent-ui-accent"
+              />
+              <span className="text-sm font-black">{settings.tts.enabled ? "已启用" : "已关闭"}</span>
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">模型</span>
+              <UiSelect
+                value={settings.tts.model}
+                onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, model: event.target.value } } : prev)}
+              >
+                {!GEMINI_TTS_MODELS.includes(settings.tts.model) && <option value={settings.tts.model}>{settings.tts.model}（当前配置）</option>}
+                {GEMINI_TTS_MODELS.map((model) => <option key={model} value={model}>{model}</option>)}
+              </UiSelect>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">声音</span>
+              <UiSelect
+                value={settings.tts.voice}
+                onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, voice: event.target.value } } : prev)}
+              >
+                {!GEMINI_TTS_VOICES.includes(settings.tts.voice) && <option value={settings.tts.voice}>{settings.tts.voice}（当前配置）</option>}
+                {GEMINI_TTS_VOICES.map((voice) => <option key={voice} value={voice}>{voice}</option>)}
+              </UiSelect>
+            </label>
+            <div className="block md:col-span-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">Gemini API Key</span>
+                <UiInput
+                  type="password"
+                  autoComplete="new-password"
+                  value={ttsApiKey}
+                  placeholder={settings.tts.api_key.configured ? `已配置 ${settings.tts.api_key.preview}；输入新 Key 可替换` : "尚未配置；创建后粘贴到这里"}
+                  onChange={(event) => setTtsApiKey(event.target.value)}
+                />
+              </label>
+              <a className="mt-2 inline-block text-sm font-bold text-ui-accent underline" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">
+                在 Google AI Studio 管理 API Key
+              </a>
+            </div>
+            <label className="block md:col-span-2">
+              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">试听文本</span>
+              <UiInput value={ttsPreviewText} maxLength={1024} onChange={(event) => setTtsPreviewText(event.target.value)} />
+            </label>
+            <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+              <UiButton type="button" variant="secondary" onClick={previewGeminiTts} disabled={ttsPreviewing || !settings.tts.enabled || !settings.tts.api_key.configured}>
+                {ttsPreviewing ? "正在生成…" : "生成试听"}
+              </UiButton>
+              {!settings.tts.api_key.configured && <span className="text-sm font-bold text-ui-black/60">保存 API Key 后即可试听。</span>}
+              {ttsPreviewError && <span role="alert" className="text-sm font-bold text-red-700">{ttsPreviewError}</span>}
+              {ttsPreviewNotice && <span role="status" className="text-sm font-bold text-ui-black/60">{ttsPreviewNotice}</span>}
+              {ttsPreviewUrl && <audio ref={ttsPreviewAudioRef} controls preload="auto" src={ttsPreviewUrl} aria-label="Gemini TTS 试听音频" />}
             </div>
           </div>
         </UiCard>

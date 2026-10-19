@@ -1,8 +1,9 @@
 import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import uiEvidence from "../../scripts/ui-evidence.cjs";
+
+const { assertViewport, createEvidenceMetadata, inspectPage, sourceHash } = uiEvidence;
 
 export const test = base.extend<{ gamepadInput: boolean }>({
   gamepadInput: [false, { option: true }],
@@ -22,6 +23,7 @@ export { expect };
 export async function ready(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => !document.body.innerText.includes("页面加载中"));
+  await page.waitForFunction(() => !document.querySelector('[data-page-presence="exiting"]'));
   await page.waitForFunction(() => !document.querySelector('[data-score-motion="running"]'));
   await page.waitForFunction(() => document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity)
     .every(animation => animation.playState === "finished"));
@@ -39,25 +41,40 @@ export async function navigate(page: Page, label: string) {
   await button.first().click();
 }
 
-async function attachRevision(page: Page, info: TestInfo, name: string) {
-  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, document: document.documentElement.clientWidth }));
-  expect(size.document).toBe(page.viewportSize()?.width);
-  const root = path.resolve(__dirname, "../..");
-  const names = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src", "api", "tests/ui", "scripts", "package.json", "package-lock.json", "playwright.config.ts", "index.html", "tailwind.config.js", "vite.config.ts"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
-  const hash = createHash("sha256");
-  for (const name of names) { hash.update(name); hash.update(existsSync(path.join(root, name)) ? readFileSync(path.join(root, name)) : "<deleted>"); }
-  await info.attach(`${name}-revision`, { body: Buffer.from(JSON.stringify({ sourceHash: hash.digest("hex"), viewport: size, url: page.url() })), contentType: "application/json" });
+async function saveEvidence(page: Page, info: TestInfo, name: string, takeScreenshot: () => Promise<Buffer>) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("截图证据需要显式配置浏览器视口。");
+  const pageInfo = await inspectPage(page);
+  assertViewport(pageInfo, viewport);
+  const startedAt = new Date();
+  const screenshotPath = info.outputPath(`${name}.png`);
+  const metadataPath = info.outputPath(`${name}.json`);
+  mkdirSync(path.dirname(screenshotPath), { recursive: true });
+  const image = await takeScreenshot();
+  writeFileSync(screenshotPath, image, { flag: "wx" });
+  const capturedAt = new Date();
+  const metadata = createEvidenceMetadata({
+    startedAt,
+    capturedAt,
+    revisionHash: sourceHash(path.resolve(__dirname, "../..")),
+    requestedUrl: page.url(),
+    finalUrl: page.url(),
+    title: await page.title(),
+    pageInfo,
+    timeoutMs: info.timeout,
+    screenshotPath,
+    metadataPath,
+    image,
+  });
+  writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { flag: "wx" });
+  await info.attach(name, { path: screenshotPath, contentType: "image/png" });
+  await info.attach(`${name}-metadata`, { path: metadataPath, contentType: "application/json" });
+  return screenshotPath;
 }
 
 export async function evidence(page: Page, info: TestInfo, name: string) {
   await ready(page);
-  await attachRevision(page, info, name);
-  const screenshotPath = info.outputPath(`${name}.png`);
-  mkdirSync(path.dirname(screenshotPath), { recursive: true });
-  const screenshot = await page.screenshot({ animations: "disabled" });
-  writeFileSync(screenshotPath, screenshot);
-  await info.attach(name, { path: screenshotPath, contentType: "image/png" });
-  return screenshotPath;
+  return saveEvidence(page, info, name, () => page.screenshot({ animations: "disabled" }));
 }
 
 export async function evidenceElement(page: Page, info: TestInfo, name: string, selector: string) {
@@ -65,11 +82,5 @@ export async function evidenceElement(page: Page, info: TestInfo, name: string, 
   const target = page.locator(selector);
   await target.scrollIntoViewIfNeeded();
   await expect(target).toBeVisible();
-  await attachRevision(page, info, name);
-  const screenshotPath = info.outputPath(`${name}.png`);
-  mkdirSync(path.dirname(screenshotPath), { recursive: true });
-  const screenshot = await target.screenshot({ animations: "disabled" });
-  writeFileSync(screenshotPath, screenshot);
-  await info.attach(name, { path: screenshotPath, contentType: "image/png" });
-  return screenshotPath;
+  return saveEvidence(page, info, name, () => target.screenshot({ animations: "disabled" }));
 }

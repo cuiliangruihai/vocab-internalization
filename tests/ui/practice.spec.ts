@@ -124,8 +124,8 @@ test("失败提交不推进，重试中重复按键只提交一次，正确后�
   release();
   const dialog = page.getByRole("dialog", { name: "alignment单词卡", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("background-color", "rgb(223, 240, 236)");
-  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("color", "rgb(36, 111, 97)");
+  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("background-color", "rgb(240, 240, 237)");
+  await expect(page.locator(".practice-answer-option.is-correct")).toHaveCSS("color", "rgb(32, 32, 32)");
   await expect(page.locator(".practice-answer-option.unknown-choice")).toHaveClass(/is-muted/);
   await expect(page.locator(".practice-answer-option.unknown-choice kbd")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(dialog.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "12");

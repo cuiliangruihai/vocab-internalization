@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, AudioLines, BookOpen, Volume2 } from "lucide-react";
 import { request } from "../api/client";
+import { CourseTaskAction } from "../components/CourseTasks";
 import { playAudioUrl } from "../lib/audio";
 import type { PronunciationAudio, PronunciationLookup, View } from "../types";
 import { phonicsSources, phonicsStages, type PhonicsExample, type PhonicsTutorial } from "./phonics-lessons";
@@ -11,7 +12,7 @@ import "./phonetic-chart.css";
 type PhonicsCourseView = Extract<View, { name: "courseLessons" | "courseLesson" }>;
 type PronunciationAccent = "us" | "uk";
 const phonicsTutorials = phonicsStages.flatMap((stage) => stage.tutorials);
-const phonicsCoreStages = phonicsStages.filter((stage) => stage.id.startsWith("level-"));
+const phonicsCoreStages = phonicsStages.filter((stage) => stage.isCore ?? (stage.id.startsWith("stage-") && stage.id !== "stage-0"));
 const phonicsCoreTutorialCount = phonicsCoreStages.reduce((count, stage) => count + stage.tutorials.length, 0);
 const phonicsTutorialById = new Map(phonicsTutorials.map((tutorial) => [tutorial.id, tutorial]));
 const phonicsStageByTutorialId = new Map(phonicsStages.flatMap((stage) => stage.tutorials.map((tutorial) => [tutorial.id, stage] as const)));
@@ -357,6 +358,7 @@ export function PhoneticChart({ setView }: { setView: (view: View) => void }) {
         <h1>DJ 音标图表</h1>
         <p>每个音标都能单独听音素、听例词，并展开对应的口型提示和跟读步骤。</p>
       </header>
+      <CourseTaskAction courseId="phonetic-chart" lessonId="chart" setView={setView} />
 
       <div className="course-phonetic-summary" aria-label={`${vowelCount} 个元音，${consonantCount} 个辅音`}>
         <span><strong>{vowelCount}</strong> 个元音</span>
@@ -500,6 +502,7 @@ function PhonicsTutorialList({
               </span>
               <ArrowRight size={19} aria-hidden="true" />
             </button>
+            <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} compact />
           </li>
         );
       })}
@@ -520,7 +523,7 @@ export function PhonicsCourse({ view, setView }: { view: PhonicsCourseView; setV
         <header className="course-page-heading course-page-heading--lessons">
           <p className="course-eyebrow">教程目录</p>
           <h1>自然拼读</h1>
-          <p>覆盖拼读树公开目录的 7 个级别、{phonicsCoreTutorialCount} 个核心单元，并补充入门和迁移练习，共 {phonicsTutorials.length} 篇。每篇都能直接打开；已熟悉的基础内容可以跳过。</p>
+          <p>覆盖成人自然拼读体系的 5 个进阶阶段、{phonicsCoreTutorialCount} 个核心单元，并包含起步导引，共 {phonicsTutorials.length} 篇。每篇都能直接打开；已熟悉的基础内容可以跳过。</p>
         </header>
         <div className="course-learning-stages" aria-label="自然拼读学习路径">
           {phonicsStages.map((stage) => {
@@ -662,6 +665,7 @@ export function PhonicsCourse({ view, setView }: { view: PhonicsCourseView; setV
           <p>“目标音”按钮播放含目标音的例词；“拼合示范”按图示顺序呈现合成后的完整单词。</p>
         </details>
 
+        <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} setView={setView} />
         <nav className="course-reader-navigation" aria-label="教程导航">
           <button type="button" className="course-step-button" disabled={!previous} onClick={() => previous && setView({ name: "courseLesson", courseId: view.courseId, lessonId: previous.id })}>
             <ArrowLeft size={17} aria-hidden="true" />

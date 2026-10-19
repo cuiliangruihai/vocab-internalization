@@ -1,5 +1,7 @@
 import { test, expect, navigate, ready, evidence } from "./fixtures";
 
+type OriginMotionDialog = HTMLElement & { wordCardOriginMotion: { seek: (progress: number) => void; resume: () => void } };
+
 for (const reduce of [false, true]) {
   test(`阅读词卡接续题目单词${reduce ? "，减少动态效果时直接显示" : "，展开中途关闭也能继续练习"}`, async ({ page, request }, info) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -23,12 +25,13 @@ for (const reduce of [false, true]) {
     const sourceBox = await source.boundingBox();
     expect(sourceBox).not.toBeNull();
     await page.evaluate(() => {
-      const state = window as typeof window & { __originStart?: { x: number; y: number; width: number } };
+      const state = window as typeof window & { __originStart?: { x: number; y: number; width: number; source: { x: number; y: number; width: number } } };
       const observer = new MutationObserver(() => {
         const word = document.querySelector(".word-card-origin-word");
         if (!word) return;
         const box = word.getBoundingClientRect();
-        state.__originStart = { x: box.x, y: box.y, width: box.width };
+        const source = document.querySelector(".practice-prompt .pronunciation-word > span")!.getBoundingClientRect();
+        state.__originStart = { x: box.x, y: box.y, width: box.width, source: { x: source.x, y: source.y, width: source.width } };
         observer.disconnect();
       });
       observer.observe(document.body, { subtree: true, childList: true });
@@ -44,17 +47,15 @@ for (const reduce of [false, true]) {
       await evidence(page, info, "word-card-origin-reduced");
     } else {
       await expect(dialog).toHaveAttribute("data-origin-motion", "true");
-      const first = await page.evaluate(() => (window as typeof window & { __originStart?: { x: number; y: number; width: number } }).__originStart);
+      const first = await page.evaluate(() => (window as typeof window & { __originStart?: { x: number; y: number; width: number; source: { x: number; y: number; width: number } } }).__originStart);
       expect(first).toBeDefined();
-      expect(Math.abs(first!.x - sourceBox!.x)).toBeLessThan(2);
-      expect(Math.abs(first!.y - sourceBox!.y)).toBeLessThan(2);
-      expect(Math.abs(first!.width - sourceBox!.width)).toBeLessThan(2);
+      expect(Math.abs(first!.x - first!.source.x)).toBeLessThan(2);
+      expect(Math.abs(first!.y - first!.source.y)).toBeLessThan(2);
+      expect(Math.abs(first!.width - first!.source.width)).toBeLessThan(2);
       await expect(dialog.locator(".word-card-origin-meaning")).toHaveText(["经历", "经受"]);
-      // Pin only native animations to inspect the real mid-transition and interrupt it.
+      // Freeze the same controller used by pointer and keyboard interaction.
       await page.evaluate(() => {
-        document.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface").forEach(element => {
-          element.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 200; });
-        });
+        document.querySelector<OriginMotionDialog>(".word-card-modal")!.wordCardOriginMotion.seek(0.5);
       });
       await info.attach("word-card-origin-midpoint", { body: await page.screenshot(), contentType: "image/png" });
     }
@@ -111,9 +112,8 @@ for (const wrong of [false, true]) {
       const ghosts = Array.from(document.querySelectorAll<HTMLElement>(".word-card-origin-meaning"));
       const targets = Array.from(document.querySelectorAll<HTMLElement>("[data-word-card-meaning]"));
       const sourceBoxes = (window as typeof window & { __meaningOrigins: { x: number; y: number; width: number; height: number }[] }).__meaningOrigins;
-      const animations = Array.from(document.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface"))
-        .flatMap(element => element.getAnimations());
-      animations.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+      const controller = document.querySelector<OriginMotionDialog>(".word-card-modal")!.wordCardOriginMotion;
+      controller.seek(0);
       const firstDetails = ghosts.map((ghost, index) => {
         const box = ghost.getBoundingClientRect(), expected = sourceBoxes[index];
         const actual = { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -122,13 +122,13 @@ for (const wrong of [false, true]) {
         return { text: ghost.textContent, expected, actual, delta };
       });
       const first = firstDetails.map(({ delta }) => Math.max(Math.abs(delta.x), Math.abs(delta.y), Math.abs(delta.width), Math.abs(delta.height)));
-      animations.forEach(animation => { animation.currentTime = Number(animation.effect!.getTiming().duration); });
+      controller.seek(1);
       const last = ghosts.map((ghost, index) => {
         const box = ghost.getBoundingClientRect(), expected = targets[index].getBoundingClientRect();
         return Math.max(Math.abs(box.x - expected.x), Math.abs(box.y - expected.y), Math.abs(box.width - expected.width), Math.abs(box.height - expected.height));
       });
       const nestedChipBorders = targets.map(target => getComputedStyle(target).borderTopWidth);
-      animations.forEach(animation => { animation.currentTime = 240; });
+      controller.seek(0.5);
       return { first, firstDetails, last, nestedChipBorders };
     });
     await info.attach("meaning-origin-geometry", {
@@ -139,8 +139,7 @@ for (const wrong of [false, true]) {
     expect(Math.max(...positions.last)).toBeLessThan(2);
     expect(positions.nestedChipBorders).toEqual(["0px", "0px"]);
     await info.attach("meaning-origin-midpoint", { body: await page.screenshot(), contentType: "image/png" });
-    await page.evaluate(() => document.querySelectorAll(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")
-      .forEach(element => element.getAnimations().forEach(animation => animation.play())));
+    await page.evaluate(() => document.querySelector<OriginMotionDialog>(".word-card-modal")!.wordCardOriginMotion.resume());
     await ready(page);
     for (const target of await dialog.locator("[data-word-card-meaning]").all()) await expect(target).toHaveCSS("opacity", "1");
     for (const ghost of await dialog.locator(".word-card-origin-meaning").all()) await expect(ghost).toHaveCSS("visibility", "hidden");

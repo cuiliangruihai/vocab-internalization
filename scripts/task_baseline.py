@@ -624,6 +624,7 @@ def _run_command(
     log_path: Path,
     *,
     node_path: str | None,
+    extra_environment: dict[str, str] | None = None,
 ) -> int:
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
@@ -642,6 +643,8 @@ def _run_command(
     path_parts.append(str(Path(sys.executable).resolve().parent))
     path_parts.append(environment.get("PATH", ""))
     environment["PATH"] = os.pathsep.join(part for part in path_parts if part)
+    if extra_environment:
+        environment.update(extra_environment)
 
     with log_path.open("w", encoding="utf-8", errors="replace") as log:
         try:
@@ -745,6 +748,11 @@ def create_snapshot(root: Path, destination: Path, name: str | None, dry_run: bo
                     f"Source changed while taking the snapshot; retry after the file stops changing: {entry['path']}"
                 )
 
+        current_files, current_directories, current_exclusions, current_dependencies = _inventory_source(root, destination)
+        if (current_files != files or current_directories != directories
+                or current_exclusions != exclusions or current_dependencies != dependency_directories):
+            raise BaselineError("Source tree changed while taking the snapshot; retry after edits stop.")
+
         manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "created_at": _utc_now(),
@@ -768,7 +776,12 @@ def create_snapshot(root: Path, destination: Path, name: str | None, dry_run: bo
     return final_path
 
 
-def run_baseline(snapshot: Path, command: Sequence[str]) -> int:
+def run_baseline(
+    snapshot: Path,
+    command: Sequence[str],
+    *,
+    extra_environment: dict[str, str] | None = None,
+) -> int:
     if not command:
         raise BaselineError("Provide a command after `--`, for example: run SNAPSHOT -- npm test")
     summary = verify_snapshot(snapshot, check_runtime=True)
@@ -805,6 +818,7 @@ def run_baseline(snapshot: Path, command: Sequence[str]) -> int:
             workspace,
             log_path,
             node_path=str(Path(str(actual_node["executable"]))) if actual_node else None,
+            extra_environment=extra_environment,
         )
 
     metadata = {
@@ -822,6 +836,31 @@ def run_baseline(snapshot: Path, command: Sequence[str]) -> int:
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Exit code: {return_code}. Output saved to {log_path}")
     return int(return_code)
+
+
+def run_frozen_web_verification(root: Path, destination: Path, name: str, artifacts: Path) -> int:
+    root = root.expanduser().resolve()
+    snapshot_parent = destination.expanduser()
+    if not snapshot_parent.is_absolute():
+        snapshot_parent = root / snapshot_parent
+    snapshot = create_snapshot(root, snapshot_parent, name, dry_run=False)
+    if snapshot is None:
+        raise BaselineError("Could not create a source snapshot for web verification.")
+
+    artifact_root = artifacts.expanduser()
+    if not artifact_root.is_absolute():
+        artifact_root = root / artifact_root
+    artifact_root = artifact_root.resolve() / snapshot.name
+    artifact_root.mkdir(parents=True, exist_ok=False)
+    print(f"Frozen web QA artifacts: {artifact_root}")
+    return run_baseline(
+        snapshot,
+        ["npm", "run", "verify:web"],
+        extra_environment={
+            "UI_QA_RUNS_DIR": str(artifact_root),
+            "UI_QA_LEASES_DIR": str((root / "work/ui-qa/.port-leases").resolve()),
+        },
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -842,6 +881,14 @@ def _parser() -> argparse.ArgumentParser:
     run_parser = subparsers.add_parser("run", help="verify a snapshot, then run a command in a temporary copy")
     run_parser.add_argument("snapshot", type=Path)
     run_parser.add_argument("command", nargs=argparse.REMAINDER, help="command and arguments after --")
+
+    frozen_parser = subparsers.add_parser(
+        "verify-web", help="run the complete web verification against a stable source snapshot"
+    )
+    frozen_parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    frozen_parser.add_argument("--destination", type=Path, default=Path("work/task-snapshots"))
+    frozen_parser.add_argument("--name", default="verify-web", help="short label for the source snapshot")
+    frozen_parser.add_argument("--artifacts", type=Path, default=Path("work/ui-qa/frozen-runs"))
     return parser
 
 
@@ -865,6 +912,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             if command and command[0] == "--":
                 command.pop(0)
             return run_baseline(args.snapshot, command)
+        if args.action == "verify-web":
+            return run_frozen_web_verification(args.root, args.destination, args.name, args.artifacts)
         parser.error(f"Unknown action: {args.action}")
     except (BaselineError, OSError, json.JSONDecodeError) as exc:
         print(f"task-baseline: {exc}", file=sys.stderr)

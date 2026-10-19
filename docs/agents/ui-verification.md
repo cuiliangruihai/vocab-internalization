@@ -6,7 +6,7 @@
 
 首次安装测试浏览器：`npm run pretest:ui && npx playwright install chromium`。浏览器报告 API 超时后，先运行 `python -m scripts.dev_doctor`，再按其输出的端口归属、健康请求 ID 和耗时检查启动日志；由 launchd 管理时，日志位于 `work/logs/launchd-dev.log` 与 `work/logs/launchd-dev-error.log`。前台 `npm run dev` 的日志保留在对应终端中。
 
-先针对改动运行相关的单个 Playwright 用例，例如 `npm run test:ui -- tests/ui/<相关文件>.spec.ts`，并检查失败 trace。该命令和 `npm run verify:web` 都经过 Node 版本门禁。`verify:web` 依次构建客户端、运行 UI 静态检查、截图工具安全回归和完整 Playwright 测试；它会写共享的 `dist/`，应串行运行。通过这些 npm 命令启动的 Playwright 会使用独立的 QA API 与前端，健康检查通过后运行测试，结束时关闭两项服务；端口已占用会失败，不复用未知服务。完整套件失败时，记录通过、失败、中断和未运行项，结合对应 trace 与任务起点区分页面断言、测试服务和运行环境问题；修复原因后再运行最终全量验收。
+先针对改动运行相关的单个 Playwright 用例，例如 `npm run test:ui -- tests/ui/<相关文件>.spec.ts`，并检查失败 trace。该命令和 `npm run verify:web` 都经过 Node 版本门禁。`verify:web` 依次构建客户端、运行 UI 静态检查、截图工具安全回归和完整 Playwright 测试；它会写共享的 `dist/`，应串行运行。最终验收使用 `npm run verify:web:frozen`，同一套流程会在固定源码快照中运行，源码有并行编辑时验收内容仍然一致；运行细节见[任务快照](task-baselines.md)。通过这些 npm 命令启动的 Playwright 会使用独立的 QA API 与前端，健康检查通过后运行测试，结束时关闭两项服务；端口已占用会失败，不复用未知服务。完整套件失败时，记录通过、失败、中断和未运行项，结合对应 trace 与任务起点区分页面断言、测试服务和运行环境问题；修复原因后再运行最终全量验收。
 
 多个单独的 `npm run test:ui` 和 `npm run qa` 可以并行运行。共享启动器通过按端口原子创建租约文件分配不同的 API/Web 端口，并为每次运行分配独立的 QA 数据、Playwright 结果、HTML 报告和 Vite 缓存目录；启动日志会列出实际端口和路径。人工核验访问日志输出的 Web URL。若端口在探测后被其他进程抢占，人工启动会检查冲突并换端口重试；自动测试则快速失败并报告端口及产物路径，不会复用未知服务。端口由 QA 服务实际绑定前仍有极短的竞争窗口，启动器以严格端口绑定检测冲突，不会接管已有服务。
 
@@ -14,7 +14,7 @@
 
 人工核验使用 `npm run qa`，按 Ctrl+C 会同时停止 API/Web 服务并释放本次端口租约。启动日志提供本次 Web 地址。空学习记录可继续使用 `python -m scripts.ui_qa --scenario empty` 配合 `npm run qa:web`；这组独立命令使用默认的 5514/5513 端口。实体手柄排查时，在本地开发地址加 `?gamepadDebug=1`，进入练习后展开右下角的诊断面板；记录仅驻留当前页内存，包含设备映射、按键和摇杆变化、焦点与练习状态切换，可复制后与复现步骤一起检查。
 
-需要导出稳定截图时，使用 `npm run qa:capture -- <URL> --width <CSS像素> --height <CSS像素>`；默认截图和 JSON 元数据写入 `work/ui-qa/captures/`，元数据包含视口、URL 和源码哈希，`--full-page` 可截取整页，`--wait-for` 可等待目标元素。该工具只访问本机 HTTP(S) 页面，使用临时无登录状态的浏览器上下文，并拒绝覆盖已有文件；URL 与选择器中的敏感查询值会在元数据和错误中脱敏。运行 `npm run qa:capture -- --help` 查看全部参数。
+需要导出稳定截图时，使用 `npm run qa:capture -- <URL> --width <CSS像素> --height <CSS像素>`；默认截图和 JSON 元数据写入 `work/ui-qa/captures/`。静态截图与 `tests/ui/fixtures.ts` 的交互截图共用 schema v1 元数据、视口尺寸断言、源码哈希、PNG 尺寸记录和查询值脱敏。元数据记录实际 CSS 视口与截图像素尺寸，`--full-page` 可截取整页，`--wait-for` 可等待目标元素。该工具只访问本机 HTTP(S) 页面，使用临时无登录状态的浏览器上下文，并拒绝覆盖已有文件；URL、标题和选择器中的敏感查询值会在元数据和错误中脱敏。运行 `npm run qa:capture -- --help` 查看全部参数。
 
 验收 Zen 中的浏览器扩展时，按 [浏览器扩展验收](browser-extension-verification.md) 操作。
 
@@ -36,3 +36,5 @@ QA 从新建数据库和虚构词条启动，覆盖 0、72、84 分和长列表�
 - `check:ui` 同时检查测试代码类型和共享资产样式归属，拒绝其他 CSS 文件的无作用域资产基础规则；有作用域的主题适配与响应式布局允许保留。
 - 相关测试、类型检查、构建通过后，检查截图是否为加载完成的目标状态。最后一次布局或交互修改也必须复验，之后再交还人工浏览器。
 - 最终报告分别说明通过项、失败项和未覆盖项。减少动态效果检查不能替代帧率测试，布局检查不能替代文件上传或播放验证。
+
+动效变更先运行对应的 `motion-navigation`、`motion-lifecycle`、`score-motion` 和词卡来源用例。词卡可读性需检查正文与页脚的实际透明度，不能用父容器已显示代替；打开途中关闭、运行时切换减少动态效果、关闭后恢复背景与下一题操作都应复验。CPU 降速与空闲绘制计数用于发现回归，不作为真机帧率结论。计时端点与报告说明见[性能检查](../performance.md)。

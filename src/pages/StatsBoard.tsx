@@ -12,6 +12,7 @@ import { UiButton } from "../components/primitives";
 import { skillLabels } from "../constants";
 import { LearningTabs } from "../components/LearningWorkbench";
 import "./learning-workbench.css";
+import "./learning-continuity.css";
 import { request } from "../api/client";
 import {
   BackButton,
@@ -646,13 +647,13 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
     });
 
   return (
-    <section className="lp-page studio-stats-page studio-enter-sequence">
+    <section className="lp-page studio-stats-page studio-enter-sequence learning-continuity">
       <header className="lp-page-heading">
         <div>
           <p className="lp-eyebrow">
             LEARNING IN NUMBERS <span>02</span>
           </p>
-          <h1>学习进度</h1>
+          <h1 aria-label="学习进度">看得见的<em>积累。</em></h1>
         </div>
         <span className="lp-heading-note">按词表与能力查看</span>
       </header>
