@@ -9,13 +9,14 @@ import { request } from "../api/client";
 import { skillLabels } from "../constants";
 import { playAudioUrl } from "../lib/audio";
 import { normalizeSense, senseToneFor, splitDictionaryMeanings, type SenseTone } from "../lib/senses";
-import type { ExampleSource, ExampleSourceType, Item, PronunciationLookup, SkillName, VideoContext, View } from "../types";
+import type { ExampleSource, ExampleSourceType, Item, PronunciationAudio, PronunciationLookup, SkillName, VideoContext, View } from "../types";
 import type { ScoreChange } from "./editorial/EditorialProgress";
 import { UiButton } from "./primitives";
 import { motionCssVariables, motionTokens } from "../motion/tokens";
 import { motionPresets, motionSeconds, type WordCardMotionPhase } from "../motion/presets";
 import { ScoreBar } from "./ui";
 import { PronunciationWordButton } from "./PronunciationWord";
+import { InflectionReview } from "./InflectionReview";
 import { WordCardMorphology, type MorphologyRelatedWord } from "./WordCardMorphology";
 
 export type WordCardContextState = "known" | "learning" | "unfamiliar" | "unknown" | "ignored";
@@ -141,6 +142,7 @@ export function WordCardModal({
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioError, setAudioError] = useState("");
+  const [audioAttribution, setAudioAttribution] = useState<PronunciationAudio | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const manageable = Boolean(displayItem.id);
@@ -281,6 +283,7 @@ export function WordCardModal({
       if (!isCurrent()) return;
       const recording = pronunciation.phonetics[0];
       if (!recording) throw new Error("暂无可用发音，请点击单词重试");
+      if (isCurrent()) setAudioAttribution(recording);
       await playAudioUrl(recording.audio_url, {
         signal: controller.signal,
         onPlayingChange: (playing) => { if (isCurrent()) setAudioPlaying(playing); },
@@ -393,7 +396,18 @@ export function WordCardModal({
           ><span data-word-card-meaning>{meaning}</span></span>)}
         </div>
       </div>
+      <InflectionReview key={displayItem.id} item={displayItem} onChange={(updated) => {
+        setDisplayItem(updated);
+        if (!relatedItemStack.length) onItemChange?.(updated);
+      }} />
       <WordCardMorphology word={displayItem.text} itemType={displayItem.item_type} onOpenLearnedItem={openLearnedRelatedItem} onOpenPreviewItem={openPreviewRelatedItem} onRootOnlyChange={reportRootOnlyStatus} />
+      {audioAttribution && <p className="mb-3 text-xs text-ui-black/55">
+        <span>发音来源：</span>
+        {audioAttribution.speaker && <span>{audioAttribution.speaker} · </span>}
+        {audioAttribution.source_url && <a className="underline" href={audioAttribution.source_url} target="_blank" rel="noreferrer">音频来源</a>}
+        {audioAttribution.source_url && audioAttribution.license_url && <span> · </span>}
+        {audioAttribution.license_url && <a className="underline" href={audioAttribution.license_url} target="_blank" rel="noreferrer">{audioAttribution.license_name || "许可信息"}</a>}
+      </p>}
       {visibleSentence && <div className="wordcard-example mb-4 rounded-xl border border-ui-black bg-ui-cream p-4 shadow-soft-sm">
         <p className="font-bold">{highlightContextWord(visibleSentence, displayItem.text, activeContext)}</p>
         {visibleTranslation && <p className="mt-1 font-bold text-ui-black/65">{visibleTranslation}</p>}

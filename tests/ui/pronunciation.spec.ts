@@ -63,3 +63,36 @@ test("点击单词和键盘重播跟随真实音频状态，失败可重试且�
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await expect(word).toHaveCount(0);
 });
+
+test("词卡展示发音来源、署名和许可链接", async ({ page, request }, info) => {
+  const registration = await request.post("/api/auth/register", { data: { email: `attribution-${Date.now()}@example.test`, password: "qa-only-password" } });
+  expect(registration.ok()).toBeTruthy();
+  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
+  await page.context().setExtraHTTPHeaders(auth);
+  const created = await request.post("/api/items", { headers: auth, data: { text: "attribution", item_type: "word", meaning_zh: "署名", priority: "recognize", practice_skills: ["reading"] } });
+  expect(created.status()).toBe(201);
+  await page.route("**/api/pronunciation**", route => route.fulfill({ json: {
+    text: "attribution",
+    phonetics: [{
+      audio_url: "/__qa__/pronunciation.wav",
+      accent: "en-us",
+      speaker: "测试录音者",
+      source_url: "https://commons.wikimedia.org/wiki/File:Example.wav",
+      license_name: "CC BY-SA 4.0",
+      license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+    }],
+  } }));
+  await page.route("**/__qa__/pronunciation.wav", route => route.fulfill({ body: recording(), contentType: "audio/wav" }));
+
+  await page.goto("/"); await navigate(page, "学习项");
+  await page.getByRole("button", { name: "查看 attribution 单词卡", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "attribution，点击播放发音", exact: true }).click();
+  await expect(dialog.getByText("发音来源：")).toBeVisible();
+  await expect(dialog.getByText("测试录音者")).toBeVisible();
+  const sourceLink = dialog.getByRole("link", { name: "音频来源", exact: true });
+  await expect(sourceLink).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:Example.wav");
+  const licenseLink = dialog.getByRole("link", { name: "CC BY-SA 4.0", exact: true });
+  await expect(licenseLink).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/4.0/");
+  await evidence(page, info, "word-card-attribution");
+});
