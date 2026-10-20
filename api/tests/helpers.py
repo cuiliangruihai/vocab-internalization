@@ -9,6 +9,14 @@ def fresh_app(tmp_path, monkeypatch):
     monkeypatch.setenv("PRACTICE_ITEM_SCOPE", "all")
     monkeypatch.setenv("PROGRESSIVE_PRACTICE_ENABLED", "false")
     monkeypatch.delenv("PROGRESSIVE_UNLOCK_RULES", raising=False)
+    # Tests must not inherit the local profile's TTS provider or API keys, or a
+    # real configured provider answers lookups that the test expects to be
+    # served by the human-recording sources.
+    monkeypatch.setenv("TTS_PROVIDER", "none")
+    monkeypatch.setenv("ELEVENLABS_TTS_ENABLED", "false")
+    monkeypatch.setenv("GEMINI_TTS_ENABLED", "false")
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     word_list = tmp_path / "word-list.txt"
     word_list.write_text("apple\nbanana\naccording to\nache achieve\n", encoding="utf-8")
     monkeypatch.setenv("CET_WORD_LIST_PATH", str(word_list))
