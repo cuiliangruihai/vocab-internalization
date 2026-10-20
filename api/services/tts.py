@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
@@ -13,7 +14,16 @@ from fastapi import HTTPException
 
 import requests
 
-from api.config import GEMINI_TTS_API_URL, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, MIMO_TTS_MODEL, MIMO_TTS_VOICE
+from api.config import (
+    ELEVENLABS_API_BASE_URL,
+    ELEVENLABS_TTS_MODEL,
+    ELEVENLABS_TTS_VOICE,
+    GEMINI_TTS_API_URL,
+    GEMINI_TTS_MODEL,
+    GEMINI_TTS_VOICE,
+    MIMO_TTS_MODEL,
+    MIMO_TTS_VOICE,
+)
 from api.utils import normalize_term, row_to_dict
 
 
@@ -207,6 +217,46 @@ def generate_mimo_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, s
     raise HTTPException(status_code=410, detail="MiMo TTS 已暂停，请使用 pronunciation-audio 真人发音")
 
 
+GEMINI_TTS_CONNECT_TIMEOUT_SECONDS = 3.0
+GEMINI_TTS_READ_TIMEOUT_SECONDS = 30.0
+GEMINI_TTS_DEADLINE_SECONDS = 15.0
+
+
+def _post_gemini_tts(api_key: str, payload: dict[str, Any], deadline: float) -> requests.Response:
+    """POST to Gemini TTS with a hard wall-clock deadline.
+
+    ``requests`` applies the connect timeout to every resolved address, so an
+    unreachable host can block a request for minutes. Pronunciation is optional
+    for practice, so cap the total wait and let the caller surface a retryable
+    error instead of leaving the client waiting.
+    """
+    outcome: dict[str, Any] = {}
+
+    def send() -> None:
+        try:
+            outcome["response"] = requests.post(
+                GEMINI_TTS_API_URL,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=payload,
+                timeout=(GEMINI_TTS_CONNECT_TIMEOUT_SECONDS, GEMINI_TTS_READ_TIMEOUT_SECONDS),
+            )
+        except BaseException as exc:  # noqa: BLE001 - re-raised on the caller's thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=send, name="gemini-tts", daemon=True)
+    worker.start()
+    worker.join(deadline)
+    if worker.is_alive():
+        raise TimeoutError("Gemini TTS 请求超时")
+    error = outcome.get("error")
+    if isinstance(error, BaseException):
+        raise error
+    response = outcome.get("response")
+    if not isinstance(response, requests.Response):
+        raise RuntimeError("Gemini TTS 请求没有返回响应")
+    return response
+
+
 def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
     """Generate one WAV pronunciation with Gemini 3.8 Flash TTS."""
     load_env()
@@ -234,12 +284,9 @@ def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes,
     }
 
     try:
-        response = requests.post(
-            GEMINI_TTS_API_URL,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=payload,
-            timeout=60,
-        )
+        response = _post_gemini_tts(api_key, payload, GEMINI_TTS_DEADLINE_SECONDS)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="Gemini TTS 响应超时，请检查网络或代理后重试") from exc
     except requests.RequestException as exc:
         raise HTTPException(status_code=502, detail="无法连接 Gemini TTS，请检查网络后重试") from exc
 
@@ -270,6 +317,93 @@ def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes,
     if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
         raise HTTPException(status_code=502, detail="Gemini TTS 返回的内容不是 WAV 音频")
     return audio_bytes, model, voice
+
+
+ELEVENLABS_TTS_CONNECT_TIMEOUT_SECONDS = 3.0
+ELEVENLABS_TTS_READ_TIMEOUT_SECONDS = 30.0
+ELEVENLABS_TTS_DEADLINE_SECONDS = 15.0
+
+
+def _post_elevenlabs_tts(api_key: str, url: str, payload: dict[str, Any], deadline: float) -> requests.Response:
+    outcome: dict[str, Any] = {}
+
+    def send() -> None:
+        try:
+            outcome["response"] = requests.post(
+                url,
+                headers={
+                    "xi-api-key": api_key,
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=(ELEVENLABS_TTS_CONNECT_TIMEOUT_SECONDS, ELEVENLABS_TTS_READ_TIMEOUT_SECONDS),
+            )
+        except BaseException as exc:  # noqa: BLE001
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=send, name="elevenlabs-tts", daemon=True)
+    worker.start()
+    worker.join(deadline)
+    if worker.is_alive():
+        raise TimeoutError("ElevenLabs TTS 请求超时")
+    error = outcome.get("error")
+    if isinstance(error, BaseException):
+        raise error
+    response = outcome.get("response")
+    if not isinstance(response, requests.Response):
+        raise RuntimeError("ElevenLabs TTS 请求没有返回响应")
+    return response
+
+
+def generate_elevenlabs_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str, str]:
+    """Generate one MP3 pronunciation with ElevenLabs Text-to-Speech."""
+    load_env()
+    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=409, detail="请先在设置页配置 ElevenLabs API Key")
+
+    base_url = (os.environ.get("ELEVENLABS_API_BASE_URL", "").strip() or ELEVENLABS_API_BASE_URL).rstrip("/")
+    voice = os.environ.get("ELEVENLABS_TTS_VOICE", "").strip() or ELEVENLABS_TTS_VOICE
+    model = os.environ.get("ELEVENLABS_TTS_MODEL", "").strip() or ELEVENLABS_TTS_MODEL
+
+    url = f"{base_url}/text-to-speech/{voice}?output_format=mp3_44100_128"
+    payload = {
+        "text": text,
+        "model_id": model,
+        "voice_settings": {
+            "stability": 0.5,
+            "similarity_boost": 0.75,
+        },
+    }
+
+    try:
+        response = _post_elevenlabs_tts(api_key, url, payload, ELEVENLABS_TTS_DEADLINE_SECONDS)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="ElevenLabs TTS 响应超时，请检查网络或代理后重试") from exc
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail="无法连接 ElevenLabs TTS，请检查网络后重试") from exc
+
+    if not response.ok:
+        try:
+            error_data = response.json()
+            error_detail = error_data.get("detail")
+            if isinstance(error_detail, dict):
+                error_message = str(error_detail.get("message") or "")
+            elif isinstance(error_detail, str):
+                error_message = error_detail
+            else:
+                error_message = str(error_data.get("message") or "")
+        except (ValueError, AttributeError):
+            error_message = ""
+        detail = f"ElevenLabs TTS 请求失败（HTTP {response.status_code}）"
+        if error_message:
+            detail = f"{detail}：{error_message[:300]}"
+        raise HTTPException(status_code=502, detail=detail)
+
+    audio_bytes = response.content
+    if not audio_bytes:
+        raise HTTPException(status_code=502, detail="ElevenLabs TTS 返回了空音频数据")
+    return audio_bytes, model, voice, "mp3"
 
 
 def ensure_listening_audio(

@@ -150,6 +150,21 @@ class ItemTermMatches(BaseModel):
     terms: list[str] = Field(default_factory=list, max_length=500)
 
 
+class InflectionChoice(BaseModel):
+    decision_id: str | None = None
+    base_text: str | None = Field(default=None, min_length=1, max_length=100)
+    keep_separate: bool = False
+    retry: bool = False
+
+    @model_validator(mode="after")
+    def validate_choice(self):
+        if self.base_text and self.keep_separate:
+            raise ValueError("请选择归并或保留独立学习项")
+        if (self.base_text or self.keep_separate) and not self.decision_id:
+            raise ValueError("请先获取待确认的词形")
+        return self
+
+
 class ItemUpdate(BaseModel):
     text: str | None = None
     item_type: Literal["word", "phrase", "collocation", "sentence_pattern"] | None = None

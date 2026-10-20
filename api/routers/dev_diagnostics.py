@@ -28,7 +28,9 @@ def get_dev_diagnostics(request: Request) -> dict[str, object]:
     if not is_loopback:
         raise HTTPException(status_code=403, detail="本地诊断仅允许 loopback 请求")
 
-    gemini_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower() == "gemini"
+    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower()
+    gemini_provider = tts_provider == "gemini"
+    elevenlabs_provider = tts_provider == "elevenlabs"
     return {
         "data_root": str(config.DATA_ROOT.resolve()),
         "database_path": str(deps.DB_PATH.resolve()),
@@ -38,4 +40,9 @@ def get_dev_diagnostics(request: Request) -> dict[str, object]:
             and deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true"
         ),
         "gemini_api_key_configured": deps.key_status("GEMINI_API_KEY")["configured"],
+        "elevenlabs_tts_enabled": (
+            elevenlabs_provider
+            and deps.setting_value("ELEVENLABS_TTS_ENABLED", "true").lower() == "true"
+        ),
+        "elevenlabs_api_key_configured": deps.key_status("ELEVENLABS_API_KEY")["configured"],
     }

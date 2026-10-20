@@ -15,8 +15,10 @@ let state: SyncRuntimeState = {
 };
 let running: Promise<void> | null = null;
 let scheduleId = 0;
+let pendingSyncDelay: number | null = null;
 let started = false;
 let cleanup: (() => void) | null = null;
+let bootstrapCheckedAccountId: string | null = null;
 
 function updateState(next: Partial<SyncRuntimeState>) {
   state = { ...state, ...next };
@@ -35,15 +37,22 @@ export function subscribeSyncRuntime(listener: (state: SyncRuntimeState) => void
 
 function scheduleSync(delay = 1_500) {
   window.clearTimeout(scheduleId);
-  if (!getSyncSession() || running || state.phase === "needs-setup" || state.phase === "syncing") return;
+  if (!getSyncSession() || state.phase === "needs-setup") return;
+  if (running) {
+    pendingSyncDelay = pendingSyncDelay === null ? delay : Math.min(pendingSyncDelay, delay);
+    return;
+  }
   scheduleId = window.setTimeout(() => { void runSyncNow(); }, delay);
 }
 
 async function inspectLocalState() {
-  if (!getSyncSession()) {
+  const accountId = getSyncSession()?.user.id;
+  if (!accountId) {
+    bootstrapCheckedAccountId = null;
     updateState({ phase: "signed-out", message: "尚未登录" });
     return;
   }
+  bootstrapCheckedAccountId = null;
   updateState({ phase: "checking", message: "正在检查同步状态" });
   try {
     const result = await syncRequest<{
@@ -52,27 +61,43 @@ async function inspectLocalState() {
       bootstrapped: boolean;
       preview: { pending_events: number };
     }>("/status", {}, false);
+    if (getSyncSession()?.user.id !== accountId) return;
     if (!result.configured) {
       updateState({ phase: "error", message: "本机尚未配置同步服务" });
+      return;
+    }
+    if (result.account_id && result.account_id !== accountId) {
+      updateState({ phase: "error", message: "这台设备已绑定另一个同步账户" });
       return;
     }
     if (!result.bootstrapped) {
       updateState({ phase: "needs-setup", message: "请先查看本机进度，再开始首次同步", pendingEvents: result.preview.pending_events });
       return;
     }
+    bootstrapCheckedAccountId = accountId;
     await runSyncNow();
   } catch (error) {
+    if (getSyncSession()?.user.id !== accountId) return;
     updateState({ phase: "error", message: error instanceof Error ? error.message : "同步状态检查失败" });
   }
 }
 
 export async function runSyncNow(allowFirstSync = false) {
-  if (!getSyncSession()) {
+  const accountId = getSyncSession()?.user.id;
+  if (!accountId) {
+    bootstrapCheckedAccountId = null;
     updateState({ phase: "signed-out", message: "尚未登录" });
     return;
   }
+  if (!allowFirstSync && bootstrapCheckedAccountId !== accountId) {
+    if (state.phase !== "checking") void inspectLocalState();
+    return;
+  }
   if (state.phase === "needs-setup" && !allowFirstSync) return;
-  if (running) return running;
+  if (running) {
+    pendingSyncDelay = pendingSyncDelay === null ? 0 : Math.min(pendingSyncDelay, 0);
+    return running;
+  }
   running = (async () => {
     updateState({ phase: "syncing", message: "正在同步学习进度" });
     try {
@@ -84,6 +109,8 @@ export async function runSyncNow(allowFirstSync = false) {
         has_more: boolean;
         bootstrapped_now: boolean;
       }>("/run", { method: "POST" });
+      if (getSyncSession()?.user.id !== accountId) return;
+      bootstrapCheckedAccountId = accountId;
       const message = result.unmatched_events
         ? `已同步，${result.unmatched_events} 条记录等待对应公共词库`
         : result.has_more
@@ -99,6 +126,7 @@ export async function runSyncNow(allowFirstSync = false) {
       notifyDataMutation();
       if (result.has_more) scheduleSync(2_000);
     } catch (error) {
+      if (getSyncSession()?.user.id !== accountId) return;
       const message = error instanceof Error ? error.message : "同步失败，请稍后重试";
       updateState({
         phase: navigator.onLine ? "error" : "offline",
@@ -106,6 +134,11 @@ export async function runSyncNow(allowFirstSync = false) {
       });
     } finally {
       running = null;
+      if (pendingSyncDelay !== null) {
+        const delay = pendingSyncDelay;
+        pendingSyncDelay = null;
+        scheduleSync(delay);
+      }
     }
   })();
   return running;

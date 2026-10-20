@@ -61,7 +61,7 @@ def add_random_tree_words(
             explicit_import=True,
             allow_new_sense=False,
         )
-        if result["outcome"] == "skipped":
+        if result["outcome"] in {"skipped", "pending"}:
             skipped_count += 1
             continue
         item = result["item"]
@@ -147,7 +147,7 @@ def recognize_tree_words(
             explicit_import=False,
             allow_new_sense=False,
         )
-        if intake_result["outcome"] == "skipped":
+        if intake_result["outcome"] in {"skipped", "pending"}:
             skipped_texts.append(text)
             continue
         item = intake_result["item"]

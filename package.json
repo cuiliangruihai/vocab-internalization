@@ -30,10 +30,12 @@
     "check:morphology": "node scripts/check-morphology-lessons.mjs && node scripts/check-course-catalog.mjs",
     "test": "python -m pytest api/tests",
     "pretest:ui": "node scripts/check-node-version.mjs",
+    "pretest:pwa": "node scripts/check-node-version.mjs",
     "test:ui": "node scripts/run-ui-qa.mjs",
-    "test:qa-tools": "node --test scripts/capture-ui.test.mjs",
+    "test:pwa": "node scripts/run-ui-qa.mjs --pwa",
+    "test:qa-tools": "node --test scripts/capture-ui.test.mjs scripts/check-web-verification-environment.test.mjs",
     "check:ui": "tsc -p tsconfig.ui.json && node scripts/check-ui-assets.mjs && node scripts/check-vite-work-watch-ignore.mjs",
-    "preverify:web": "node scripts/check-node-version.mjs",
+    "preverify:web": "node scripts/check-node-version.mjs && node scripts/check-web-verification-environment.mjs",
     "verify:web": "npm run build && npm run check:ui && npm run test:qa-tools && npm run test:ui",
     "verify:web:frozen": "python -m scripts.task_baseline verify-web",
     "qa": "node scripts/run-ui-qa.mjs --manual",
@@ -54,6 +56,7 @@
     "concurrently": "^9.1.2",
     "electron-updater": "6.8.9",
     "framer-motion": "^12.42.2",
+    "idb": "^8.0.4",
     "lucide-react": "^0.468.0",
     "mermaid": "^12.1.0",
     "ogl": "^1.0.11",
@@ -75,6 +78,7 @@
     "electron-builder": "26.15.3",
     "postcss": "^8.5.16",
     "tailwindcss": "^3.4.19",
+    "vite-plugin-pwa": "^2.0.0",
     "web-ext": "^10.7.0"
   }
 }

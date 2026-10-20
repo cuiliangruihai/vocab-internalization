@@ -1,5 +1,5 @@
 import { ProgressMeter } from "../components/progress/ProgressMeter";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "framer-motion";
 import { motionTokens } from "../motion/tokens";
 import { ArrowRight, BookOpenCheck, Layers3, Search } from "lucide-react";
@@ -7,13 +7,15 @@ import { AnimatedNumber } from "../motion/AnimatedNumber";
 import { StudyHero } from "../components/StudyHero";
 import { PracticeModeGraphic } from "../components/PracticeModeGraphic";
 import { UiButton } from "../components/primitives";
-import { WordCardModal, createWordCardPreview } from "../components/WordCardModal";
 import { request } from "../api/client";
 import "../components/course-tasks.css";
 import "./learning-continuity.css";
 import type { AppSettings, Item, LookupResult, PracticeMode, Today, View } from "../types";
 
 type DashboardData = { today: Today; appSettings: AppSettings };
+
+const loadWordCard = () => import("../components/WordCardModal");
+const LazyWordCardModal = lazy(() => loadWordCard().then(({ WordCardModal }) => ({ default: WordCardModal })));
 
 let dashboardDataCache: DashboardData | null = null;
 let dashboardDataRequest: Promise<DashboardData> | null = null;
@@ -122,11 +124,11 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     setLookupResult(null);
     setLookupCardItem(null);
     try {
-      const result = await request<LookupResult>("/lookup", {
+      const [result, { createWordCardPreview }] = await Promise.all([request<LookupResult>("/lookup", {
         method: "POST",
         timeoutMs: 60_000,
         body: JSON.stringify({ text })
-      });
+      }), loadWordCard()]);
       setLookupResult(result);
       try {
         const item = result.item?.id
@@ -256,7 +258,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
         <div><h2>在句子里理解词意</h2></div>
         <button type="button" onClick={() => setView({ name: "semanticDemo" })}>进入训练 <ArrowRight size={18} aria-hidden="true" /></button>
       </section>
-      {lookupCardItem && <WordCardModal
+      {lookupCardItem && <Suspense fallback={null}><LazyWordCardModal
         item={lookupCardItem}
         setView={setView}
         onClose={() => setLookupCardItem(null)}
@@ -271,7 +273,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
           <UiButton onClick={() => void addLookupItem()} disabled={!lookupResult}>加入学习</UiButton>
           <UiButton variant="outline" onClick={() => setLookupCardItem(null)}>关闭单词卡</UiButton>
         </div> : undefined}
-      />}
+      /></Suspense>}
     </section>
   );
 }

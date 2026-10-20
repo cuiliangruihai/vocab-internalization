@@ -8,8 +8,7 @@ from api import deps
 from api.routers import auth
 from api.schemas import AgentChatRequest, ItemCreate
 from api.services import agent as agent_service
-from api.services import learning_sets as learning_sets_service
-from api.services.learning_item_intake import intake_learning_item
+from api.services.learning_item_intake import LearningSetTarget, intake_learning_item
 
 router = APIRouter()
 
@@ -35,6 +34,7 @@ def agent_chat(payload: AgentChatRequest, user_id: str | None = Depends(auth.opt
 
     created_items = []
     existing_items = []
+    pending_items = []
     for agent_item in agent_items:
         term = agent_item["text"]
         result = intake_learning_item(
@@ -49,19 +49,14 @@ def agent_chat(payload: AgentChatRequest, user_id: str | None = Depends(auth.opt
             ),
             user_id=user_id,
             source_type="manual",
+            learning_set=LearningSetTarget(),
             explicit_priority=False,
             explicit_import=True,
             allow_new_sense=True,
         )
-        if result["outcome"] != "skipped":
-            with deps.connect() as conn:
-                personal_set_id = learning_sets_service.ensure_personal_set(conn, user_id)
-                learning_sets_service.add_item_to_set(
-                    conn,
-                    set_id=personal_set_id,
-                    user_id=user_id,
-                    item=result["item"],
-                )
+        if result["outcome"] == "pending":
+            pending_items.append(result["item"])
+            continue
         if result["outcome"] == "created":
             created_items.append(result["item"])
         else:
@@ -74,9 +69,12 @@ def agent_chat(payload: AgentChatRequest, user_id: str | None = Depends(auth.opt
         parts.append(f"已添加 {len(created_items)} 个学习项：{created_names}")
     if existing_items:
         parts.append(f"{len(existing_items)} 个已存在：{existing_names}")
+    if pending_items:
+        parts.append("请在词卡确认词形：" + "、".join(item["input_text"] for item in pending_items))
     return {
         "reply": "；".join(parts) + "。你可以在学习项列表查看，或直接开始练习。",
         "created_items": created_items,
         "existing_items": existing_items,
+        "pending_items": pending_items,
         "provider": provider,
     }

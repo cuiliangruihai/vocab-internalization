@@ -40,7 +40,7 @@ The homepage places the shared vector LetterAssembly in a paper-letter compositi
 
 Reading practice passes its prompt word to WordCardModal as `originElement`. `useWordCardOriginMotion` measures the word, correct-meaning source and card. The surface expands from the answer row where available; independent text tracks move copies into the title and meanings without scaling the surrounding sentence. The leading text moves first, followed by the surface and remaining text tracks. Timings come from the `wordCard` preset.
 
-The surface and each text track have separate MotionValues. Closing reads their current positions and velocities, stops the opening controls, and targets the origins. It does not restart from a completed entrance pose. ResizeObserver, resize and scroll events refresh geometry; MotionValue changes queue a draw. There is no idle geometry polling loop. Cleanup stops controls and opacity animations, removes listeners and copies, and restores source and destination text.
+The surface and each text track have separate MotionValues. Closing reads their current positions and velocities, stops the opening controls, and targets the origins. It does not restart from a completed entrance pose. ResizeObserver, resize and scroll events refresh geometry and the text copies' layout offsets, with all geometry reads preceding style writes. MotionValue changes queue a draw that only writes transforms and opacity; it never reads layout. There is no idle geometry polling loop. Cleanup stops controls and opacity animations, removes listeners and copies, and restores source and destination text.
 
 `WordCardModal.onMotionPhaseChange` publishes these states, also exposed as `data-motion-phase`:
 

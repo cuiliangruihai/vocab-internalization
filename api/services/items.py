@@ -229,7 +229,9 @@ def update_learning_item_fields(
 
 
 def backfill_learning_memory(conn: sqlite3.Connection) -> None:
-    rows = conn.execute("SELECT * FROM learning_items").fetchall()
+    rows = conn.execute(
+        "SELECT * FROM learning_items WHERE COALESCE(skill_interval_version, 0) < 1"
+    ).fetchall()
     for row in rows:
         item = dict(row)
         raw = item.get("practice_skills")

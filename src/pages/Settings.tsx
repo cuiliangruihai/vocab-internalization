@@ -17,6 +17,26 @@ const GEMINI_TTS_VOICES = [
   "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
 ];
 
+const ELEVENLABS_TTS_MODELS = [
+  "eleven_multilingual_v2",
+  "eleven_turbo_v2_5",
+  "eleven_flash_v2_5",
+  "eleven_monolingual_v1",
+];
+
+const ELEVENLABS_TTS_VOICES: Array<{ id: string; label: string }> = [
+  { id: "JBFqnCBsd6RMkjVDRZzb", label: "George (沉稳温和 · 英文)" },
+  { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel (清澈自然 · 美语)" },
+  { id: "AZnzlk1XvdvUeBnXmlld", label: "Domi (自信生动 · 美语)" },
+  { id: "EXAVITQu4vr4xnSDxMaL", label: "Bella (亲切甜美 · 美语)" },
+  { id: "ErXwobaYiN019PkySvjV", label: "Antoni (富有感染力 · 美语)" },
+  { id: "MF3mGyEYCl7XYWbV9V6O", label: "Elli (年轻清爽 · 美语)" },
+  { id: "TxGEqnHWrfWFTfGW9XjX", label: "Josh (深沉叙事 · 美语)" },
+  { id: "VR6AewLTigWG4xSOukaG", label: "Arnold (稳重自信 · 美语)" },
+  { id: "pNInz6obpgDQGcFmaJgB", label: "Adam (磁性旁白 · 美语)" },
+  { id: "yoZ06aIUZVhUAFaxNbpM", label: "Sam (平实质朴 · 美语)" },
+];
+
 
 export function SkillFlowEditor({ rules, labels, onUpdate, onAdd, onRemove }: {
   rules: UnlockRule[];
@@ -438,7 +458,7 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             api_keys: agentKeys.trim() ? agentKeys.split(/[\n,]/).map((key) => key.trim()).filter(Boolean) : null,
           },
           tts: {
-            provider: "gemini",
+            provider: settings.tts.provider,
             enabled: settings.tts.enabled,
             base_url: settings.tts.base_url,
             model: settings.tts.model,
@@ -485,7 +505,7 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             api_keys: null,
           },
           tts: {
-            provider: "gemini",
+            provider: settings.tts.provider,
             enabled: settings.tts.enabled,
             base_url: settings.tts.base_url,
             model: settings.tts.model,
@@ -592,8 +612,8 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
         <UiCard className="p-6">
           <div className="studio-settings-card-head mb-4 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-black uppercase tracking-tight">Gemini 单词语音</h2>
-              <p className="text-sm font-bold text-ui-black/70">使用 Gemini 3.8 Flash TTS 生成试听；练习中的 pronunciation-audio 真人录音保持原样。</p>
+              <h2 className="text-xl font-black uppercase tracking-tight">单词发音语音 (TTS)</h2>
+              <p className="text-sm font-bold text-ui-black/70">支持 ElevenLabs 与 Gemini TTS 生成试听与补全发音；练习中的 pronunciation-audio 真人录音保持原样。</p>
             </div>
             <label className="studio-settings-toggle flex cursor-pointer items-center gap-2 border border-ui-black bg-white px-3 py-2 shadow-soft-sm">
               <input
@@ -606,29 +626,94 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
             </label>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="block md:col-span-2">
+              <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">TTS 服务商</span>
+              <UiSelect
+                value={settings.tts.provider}
+                onChange={(event) => {
+                  const newProvider = event.target.value as "elevenlabs" | "gemini" | "mimo";
+                  setSettings((prev) => {
+                    if (!prev) return prev;
+                    if (newProvider === "elevenlabs") {
+                      return {
+                        ...prev,
+                        tts: {
+                          ...prev.tts,
+                          provider: "elevenlabs",
+                          model: ELEVENLABS_TTS_MODELS[0],
+                          voice: ELEVENLABS_TTS_VOICES[0].id,
+                          base_url: "https://api.elevenlabs.io/v1",
+                        },
+                      };
+                    } else if (newProvider === "gemini") {
+                      return {
+                        ...prev,
+                        tts: {
+                          ...prev.tts,
+                          provider: "gemini",
+                          model: GEMINI_TTS_MODELS[0],
+                          voice: GEMINI_TTS_VOICES[0],
+                          base_url: "https://generativelanguage.googleapis.com/v1beta",
+                        },
+                      };
+                    }
+                    return { ...prev, tts: { ...prev.tts, provider: newProvider } };
+                  });
+                }}
+              >
+                <option value="elevenlabs">ElevenLabs (推荐 · 逼真人声与自然语调)</option>
+                <option value="gemini">Google Gemini TTS (Gemini 3.8 Flash)</option>
+              </UiSelect>
+            </label>
             <label className="block">
               <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">模型</span>
-              <UiSelect
-                value={settings.tts.model}
-                onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, model: event.target.value } } : prev)}
-              >
-                {!GEMINI_TTS_MODELS.includes(settings.tts.model) && <option value={settings.tts.model}>{settings.tts.model}（当前配置）</option>}
-                {GEMINI_TTS_MODELS.map((model) => <option key={model} value={model}>{model}</option>)}
-              </UiSelect>
+              {settings.tts.provider === "elevenlabs" ? (
+                <UiSelect
+                  value={settings.tts.model}
+                  onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, model: event.target.value } } : prev)}
+                >
+                  {!ELEVENLABS_TTS_MODELS.includes(settings.tts.model) && <option value={settings.tts.model}>{settings.tts.model}（当前配置）</option>}
+                  {ELEVENLABS_TTS_MODELS.map((model) => <option key={model} value={model}>{model}</option>)}
+                </UiSelect>
+              ) : (
+                <UiSelect
+                  value={settings.tts.model}
+                  onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, model: event.target.value } } : prev)}
+                >
+                  {!GEMINI_TTS_MODELS.includes(settings.tts.model) && <option value={settings.tts.model}>{settings.tts.model}（当前配置）</option>}
+                  {GEMINI_TTS_MODELS.map((model) => <option key={model} value={model}>{model}</option>)}
+                </UiSelect>
+              )}
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">声音</span>
-              <UiSelect
-                value={settings.tts.voice}
-                onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, voice: event.target.value } } : prev)}
-              >
-                {!GEMINI_TTS_VOICES.includes(settings.tts.voice) && <option value={settings.tts.voice}>{settings.tts.voice}（当前配置）</option>}
-                {GEMINI_TTS_VOICES.map((voice) => <option key={voice} value={voice}>{voice}</option>)}
-              </UiSelect>
+              {settings.tts.provider === "elevenlabs" ? (
+                <UiSelect
+                  value={settings.tts.voice}
+                  onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, voice: event.target.value } } : prev)}
+                >
+                  {!ELEVENLABS_TTS_VOICES.some((v) => v.id === settings.tts.voice) && (
+                    <option value={settings.tts.voice}>{settings.tts.voice}（当前 Voice ID）</option>
+                  )}
+                  {ELEVENLABS_TTS_VOICES.map((voice) => (
+                    <option key={voice.id} value={voice.id}>{voice.label}</option>
+                  ))}
+                </UiSelect>
+              ) : (
+                <UiSelect
+                  value={settings.tts.voice}
+                  onChange={(event) => setSettings((prev) => prev ? { ...prev, tts: { ...prev.tts, voice: event.target.value } } : prev)}
+                >
+                  {!GEMINI_TTS_VOICES.includes(settings.tts.voice) && <option value={settings.tts.voice}>{settings.tts.voice}（当前配置）</option>}
+                  {GEMINI_TTS_VOICES.map((voice) => <option key={voice} value={voice}>{voice}</option>)}
+                </UiSelect>
+              )}
             </label>
             <div className="block md:col-span-2">
               <label className="block">
-                <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">Gemini API Key</span>
+                <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">
+                  {settings.tts.provider === "elevenlabs" ? "ElevenLabs API Key" : "Gemini API Key"}
+                </span>
                 <UiInput
                   type="password"
                   autoComplete="new-password"
@@ -637,9 +722,15 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
                   onChange={(event) => setTtsApiKey(event.target.value)}
                 />
               </label>
-              <a className="mt-2 inline-block text-sm font-bold text-ui-accent underline" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">
-                在 Google AI Studio 管理 API Key
-              </a>
+              {settings.tts.provider === "elevenlabs" ? (
+                <a className="mt-2 inline-block text-sm font-bold text-ui-accent underline" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noreferrer">
+                  在 ElevenLabs 管理 API Key (Profile → API Keys)
+                </a>
+              ) : (
+                <a className="mt-2 inline-block text-sm font-bold text-ui-accent underline" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">
+                  在 Google AI Studio 管理 API Key
+                </a>
+              )}
             </div>
             <label className="block md:col-span-2">
               <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">试听文本</span>
@@ -652,7 +743,7 @@ export function SettingsPage({ setView, flash }: { setView: (view: View) => void
               {!settings.tts.api_key.configured && <span className="text-sm font-bold text-ui-black/60">保存 API Key 后即可试听。</span>}
               {ttsPreviewError && <span role="alert" className="text-sm font-bold text-red-700">{ttsPreviewError}</span>}
               {ttsPreviewNotice && <span role="status" className="text-sm font-bold text-ui-black/60">{ttsPreviewNotice}</span>}
-              {ttsPreviewUrl && <audio ref={ttsPreviewAudioRef} controls preload="auto" src={ttsPreviewUrl} aria-label="Gemini TTS 试听音频" />}
+              {ttsPreviewUrl && <audio ref={ttsPreviewAudioRef} controls preload="auto" src={ttsPreviewUrl} aria-label="TTS 试听音频" />}
             </div>
           </div>
         </UiCard>

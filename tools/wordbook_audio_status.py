@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from tools.learning_data import apply_profile_environment  # noqa: E402
+
+apply_profile_environment()
+
 from api import config, deps
 
 TERM_COMPLETE = """COALESCE(enrichment_status, 'pending') = 'completed'

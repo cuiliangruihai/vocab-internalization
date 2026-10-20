@@ -11,6 +11,8 @@ import { MotionPage } from "./motion/MotionPage";
 import { MotionSystemProvider } from "./motion/MotionSystemProvider";
 import { applyInterfaceTheme, getInterfaceTheme } from "./lib/interfaceTheme";
 import { startSyncRuntime } from "./lib/syncRuntime";
+import { registerSW } from "virtual:pwa-register";
+import { startPwaRuntime, warmPwaPracticeCache } from "./lib/pwaRuntime";
 import { preloadView, routeModules } from "./lib/routeModules";
 import type { View } from "./types";
 import "./styles.css";
@@ -26,6 +28,22 @@ import "./editorial-studio.css";
 const SEMANTIC_ACTIVE_STORAGE_KEY = "semantic-demo-active-v1";
 
 applyInterfaceTheme(getInterfaceTheme());
+
+if (!window.vocabDesktop && startPwaRuntime()) {
+  registerSW({ immediate: true });
+  void navigator.serviceWorker.ready.then(async () => {
+    if (!navigator.serviceWorker.controller) {
+      await new Promise<void>((resolve) => {
+        const timeoutId = window.setTimeout(resolve, 3_000);
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          window.clearTimeout(timeoutId);
+          resolve();
+        }, { once: true });
+      });
+    }
+    void warmPwaPracticeCache();
+  });
+}
 
 function routeMotionKey(view: View) {
   switch (view.name) {

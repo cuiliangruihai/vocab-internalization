@@ -9,6 +9,7 @@ from uuid import uuid4
 from api.schemas import ItemCreate, SKILLS
 from api.services import agent as agent_service
 from api.services import items as items_service
+from api.services import inflections
 from api.services.learning_item_intake import (
     LearningSetTarget,
     SQLiteIntakePersistence,
@@ -123,6 +124,7 @@ def add_item_to_set(
     user_id: str | None,
     item: dict[str, Any],
     position: int | None = None,
+    entry_text: str | None = None,
 ) -> None:
     set_row = conn.execute(
         "SELECT owner_scope FROM learning_sets WHERE id = ?",
@@ -137,10 +139,16 @@ def add_item_to_set(
                 (set_id,),
             ).fetchone()[0]
         )
+    term = item["text"]
+    if entry_text and set_row["owner_scope"] == "global" and conn.execute(
+        "SELECT 1 FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
+        (set_id, normalize_term(entry_text)),
+    ).fetchone():
+        term = entry_text
     _insert_entry(
         conn,
         set_id,
-        text=item["text"],
+        text=term,
         position=position,
         item_type=item.get("item_type") or "word",
         meaning_zh=item.get("meaning_zh"),
@@ -151,14 +159,14 @@ def add_item_to_set(
     )
     entry = conn.execute(
         "SELECT id, position FROM learning_set_entries WHERE learning_set_id = ? AND normalized_text = ?",
-        (set_id, normalize_term(item["text"])),
+        (set_id, normalize_term(term)),
     ).fetchone()
     if entry:
         conn.execute(
             """INSERT OR IGNORE INTO learning_set_memberships
                  (user_scope, learning_set_id, item_id, normalized_text, position)
                VALUES (?, ?, ?, ?, ?)""",
-            (user_scope(user_id), set_id, item["id"], normalize_term(item["text"]), entry["position"]),
+            (user_scope(user_id), set_id, item["id"], normalize_term(term), entry["position"]),
         )
 
 
@@ -441,8 +449,10 @@ def learning_set_progress(
              ON memberships.learning_set_id = entries.learning_set_id
             AND memberships.normalized_text = entries.normalized_text
             AND memberships.user_scope = ?
+           LEFT JOIN learning_item_terms AS identities
+             ON identities.normalized_text = entries.normalized_text AND identities.user_id IS ?
            LEFT JOIN learning_items AS items
-             ON items.id = memberships.item_id AND items.user_id IS ?
+             ON items.id = COALESCE(memberships.item_id, identities.item_id)
            LEFT JOIN item_skill_states AS states ON states.item_id = items.id
            WHERE entries.learning_set_id = ?""",
         (user_scope(user_id), user_id, set_id),
@@ -749,7 +759,7 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
             failed_count += 1
             continue
         item = result["item"]
-        if result["outcome"] != "skipped":
+        if result["outcome"] in {"created", "reused"}:
             item = row_to_dict(conn.execute("SELECT * FROM learning_items WHERE id = ?", (item["id"],)).fetchone()) or item
             items_service.decorate_skill_progress(conn, item)
             item = decorate_item_video_contexts(conn, item, user_id)
@@ -762,6 +772,8 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
                     (item["id"],),
                 )
             ]
+        inflections.decorate_item(conn, item)
+        item["input_text"] = text
         item["needs_definition"] = result["needs_definition"]
         item["import_result"] = result["outcome"]
         results.append(item)
@@ -776,6 +788,7 @@ def import_video_batch(conn: sqlite3.Connection, payload: Any, user_id: str | No
         "reused_count": reused_count,
         "skipped_count": skipped_count,
         "failed_count": failed_count,
+        "pending_count": sum(item.get("import_result") == "pending" for item in results),
         "items": results,
     }
 
@@ -822,9 +835,10 @@ def plan_entries(conn: sqlite3.Connection, set_ids: list[str], user_id: str | No
 
 def find_user_item(conn: sqlite3.Connection, user_id: str | None, normalized_text: str) -> dict[str, Any] | None:
     row = conn.execute(
-        """SELECT * FROM learning_items
-           WHERE user_id IS ? AND normalized_text = ?
-           ORDER BY created_at, rowid LIMIT 1""",
+        """SELECT items.* FROM learning_items AS items
+           JOIN learning_item_terms AS terms ON terms.item_id = items.id
+           WHERE terms.user_id IS ? AND terms.normalized_text = ?
+           ORDER BY items.created_at, items.rowid LIMIT 1""",
         (user_id, normalized_text),
     ).fetchone()
     return row_to_dict(row)
@@ -841,13 +855,14 @@ def find_user_items_by_terms(
         batch = terms[start:start + 500]
         placeholders = ",".join("?" for _ in batch)
         rows = conn.execute(
-            f"""SELECT * FROM learning_items
-                WHERE user_id IS ? AND normalized_text IN ({placeholders})
-                ORDER BY created_at, rowid""",
+            f"""SELECT items.*, terms.normalized_text AS matched_term FROM learning_items AS items
+                JOIN learning_item_terms AS terms ON terms.item_id = items.id
+                WHERE terms.user_id IS ? AND terms.normalized_text IN ({placeholders})
+                ORDER BY items.created_at, items.rowid""",
             [user_id, *batch],
         ).fetchall()
         for row in rows:
-            items_by_term.setdefault(row["normalized_text"], row_to_dict(row) or {})
+            items_by_term.setdefault(row["matched_term"], row_to_dict(row) or {})
     return items_by_term
 
 
@@ -885,6 +900,8 @@ def materialize_entry(
         explicit_import=False,
         allow_new_sense=False,
     )
+    if intake["outcome"] == "pending":
+        raise ValueError("请先确认词形")
     item = intake["item"]
     items_service.decorate_skill_progress(conn, item)
     item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
@@ -905,8 +922,9 @@ def item_entries_for_selected_sets(
             continue
         rows = conn.execute(
             """SELECT learning_items.* FROM learning_set_entries
-               JOIN learning_items ON learning_items.normalized_text = learning_set_entries.normalized_text
-               WHERE learning_set_entries.learning_set_id = ? AND learning_items.user_id IS ?
+               JOIN learning_item_terms AS terms ON terms.normalized_text = learning_set_entries.normalized_text
+               JOIN learning_items ON learning_items.id = terms.item_id
+               WHERE learning_set_entries.learning_set_id = ? AND terms.user_id IS ?
                ORDER BY learning_set_entries.position, learning_set_entries.rowid,
                         learning_items.created_at, learning_items.rowid""", (set_id, user_id),
         )

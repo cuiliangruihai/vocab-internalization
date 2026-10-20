@@ -48,7 +48,12 @@ def parse_word_list(path: Path) -> list[str]:
 
 
 def backfill_skill_states(conn) -> None:
-    rows = conn.execute("SELECT id, user_id FROM learning_items").fetchall()
+    rows = conn.execute(
+        """SELECT id, user_id FROM learning_items
+           WHERE (SELECT COUNT(*) FROM item_skill_states
+                  WHERE item_id = learning_items.id AND skill IN (?, ?, ?, ?, ?)) < ?""",
+        (*config.SKILLS, len(config.SKILLS)),
+    ).fetchall()
     for row in rows:
         items_service.create_skill_states(conn, row["id"], row["user_id"])
 
@@ -153,17 +158,24 @@ def seed_system_decks(conn) -> None:
             """,
             (book_id, name, "系统词书，可与后续卡组自由组合。", color),
         )
-        conn.execute("DELETE FROM deck_entries WHERE deck_id = ?", (book_id,))
         rows = conn.execute(
             "SELECT text, position FROM word_book_entries WHERE book_id = ? ORDER BY position",
             (book_id,),
         ).fetchall()
+        desired = [(row["text"], normalize_term(row["text"]), row["position"]) for row in rows]
+        existing = [tuple(row) for row in conn.execute(
+            "SELECT text, normalized_text, position FROM deck_entries WHERE deck_id = ? ORDER BY position, rowid",
+            (book_id,),
+        )]
+        if existing == desired:
+            continue
+        conn.execute("DELETE FROM deck_entries WHERE deck_id = ?", (book_id,))
         conn.executemany(
             """
             INSERT INTO deck_entries (id, deck_id, text, normalized_text, position)
             VALUES (?, ?, ?, ?, ?)
             """,
-            [(str(uuid4()), book_id, row["text"], normalize_term(row["text"]), row["position"]) for row in rows],
+            [(str(uuid4()), book_id, *entry) for entry in desired],
         )
 
 
@@ -1184,12 +1196,23 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
                 "enriched_at": "TEXT",
             },
         )
+        # Web and desktop can initialize the same profile independently. Release
+        # each completed startup phase before scanning the next one, so a reload
+        # does not hold the only SQLite writer throughout every migration.
+        conn.commit()
         backfill_skill_states(conn)
+        conn.commit()
         from api.services import items as items_service
         items_service.backfill_learning_memory(conn)
+        conn.commit()
         _ensure_learning_item_identity_indexes(conn)
+        conn.commit()
+        from api.services.inflections import install_schema as install_inflections
+        install_inflections(conn)
         seed_word_books(conn)
+        conn.commit()
         seed_system_decks(conn)
+        conn.commit()
         from api.services.learning_sets import ensure_legacy_learning_sets
         ensure_legacy_learning_sets(conn)
         from api.services.plan_versions import install_plan_versions

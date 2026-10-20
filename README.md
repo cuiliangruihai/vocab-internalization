@@ -151,8 +151,13 @@ docker compose up --build
 | --- | --- | --- |
 | `SENSENOVA_AGENT_ENABLED` | 启用学习助手 | `false` |
 | `SENSENOVA_API_KEY` / `SENSENOVA_API_KEYS` | 学习助手 API key（可配置轮换池） | 空 |
-| `TTS_PROVIDER` | 语音生成供应商 | `gemini` |
-| `GEMINI_TTS_ENABLED` | 启用 Gemini TTS 试听 | `true` |
+| `TTS_PROVIDER` | 语音生成供应商（`elevenlabs` / `gemini`） | `elevenlabs` |
+| `ELEVENLABS_TTS_ENABLED` | 启用 ElevenLabs TTS 试听 | `true` |
+| `ELEVENLABS_TTS_MODEL` | ElevenLabs TTS 模型 | `eleven_multilingual_v2` |
+| `ELEVENLABS_TTS_VOICE` | ElevenLabs Voice ID | `JBFqnCBsd6RMkjVDRZzb` |
+| `ELEVENLABS_API_BASE_URL` | ElevenLabs API 地址 | `https://api.elevenlabs.io/v1` |
+| `ELEVENLABS_API_KEY` | ElevenLabs API Key（也可在设置页保存） | 空 |
+| `GEMINI_TTS_ENABLED` | 启用 Gemini TTS 试听 | `false` |
 | `GEMINI_TTS_MODEL` | Gemini TTS 模型 | `gemini-3.8-flash-tts` |
 | `GEMINI_TTS_VOICE` | Gemini TTS 声音 | `Kore` |
 | `GEMINI_API_KEY` | Gemini API Key（也可在设置页保存） | 空 |

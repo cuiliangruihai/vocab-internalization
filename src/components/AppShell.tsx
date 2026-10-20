@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { View } from "../types";
 import { DesktopNetworkStatus } from "./desktop/DesktopRuntime";
+import { PwaInstallControl, PwaStatus } from "./pwa/PwaStatus";
 
 type Destination = "dashboard" | "learning" | "stats" | "items" | "decks" | "courses" | "videos" | "exams" | "notes" | "agent" | "settings";
 type NavigationItem = { key: Destination; label: string; icon: LucideIcon };
@@ -205,6 +206,7 @@ export function AppShell({
             aria-label="返回今日任务"><span className="studio-letter-brand" aria-hidden="true">a</span></button>
           <div className="studio-page-context"><span>学习工作台</span><strong>{viewTitle(view)}</strong></div>
           <div className="studio-topbar-right">
+            <PwaInstallControl />
             <DesktopNetworkStatus />
             <span className="studio-date">{todayLabel}</span>
             <button type="button" className="studio-topbar-add" aria-label="添加学习项" onPointerEnter={() => preloadView?.({ name: "new" })} onFocus={() => preloadView?.({ name: "new" })} onClick={() => setView({ name: "new" })}>
@@ -212,6 +214,7 @@ export function AppShell({
             </button>
           </div>
         </header>}
+        <PwaStatus />
         <main className="studio-content" id="main-content">{children}</main>
       </div>
 

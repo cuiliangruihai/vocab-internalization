@@ -1,6 +1,19 @@
 import { test, expect, navigate, evidence } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+// A local tone exercises the real audio element without external pronunciation sources.
+function recording() {
+  const rate = 8000, samples = rate;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write("data", 36); wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 220 / rate) * 300), 44 + i * 2);
+  return wav;
+}
+
 async function enablePracticeModes(page: Page, request: APIRequestContext) {
   const settings = await (await request.get("/api/settings")).json();
   settings.practice.mixed_skills = Array.from(new Set([...settings.practice.mixed_skills, "spelling", "listening"]));
@@ -51,6 +64,27 @@ test("听力题只保留小号播放键", async ({ page, request }) => {
   await expect(page.locator(".practice-task-content > h1")).toHaveCount(0);
   await expect(page.locator(".practice-task-content > .h-20.w-20")).toHaveCount(0);
   await expect(page.getByText(/已加载真人发音|正在查找真人发音/)).toHaveCount(0);
+});
+
+test("听力题发音查询失败时展示错误并可重试", async ({ page, request }, info) => {
+  await enablePracticeModes(page, request);
+  let fail = true;
+  await page.route("**/api/pronunciation**", route => fail
+    ? route.fulfill({ status: 504, json: { detail: "Gemini TTS 响应超时，请检查网络或代理后重试" } })
+    : route.fulfill({ json: { word: "ability", phonetics: [{ audio_url: "/__qa__/ability.wav", accent: "en-us" }] } }));
+  await page.route("**/__qa__/ability.wav", route => route.fulfill({ body: recording(), contentType: "audio/wav" }));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /听力练习/ }).click();
+  const player = page.locator(".practice-audio-row button");
+  await expect(player).toHaveText("播放");
+  await expect(page.getByText("Gemini TTS 响应超时，请检查网络或代理后重试", { exact: true })).toBeVisible();
+  await evidence(page, info, "practice-listening-audio-error");
+
+  fail = false;
+  await player.click();
+  await expect(page.getByText(/Gemini TTS 响应超时/)).toHaveCount(0);
+  await expect(player).toBeEnabled();
 });
 
 test("练习揭晓词卡时自动播放单词真人发音", async ({ page, request }) => {

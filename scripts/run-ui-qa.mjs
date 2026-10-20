@@ -9,6 +9,7 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 const require = createRequire(import.meta.url);
 const playwrightCli = require.resolve("@playwright/test/cli");
 const manualMode = process.argv[2] === "--manual";
+const pwaMode = process.argv[2] === "--pwa";
 const qaRoot = path.join(repoRoot, "work", "ui-qa");
 const runsRoot = path.resolve(process.env.UI_QA_RUNS_DIR ?? path.join(qaRoot, "runs"));
 const leasesRoot = path.resolve(process.env.UI_QA_LEASES_DIR ?? path.join(qaRoot, ".port-leases"));
@@ -147,7 +148,9 @@ try {
         "npm run qa:api",
         "npm run qa:web",
       ]
-    : [playwrightCli, "test", ...process.argv.slice(2)];
+    : pwaMode
+      ? [playwrightCli, "test", "--config=playwright.pwa.config.ts"]
+      : [playwrightCli, "test", ...process.argv.slice(2)];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     await preparePorts(attempt);
@@ -170,6 +173,8 @@ try {
         UI_QA_RESULTS_DIR: paths.results,
         UI_QA_REPORT_DIR: paths.report,
         UI_QA_VITE_CACHE_DIR: paths.cache,
+        UI_QA_PWA_MODE: pwaMode ? "true" : "false",
+        UI_QA_API_TARGET: `http://127.0.0.1:${apiPort}`,
       },
       stdio: "inherit",
     });

@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from api.services.inflections import reviewed_forms
+
 
 STOPWORDS = {
     "a", "an", "the", "and", "or", "but", "if", "then", "than", "as", "at", "by", "for", "from",
@@ -18,12 +20,35 @@ STOPWORDS = {
     "do", "does", "did", "have", "has", "had", "i", "you", "he", "she", "it", "we", "they", "this",
     "that", "these", "those", "my", "your", "his", "her", "its", "our", "their", "not", "no", "so",
 }
-IRREGULAR = {
-    "went": "go", "gone": "go", "did": "do", "done": "do", "was": "be", "were": "be", "been": "be",
-    "had": "have", "has": "have", "made": "make", "took": "take", "taken": "take", "saw": "see",
-    "seen": "see", "felt": "feel", "found": "find", "thought": "think", "brought": "bring", "wrote": "write",
-    "written": "write", "children": "child", "people": "person", "men": "man", "women": "woman",
-}
+
+
+def listening_audio_contexts(article_id: str, analysis: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Map analyzed vocabulary segments to their source audio and sentence timing."""
+    sentences = [
+        sentence
+        for paragraph in analysis.get("paragraphs", [])
+        for sentence in paragraph.get("sentences", [])
+    ]
+    total_weight = sum(max(int(sentence.get("word_count") or 0), 1) for sentence in sentences) or 1
+    contexts: dict[str, dict[str, Any]] = {}
+    offset = 0
+    audio_url = f"/api/reading/articles/{article_id}/audio"
+    for sentence in sentences:
+        weight = max(int(sentence.get("word_count") or 0), 1)
+        context = {
+            "source_article_id": article_id,
+            "source_audio_url": audio_url,
+            "source_sentence": sentence.get("text"),
+            "source_translation": sentence.get("translation"),
+            "source_start_ratio": offset / total_weight,
+            "source_end_ratio": (offset + weight) / total_weight,
+        }
+        offset += weight
+        for segment in sentence.get("segments", []):
+            item_id = segment.get("item_id")
+            if item_id and item_id not in contexts:
+                contexts[item_id] = context
+    return contexts
 
 
 class ArticleHTMLParser(HTMLParser):
@@ -79,17 +104,7 @@ def fetch_article(url: str) -> dict[str, str]:
 
 def lemma_candidates(word: str) -> list[str]:
     word = word.lower().replace("’", "'")
-    values = [word, IRREGULAR.get(word, "")]
-    if len(word) > 4 and word.endswith("ies"):
-        values.append(word[:-3] + "y")
-    if len(word) > 5 and word.endswith("ing"):
-        stem = word[:-3]
-        values.extend([stem, stem + "e", stem[:-1] if len(stem) > 2 and stem[-1:] == stem[-2:-1] else ""])
-    if len(word) > 4 and word.endswith("ed"):
-        stem = word[:-2]
-        values.extend([stem, stem + "e", stem[:-1] if len(stem) > 2 and stem[-1:] == stem[-2:-1] else ""])
-    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
-        values.append(word[:-1])
+    values = [word, reviewed_forms().get(word, "")]
     return list(dict.fromkeys(value for value in values if value))
 
 
@@ -99,12 +114,13 @@ def _sentence_split(text: str) -> list[str]:
 
 def analyze_article(conn, content: str, user_id: str | None = None) -> dict[str, Any]:
     item_rows = conn.execute(
-        """SELECT li.*, COALESCE(s.score, 0) AS reading_score
-           FROM learning_items li LEFT JOIN item_skill_states s ON s.item_id = li.id AND s.skill = 'reading'
+        """SELECT li.*, terms.normalized_text AS matched_term, COALESCE(s.score, 0) AS reading_score
+           FROM learning_items li JOIN learning_item_terms AS terms ON terms.item_id = li.id
+           LEFT JOIN item_skill_states s ON s.item_id = li.id AND s.skill = 'reading'
            WHERE li.user_id IS ?""",
         (user_id,),
     ).fetchall()
-    items = {row["text"].strip().lower(): dict(row) for row in item_rows}
+    items = {row["matched_term"]: dict(row) for row in item_rows}
     phrases = sorted((term for term in items if " " in term), key=len, reverse=True)
     decision_rows = conn.execute(
         """SELECT lower(lemma) lemma, event_type FROM reading_events

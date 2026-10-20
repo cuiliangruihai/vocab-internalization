@@ -514,7 +514,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     try {
       const data = await request<PracticeResult>(`/practice/${task.id}/submit`, {
         method: "POST",
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        offlinePracticeTask: task,
       });
       if (task.task_type === "reading_choice") {
         setSubmittedAnswersByTask((prev) => ({ ...prev, [task.id]: payload.user_answer ?? "" }));
@@ -808,6 +809,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                 </UiButton>
               </div>
             </>}
+            {audioError && <p className="practice-audio-error text-sm text-ui-black/70" role="status">{audioError}</p>}
+            {audioPlaying && <span className="text-sm text-ui-black/65" role="status" aria-live="polite">正在播放发音</span>}
             <div className={`practice-options flex w-full flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
               {task.options?.map((option, i) => (
                 <button
@@ -1014,7 +1017,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         learningSkill={task.skill}
         originElement={wordCardForTask?.originElement}
         originMeaningElement={wordCardForTask?.originMeaningElement}
-        scoreChanges={result ? [
+        scoreChanges={result && !result.offline_saved ? [
           { id: task.id, skill: result.skill, from: result.new_skill_score - result.score_change, to: result.new_skill_score },
           ...(result.linked_skill && result.new_linked_skill_score != null ? [{
             id: `${task.id}-linked`, skill: result.linked_skill,
@@ -1039,7 +1042,12 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         }}
         onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
         closeLabel={supportsGamepad && gamepadStatus === "connected" ? "X · 我记住了，继续" : "我记住了，继续"}
-        footer={task?.task_type === "speaking_self_check" && !result ? <div className="grid grid-cols-2 gap-3">
+        footer={result?.offline_saved
+          ? <div className="grid gap-3">
+            <p className="practice-submit-status" role="status">离线结果已保存在这台手机上，联网后会自动提交。</p>
+            <UiButton className="w-full" onClick={closeWordCard}>我记住了，继续 <ArrowRight size={17} aria-hidden="true" /></UiButton>
+          </div>
+          : task?.task_type === "speaking_self_check" && !result ? <div className="grid grid-cols-2 gap-3">
           {submitting && <p className="practice-submit-status col-span-2" role="status">正在提交…</p>}
           {submitError && <p className="practice-submit-error col-span-2" role="alert">{submitError}，可再次选择重试。</p>}
           <UiButton className="gap-2" aria-label="会" disabled={submitting} onClick={() => submit({ self_rating: "success" })}>

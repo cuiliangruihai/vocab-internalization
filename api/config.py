@@ -59,6 +59,9 @@ MIMO_TTS_VOICE = "Chloe"
 GEMINI_TTS_API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
 GEMINI_TTS_VOICE = "Kore"
+ELEVENLABS_API_BASE_URL = "https://api.elevenlabs.io/v1"
+ELEVENLABS_TTS_MODEL = "eleven_multilingual_v2"
+ELEVENLABS_TTS_VOICE = "JBFqnCBsd6RMkjVDRZzb"
 MIMO_ASR_MODEL = "mimo-v2.5-asr"
 MIMO_ASR_LANGUAGE = "auto"
 FREE_DICTIONARY_API_URL = "https://api.dictionaryapi.dev/api/v2/entries/en"
@@ -79,6 +82,11 @@ SETTINGS_KEYS = {
     "GEMINI_TTS_ENABLED",
     "GEMINI_TTS_MODEL",
     "GEMINI_TTS_VOICE",
+    "ELEVENLABS_API_KEY",
+    "ELEVENLABS_TTS_ENABLED",
+    "ELEVENLABS_TTS_MODEL",
+    "ELEVENLABS_TTS_VOICE",
+    "ELEVENLABS_API_BASE_URL",
     "MIMO_ASR_ENABLED",
     "MIMO_ASR_MODEL",
     "MIMO_ASR_LANGUAGE",

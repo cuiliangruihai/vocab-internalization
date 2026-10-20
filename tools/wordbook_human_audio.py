@@ -18,6 +18,10 @@ from pathlib import Path
 
 import httpx
 
+from tools.learning_data import apply_profile_environment  # noqa: E402
+
+apply_profile_environment()
+
 from api import config, deps
 
 API = "https://commons.wikimedia.org/w/api.php"

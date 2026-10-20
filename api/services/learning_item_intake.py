@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
@@ -12,6 +12,8 @@ from api.db import connect
 from api.schemas import ItemCreate
 from api.services import agent as agent_service
 from api.services import items as items_service
+from api.services import inflections
+from api.services.learning_item_merge import canonicalize_owned_entries, merge_group
 from api.utils import normalize_term, parse_item_phonetic_parts, parse_phonetic_parts, row_to_dict
 
 LookupAdapter = Callable[[str, str], dict[str, Any] | None]
@@ -148,6 +150,12 @@ class SQLiteIntakePersistence:
         with connect(self.db_path) as conn:
             return self._find(conn, text, user_id)
 
+    def cached_form_resolution(self, text: str, sentence: str, meaning: str, user_id: str | None, intake_context: dict[str, Any]) -> inflections.FormResolution | None:
+        if self._connection is not None:
+            return inflections.cached_resolution(self._connection, text, sentence, meaning, user_id, intake_context)
+        with connect(self.db_path) as conn:
+            return inflections.cached_resolution(conn, text, sentence, meaning, user_id, intake_context)
+
     def persist(
         self,
         payload: ItemCreate,
@@ -164,6 +172,9 @@ class SQLiteIntakePersistence:
         resolved_example_translation: str | None,
         append_distinct_example: bool,
         learning_set: LearningSetTarget | None = None,
+        original_payload: ItemCreate | None = None,
+        form_resolution: inflections.FormResolution | None = None,
+        reviewed_item_id: str | None = None,
     ) -> dict[str, Any]:
         args = {
             "payload": payload,
@@ -179,6 +190,9 @@ class SQLiteIntakePersistence:
             "resolved_example_translation": resolved_example_translation,
             "append_distinct_example": append_distinct_example,
             "learning_set": learning_set,
+            "original_payload": original_payload,
+            "form_resolution": form_resolution,
+            "reviewed_item_id": reviewed_item_id,
         }
         if self._connection is not None:
             savepoint = f"learning_intake_{uuid4().hex}"
@@ -200,11 +214,63 @@ class SQLiteIntakePersistence:
         conn: sqlite3.Connection,
         *,
         learning_set: LearningSetTarget | None,
+        original_payload: ItemCreate | None,
+        form_resolution: inflections.FormResolution | None,
+        reviewed_item_id: str | None,
         **args: Any,
     ) -> dict[str, Any]:
         payload = args["payload"]
         user_id = args["user_id"]
         video = learning_set.video_context if learning_set else None
+        original = original_payload or payload
+        form = normalize_term(original.text)
+        intake = {
+            "payload": original.model_dump(), "source_type": args["source_type"],
+            "learning_set": asdict(learning_set) if learning_set else None,
+            "explicit_priority": args["explicit_priority"], "explicit_import": args["explicit_import"],
+            "allow_new_sense": args["allow_new_sense"], "append_distinct_example": args["append_distinct_example"],
+        }
+        old_item = self._find(conn, form, user_id)
+        independent = old_item and conn.execute(
+            "SELECT 1 FROM item_form_decisions WHERE item_id = ? AND status = 'independent' LIMIT 1",
+            (old_item["id"],),
+        ).fetchone()
+        if form_resolution and form_resolution.status == "pending" and independent:
+            # Keep the new encounter separate from a known independent word
+            # until its identity is chosen. Replay its source on confirmation.
+            inflections.save_resolution(
+                conn, form=form, sentence=video.sentence if video else (original.example_sentence or ""),
+                meaning=original.meaning_zh, item_id=old_item["id"], user_id=user_id,
+                resolution=form_resolution, intake=intake,
+            )
+            item = self._decorate(conn, self._load_by_id(conn, old_item["id"]))
+            item["input_text"] = form
+            item["error"] = "请先确认词形，再纳入该语境"
+            return {"outcome": "pending", "item": item, "needs_definition": item["needs_definition"]}
+        if form_resolution and form_resolution.resolved and form != payload.text:
+            base_item = self._find(conn, payload.text, user_id)
+            if old_item:
+                same_context = (
+                    (old_item.get("example_sentence") or "").strip() == (original.example_sentence or "").strip()
+                    and (old_item.get("meaning_zh") or "").strip() == original.meaning_zh.strip()
+                )
+                # A decision about a new sentence does not identify an older,
+                # independently learned homograph (e.g. a saw versus saw/see).
+                if independent or (old_item["id"] != reviewed_item_id and form_resolution.status != "reviewed" and not same_context):
+                    old_item = None
+            if old_item and (not base_item or old_item["id"] != base_item["id"]):
+                if base_item:
+                    merge_group(conn, [base_item, old_item], same_expression=False)
+                else:
+                    conn.execute(
+                        """UPDATE learning_items SET text = ?, normalized_text = ?, phonetic = ?, phonetic_parts = ?,
+                             meaning_zh = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+                        (payload.text, payload.text, args["resolved_phonetic"],
+                         json.dumps(args["resolved_phonetic_parts"]) if args["resolved_phonetic_parts"] else None,
+                         args["resolved_meaning"], old_item["id"]),
+                    )
+                    conn.execute("DELETE FROM audio_assets WHERE item_id = ?", (old_item["id"],))
+                    canonicalize_owned_entries(conn, old_item["id"], [form], payload.text)
         if video:
             existing = self._find(conn, payload.text, user_id)
             if existing is None:
@@ -216,6 +282,30 @@ class SQLiteIntakePersistence:
                 # belongs to the same item transaction as its set membership.
                 conn.execute("UPDATE learning_items SET priority = 'core' WHERE id = ?", (existing["id"],))
         result = self._persist_item(conn, **args)
+        if form_resolution and form_resolution.resolved:
+            # Choosing this item as a base also resolves an earlier empty,
+            # context-free check of the base itself. Keep contextual ambiguities.
+            conn.execute(
+                """UPDATE item_form_decisions SET status = 'independent', base_text = form,
+                     reason = '已作为确认的基础形式', updated_at = CURRENT_TIMESTAMP
+                   WHERE item_id = ? AND form = ? AND status = 'pending'
+                     AND sentence = '' AND candidates = '[]'""",
+                (result["item"]["id"], payload.text),
+            )
+        if form_resolution and original.item_type == "word":
+            inflections.save_resolution(
+                conn, form=form, sentence=video.sentence if video else (original.example_sentence or ""),
+                meaning=original.meaning_zh, item_id=result["item"]["id"], user_id=user_id, resolution=form_resolution, intake=intake,
+            )
+            result["item"] = self._decorate(conn, self._load_by_id(conn, result["item"]["id"]))
+        result["item"]["input_text"] = form
+        if form_resolution and form_resolution.status != "pending" and args["source_type"] == "reading" and original.example_source_id:
+            conn.execute(
+                """UPDATE reading_events SET item_id = ?, lemma = ?
+                   WHERE user_id IS ? AND article_id = ? AND lower(trim(token)) = ? AND sentence = ?
+                     AND event_type = 'unknown_word' AND item_id IS NULL""",
+                (result["item"]["id"], payload.text, user_id, original.example_source_id, form, original.example_sentence),
+            )
         if learning_set is None or (result["outcome"] == "skipped" and not learning_set.include_skipped):
             return result
 
@@ -243,7 +333,10 @@ class SQLiteIntakePersistence:
             user_id=user_id,
             item=set_item,
             position=learning_set.position,
+            entry_text=form,
         )
+        if form_resolution and form_resolution.resolved and form != payload.text:
+            canonicalize_owned_entries(conn, item["id"], [form], payload.text)
         if video:
             conn.execute(
                 """INSERT INTO video_contexts
@@ -257,6 +350,7 @@ class SQLiteIntakePersistence:
                  item["id"], video.sentence, video.start_seconds),
             )
             result["item"] = self._decorate(conn, self._load_by_id(conn, item["id"]))
+            result["item"]["input_text"] = form
         return result
 
     def _persist_item(
@@ -378,6 +472,7 @@ class SQLiteIntakePersistence:
             ).fetchall()
         ]
         item["needs_definition"] = items_service.meaning_is_missing(item.get("meaning_zh"))
+        inflections.decorate_item(conn, item)
         parse_item_phonetic_parts(item)
         return item
 
@@ -438,14 +533,33 @@ def intake_learning_item(
     allow_new_sense: bool = False,
     append_distinct_example: bool = True,
     learning_set: LearningSetTarget | None = None,
+    form_resolution: inflections.FormResolution | None = None,
+    judgment_adapter: inflections.JudgmentAdapter | None = None,
+    retry_form_resolution: bool = False,
+    reviewed_item_id: str | None = None,
 ) -> dict[str, Any]:
     """Atomically create/reuse one item and, when supplied, join its learning set."""
     text = normalize_term(payload.text)
     if not text:
         raise ValueError("学习条目不能为空")
-    normalized_payload = payload.model_copy(update={"text": text})
     adapter = persistence or SQLiteIntakePersistence()
-    existing = adapter.find(text, user_id)
+    sentence = learning_set.video_context.sentence if learning_set and learning_set.video_context else (payload.example_sentence or "")
+    if form_resolution is None and not retry_form_resolution and payload.item_type == "word":
+        form_resolution = adapter.cached_form_resolution(text, sentence, payload.meaning_zh, user_id, {
+            "source_type": source_type, "learning_set": asdict(learning_set) if learning_set else None,
+            "payload": payload.model_dump(),
+        })
+    form_resolution = form_resolution or inflections.resolve_form(
+        text, payload.item_type, sentence, payload.meaning_zh, judgment_adapter=judgment_adapter, load_env=load_env,
+    )
+    base = form_resolution.base if form_resolution.resolved else text
+    normalized_payload = payload.model_copy(update={"text": base})
+    existing = adapter.find(base, user_id)
+    if base != text:
+        normalized_payload = normalized_payload.model_copy(update={
+            "meaning_zh": (existing or {}).get("meaning_zh") or "待补充释义", "phonetic": None, "phonetic_parts": None,
+        })
+    text = base
     lookup: dict[str, Any] | None = None
     needs_lookup = items_service.meaning_is_missing(normalized_payload.meaning_zh) and (
         existing is None
@@ -463,7 +577,7 @@ def intake_learning_item(
     lookup = lookup or {}
     meaning = normalized_payload.meaning_zh
     if items_service.meaning_is_missing(meaning):
-        meaning = str(lookup.get("meaning_zh") or "待补充释义").strip()
+        meaning = str(lookup.get("meaning_zh") or (payload.meaning_zh if base != normalize_term(payload.text) else None) or "待补充释义").strip()
     return adapter.persist(
         normalized_payload,
         user_id=user_id,
@@ -478,4 +592,7 @@ def intake_learning_item(
         resolved_example_translation=lookup.get("example_translation"),
         append_distinct_example=append_distinct_example,
         learning_set=learning_set,
+        original_payload=payload,
+        form_resolution=form_resolution,
+        reviewed_item_id=reviewed_item_id,
     )

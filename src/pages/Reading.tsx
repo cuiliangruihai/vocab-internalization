@@ -359,9 +359,14 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
 
   async function event(event_type: string, extra: Record<string, unknown> = {}, target = selected, silent = false) {
     if (!target?.segment.lemma) return;
-    const result = await request<{ item_id?: string }>(`/reading/articles/${id}/events`, { method: "POST", body: JSON.stringify({
+    const result = await request<{ item_id?: string; pending_item?: Item | null }>(`/reading/articles/${id}/events`, { method: "POST", timeoutMs: 70_000, body: JSON.stringify({
       token: target.segment.text, lemma: target.segment.lemma, sentence: target.sentence, translation: target.translation || undefined, event_type, ...extra,
     }) });
+    if (result.pending_item) {
+      setItem(result.pending_item);
+      flash("请先在词卡确认该句中的词形");
+      return result;
+    }
     if (result.item_id && !target.segment.item_id) target.segment.item_id = result.item_id;
     if (["unknown_word", "known"].includes(event_type)) {
       const refreshed = await request<ReadingArticle>(`/reading/articles/${id}/reanalyze`, { method: "POST" });
@@ -378,20 +383,18 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
     if (!selected?.segment.lemma || !item) return;
     const target = selected;
     try {
-      let itemId = target.segment.item_id || item.id;
-      if (!itemId) {
-        const created = await event("unknown_word", {
-          meaning_zh: meaning || item.meaning_zh || undefined,
-          translation: target.translation || translation || undefined,
-        }, target, true);
-        itemId = created?.item_id || "";
-      }
+      const created = await event("unknown_word", {
+        meaning_zh: meaning || item.meaning_zh || undefined,
+        translation: target.translation || translation || undefined,
+      }, target, true);
+      if (created?.pending_item) return;
+      const itemId = created?.item_id || "";
       if (!itemId) throw new Error("无法创建学习项");
       const updated = await request<Item>(`/items/${itemId}/skills/reading/boost`, {
         method: "POST",
       });
       setItem(updated);
-      await event("known", {}, { ...target, segment: { ...target.segment, item_id: itemId } }, true);
+      await event("known", {}, { ...target, segment: { ...target.segment, item_id: itemId, lemma: updated.text } }, true);
       setSelected(null);
       flash("已标记为认识，阅读分已更新");
     } catch (error) {
@@ -407,6 +410,7 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
         meaning_zh: meaning || item.meaning_zh || undefined,
         translation: target.translation || translation || undefined,
       }, target, true);
+      if (created?.pending_item) return;
       if (!created?.item_id) throw new Error("无法加入学习");
       const nextItem = await request<Item>(`/items/${created.item_id}`);
       setItem(nextItem);
@@ -497,7 +501,12 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
         {sentence.word_count >= 22 && !cleanMode ? <button className="sentence-help" title="拆解长句" onClick={() => request<any>("/reading/explain", { method: "POST", body: JSON.stringify({ sentence: sentence.text }) }).then(setExplanation)}><Sparkles size={13}/></button> : null}
       </span>)}</p>)}
     </article></main>
-    {selected && item && <WordCardModal item={item} setView={setView} onClose={() => setSelected(null)} onItemChange={setItem} onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })} context={{ meaning: selected.segment.context_meaning_zh || undefined, sentence: selected.sentence, translation: selected.translation || translation || undefined, targetText: selected.segment.text, state: selected.segment.state, sourceType: "article", sourceId: article.id, senseTone: senseToneFor(selected.segment.context_meaning_zh) }} footer={<div className="grid grid-cols-2 gap-3">
+    {selected && item && <WordCardModal item={item} setView={setView} onClose={() => setSelected(null)} onItemChange={(updated) => {
+      if (item.inflection_review && !updated.inflection_review) {
+        setSelected((current) => current ? { ...current, segment: { ...current.segment, item_id: updated.id, lemma: updated.text } } : current);
+      }
+      setItem(updated);
+    }} onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })} context={{ meaning: selected.segment.context_meaning_zh || undefined, sentence: selected.sentence, translation: selected.translation || translation || undefined, targetText: selected.segment.text, state: selected.segment.state, sourceType: "article", sourceId: article.id, senseTone: senseToneFor(selected.segment.context_meaning_zh) }} footer={<div className="grid grid-cols-2 gap-3">
       <UiButton variant="outline" onClick={markKnown}><Check size={17}/>我认识</UiButton>
       {selected.segment.item_id ? <UiButton disabled={lookupLoading} onClick={saveCurrentExample}><Save size={17}/>{lookupLoading ? "义项解析中" : "保存当前例句"}</UiButton> : <UiButton disabled={lookupLoading} onClick={addToLearning}><Plus size={17}/>{lookupLoading ? "释义补全中" : "加入学习"}</UiButton>}
       <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</UiButton>

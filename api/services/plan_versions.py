@@ -19,6 +19,7 @@ def install_plan_versions(conn: sqlite3.Connection) -> None:
         "learning_sets": "{row}.owner_scope",
         "learning_set_entries": "COALESCE((SELECT owner_scope FROM learning_sets WHERE id = {row}.learning_set_id), 'global')",
         "learning_set_memberships": "{row}.user_scope",
+        "item_form_decisions": "{row}.user_scope",
         "video_contexts": "{row}.owner_scope",
         "user_learning_settings": "{row}.user_scope",
         "learning_daily_plan_tasks": "{row}.user_scope",

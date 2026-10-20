@@ -4,17 +4,14 @@ import { request } from "../api/client";
 import { BackButton } from "../components/ui";
 import { UiButton } from "../components/primitives";
 import { ProgressMeter } from "../components/progress/ProgressMeter";
-import type { CoursePracticeCard, CoursePracticeResult, TodayCourseTasks, View } from "../types";
+import { getOfflineCoursePracticeCard } from "../lib/offlineCourseCatalog";
+import { isPwaRuntimeEnabled, loadOfflineCoursePracticeSnapshot, saveCoursePracticeSnapshot } from "../lib/pwaRuntime";
+import { getSyncSession, subscribeSyncSession } from "../lib/syncSession";
+import type { CoursePracticeCard, CoursePracticeResult, CoursePracticeSession, CoursePracticeSnapshot, View } from "../types";
 import "./course-practice.css";
 
-type Session = {
-  tasks: CoursePracticeCard[];
-  courses: { id: string; title: string; card_count: number }[];
-  progress: TodayCourseTasks;
-};
-
 export function CoursePractice({ view, setView }: { view: Extract<View, { name: "coursePractice" }>; setView: (view: View) => void }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<CoursePracticeSession | null>(null);
   const [queue, setQueue] = useState<CoursePracticeCard[]>([]);
   const [total, setTotal] = useState(0);
   const [completed, setCompleted] = useState(0);
@@ -26,18 +23,27 @@ export function CoursePractice({ view, setView }: { view: Extract<View, { name: 
   const [activeCourseId, setActiveCourseId] = useState<string | undefined>(view.courseId);
   const [error, setError] = useState("");
   const loadSequence = useRef(0);
+  const loadedAccountId = useRef(getSyncSession()?.user.id ?? null);
   const submitLock = useRef(false);
   const questionRef = useRef<HTMLHeadingElement>(null);
   const task = queue[0];
 
   async function load(courseId?: string) {
     const sequence = ++loadSequence.current;
+    const accountId = getSyncSession()?.user.id ?? null;
     setLoading(true);
     setActiveCourseId(courseId);
     setError("");
     try {
-      const data = await request<Session>("/learning/course-tasks/practice", { method: "POST", body: JSON.stringify({ course_id: courseId }) });
+      const data = await request<CoursePracticeSession>("/learning/course-tasks/practice", {
+        method: "POST",
+        body: JSON.stringify({ course_id: courseId, include_offline_materials: isPwaRuntimeEnabled() }),
+      });
       if (sequence !== loadSequence.current) return;
+      if ((getSyncSession()?.user.id ?? null) !== accountId) {
+        throw new Error("同步账户已切换，请重新载入课程练习");
+      }
+      loadedAccountId.current = accountId;
       setSession(data);
       setQueue(data.tasks);
       setTotal(data.tasks.length);
@@ -46,30 +52,92 @@ export function CoursePractice({ view, setView }: { view: Extract<View, { name: 
       setSelected("");
       setShowHint(false);
     } catch (error) {
-      if (sequence === loadSequence.current) setError(error instanceof Error ? error.message : "课程练习加载失败");
+      if (sequence !== loadSequence.current) return;
+      const snapshot = await loadOfflineCoursePracticeSnapshot(courseId);
+      if (sequence !== loadSequence.current) return;
+      if (snapshot) {
+        loadedAccountId.current = getSyncSession()?.user.id ?? null;
+        setSession(snapshot.session);
+        setQueue(snapshot.queue);
+        setTotal(snapshot.total);
+        setCompleted(snapshot.completed);
+        setResult(snapshot.result);
+        setSelected(snapshot.selected);
+        setActiveCourseId(snapshot.activeCourseId);
+        setShowHint(false);
+        setError("");
+      } else {
+        setError(error instanceof Error ? error.message : "课程练习加载失败");
+      }
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
   }
+  useEffect(() => subscribeSyncSession(() => {
+    const accountId = getSyncSession()?.user.id ?? null;
+    if (accountId === loadedAccountId.current) return;
+    loadedAccountId.current = accountId;
+    loadSequence.current += 1;
+    setSession(null);
+    setQueue([]);
+    setTotal(0);
+    setCompleted(0);
+    setResult(null);
+    setSelected("");
+    setError("同步账户已切换，请重新载入课程练习");
+    setLoading(false);
+  }), []);
   useEffect(() => { void load(view.courseId); return () => { loadSequence.current += 1; }; }, [view.courseId]);
 
   async function submit(answer: string) {
     if (!task || result || submitLock.current) return;
+    const accountId = loadedAccountId.current;
+    if ((getSyncSession()?.user.id ?? null) !== accountId) {
+      setError("同步账户已切换，请重新载入课程练习");
+      return;
+    }
     submitLock.current = true;
     setSaving(true);
     setError("");
     try {
-      const response = await request<CoursePracticeResult>(`/learning/course-tasks/practice/${task.id}/submit`, { method: "POST", body: JSON.stringify({ user_answer: answer }) });
+      const snapshot: CoursePracticeSnapshot | null = session ? {
+        session,
+        queue,
+        total,
+        completed,
+        result,
+        selected,
+        activeCourseId,
+      } : null;
+      const offlineCourseTask = getOfflineCoursePracticeCard(task);
+      const response = await request<CoursePracticeResult>(`/learning/course-tasks/practice/${task.id}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ user_answer: answer }),
+        ...(offlineCourseTask && snapshot
+          ? { offlineCourseTask, offlineCourseSnapshot: snapshot, offlineCourseAccountId: accountId }
+          : {}),
+      });
+      if ((getSyncSession()?.user.id ?? null) !== accountId) {
+        throw new Error("同步账户已切换，请重新载入课程练习");
+      }
+      const nextCompleted = response.correct ? completed + 1 : completed;
       setSelected(answer);
       setResult(response);
-      if (response.correct) setCompleted(value => value + 1);
+      if (response.correct) setCompleted(nextCompleted);
+      if (response.offline_saved && snapshot) {
+        await saveCoursePracticeSnapshot({ ...snapshot, completed: nextCompleted, result: response, selected: answer });
+      }
     } catch (error) { setError(error instanceof Error ? error.message : "答案保存失败，请重试"); }
     finally { submitLock.current = false; setSaving(false); }
   }
 
   function next() {
     if (!result || !task) return;
-    setQueue(current => result.correct ? current.slice(1) : [...current.slice(1), task]);
+    const nextQueue = result.correct ? queue.slice(1) : [...queue.slice(1), task];
+    setQueue(nextQueue);
+    if (session && result.offline_saved) {
+      void saveCoursePracticeSnapshot({ session, queue: nextQueue, total, completed, result: null, selected: "", activeCourseId });
+    }
     setResult(null);
     setSelected("");
     setShowHint(false);
@@ -108,7 +176,7 @@ export function CoursePractice({ view, setView }: { view: Extract<View, { name: 
       </div>
       {!result && <button type="button" className="course-memory-unknown" disabled={saving} onClick={() => void submit("__unknown__")}>{saving ? "正在保存…" : "不知道"}</button>}
       {result && <section className="course-memory-feedback" aria-label="知识点讲解">
-        <p role="status">{result.correct ? <Check size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />}{result.correct ? "答对了" : "再记一遍，这张卡片会再次出现"}</p>
+        <p role="status">{result.correct ? <Check size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />}{result.correct ? "答对了" : "再记一遍，这张卡片会再次出现"}{result.offline_saved ? "（已保存在本机，联网后同步）" : ""}</p>
         {!result.correct && <p>正确答案：{result.correct_answer}</p>}
         <h2>{result.title}</h2>
         <p className="course-memory-explanation">{result.explanation}</p>

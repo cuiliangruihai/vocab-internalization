@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BookOpenCheck, Bot, Check, PenLine, Trash2, X } from "lucide-react";
 import { UiBadge, UiButton, UiCard, UiLabel, UiSelect } from "../components/primitives";
 import { BackButton, Field, ScoreBar, SelectField } from "../components/ui";
+import { InflectionReview } from "../components/InflectionReview";
 import { WordCardModal } from "../components/WordCardModal";
 import { request } from "../api/client";
 import { skillLabels, statusLabels, typeLabels } from "../constants";
@@ -48,7 +49,7 @@ export function NewItem({ setView, flash }: { setView: (view: View) => void; fla
   async function save(startPractice: boolean) {
     setSaving(true);
     try {
-      const item = await request<Item>("/items", { method: "POST", body: JSON.stringify(form) });
+      const item = await request<Item>("/items", { method: "POST", timeoutMs: 70_000, body: JSON.stringify(form) });
       flash("学习项已保存");
       if (startPractice) {
         const result = await request<{ tasks: PracticeTask[] }>(`/items/${item.id}/practice`, { method: "POST" });
@@ -246,6 +247,7 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
         setView={setView}
         onClose={() => setWordCardItem(null)}
         onItemChange={(nextItem) => {
+          if (nextItem.id !== wordCardItem.id) setReloadKey((key) => key + 1);
           setWordCardItem(nextItem);
           setItems((current) => current.map((currentItem) => currentItem.id === nextItem.id ? nextItem : currentItem));
         }}
@@ -384,6 +386,11 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
             <UiBadge color="white">{statusLabels[item.status]}</UiBadge>
           </div>
 
+          <InflectionReview key={item.id} item={item} onChange={(updated) => {
+            if (updated.id !== id) setView({ name: "detail", id: updated.id });
+            setItem(updated);
+            setForm(itemToForm(updated));
+          }} />
           {editing ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field label="英文内容" required value={String(form.text ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, text: value }))} />

@@ -1,23 +1,68 @@
 import { notifyDataMutation } from "../lib/dataEvents";
 import { checkDesktopNetwork } from "../lib/desktopNetwork";
+import {
+  cacheCoursePracticeSession,
+  enqueueOfflinePractice,
+  enqueueOfflineCoursePractice,
+  completePwaLocalRetry,
+  isPwaRuntimeEnabled,
+  mergeOfflinePracticeTasks,
+  resolvePwaPracticePath,
+} from "../lib/pwaRuntime";
+import { getSyncSession } from "../lib/syncSession";
+import type { CoursePracticeSession, CoursePracticeSnapshot, OfflineCoursePracticeCard, PracticeTask } from "../types";
 
 const API = "/api";
 const REQUEST_TIMEOUT_MS = 12_000;
-type ApiRequestInit = RequestInit & { timeoutMs?: number };
+type ApiRequestInit = RequestInit & {
+  timeoutMs?: number;
+  offlinePracticeTask?: PracticeTask;
+  offlineCourseTask?: OfflineCoursePracticeCard;
+  offlineCourseSnapshot?: CoursePracticeSnapshot;
+  offlineCourseAccountId?: string | null;
+};
 
 export async function request<T>(path: string, options: ApiRequestInit = {}): Promise<T> {
   checkDesktopNetwork(path, options.method);
+  const { timeoutMs = REQUEST_TIMEOUT_MS, offlinePracticeTask, offlineCourseTask, offlineCourseSnapshot, offlineCourseAccountId, ...fetchOptions } = options;
+  const isCoursePracticeSessionRequest = path === "/learning/course-tasks/practice"
+    && (fetchOptions.method || "GET").toUpperCase() === "POST";
+  const courseCacheAccountId = isCoursePracticeSessionRequest ? getSyncSession()?.user.id ?? null : undefined;
+  const expectedOfflineCourseAccountId = offlineCourseTask && offlineCourseSnapshot
+    ? offlineCourseAccountId !== undefined ? offlineCourseAccountId : getSyncSession()?.user.id ?? null
+    : undefined;
+  const requestPath = offlinePracticeTask ? await resolvePwaPracticePath(path) : path;
   let response: Response;
   const controller = new AbortController();
-  const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
   const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    response = await fetch(`${API}${path}`, {
+    response = await fetch(`${API}${requestPath}`, {
       headers: { "Content-Type": "application/json" },
       ...fetchOptions,
       signal: controller.signal,
     });
   } catch (error) {
+    const practicePost = fetchOptions.method?.toUpperCase() === "POST" && Boolean(offlinePracticeTask);
+    const coursePost = fetchOptions.method?.toUpperCase() === "POST" && Boolean(offlineCourseTask && offlineCourseSnapshot);
+    const networkFailure = !navigator.onLine || error instanceof TypeError
+      || (error instanceof DOMException && error.name === "AbortError");
+    if (practicePost && networkFailure && isPwaRuntimeEnabled() && offlinePracticeTask) {
+      const answer = typeof fetchOptions.body === "string" ? JSON.parse(fetchOptions.body) : {};
+      return await enqueueOfflinePractice(offlinePracticeTask, answer) as T;
+    }
+    if (coursePost && networkFailure && isPwaRuntimeEnabled() && offlineCourseTask && offlineCourseSnapshot) {
+      if ((getSyncSession()?.user.id ?? null) !== expectedOfflineCourseAccountId) {
+        throw new Error("同步账户已切换，请重新载入课程练习后作答");
+      }
+      const answer = typeof fetchOptions.body === "string" ? JSON.parse(fetchOptions.body) as { user_answer?: string } : {};
+      if (!answer.user_answer) throw new Error("请选择课程题目中的答案");
+      return await enqueueOfflineCoursePractice(
+        offlineCourseTask,
+        answer.user_answer,
+        offlineCourseSnapshot,
+        expectedOfflineCourseAccountId ?? null,
+      ) as T;
+    }
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("请求超时，请稍后重试");
     }
@@ -32,7 +77,18 @@ export async function request<T>(path: string, options: ApiRequestInit = {}): Pr
   const method = (fetchOptions.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && path !== "/items/matches" && !path.startsWith("/sync/")) notifyDataMutation();
   if (response.status === 204) return undefined as T;
-  return response.json();
+  const value = await response.json() as T;
+  if (isCoursePracticeSessionRequest) {
+    if ((getSyncSession()?.user.id ?? null) !== (courseCacheAccountId ?? null)) {
+      throw new Error("同步账户已切换，请重新载入课程练习");
+    }
+  }
+  if (isPwaRuntimeEnabled() && isCoursePracticeSessionRequest) {
+    const body = typeof fetchOptions.body === "string" ? JSON.parse(fetchOptions.body) as { course_id?: string } : {};
+    await cacheCoursePracticeSession(value as CoursePracticeSession, body.course_id, courseCacheAccountId ?? null);
+  }
+  if (offlinePracticeTask) await completePwaLocalRetry(offlinePracticeTask.id);
+  return await mergeOfflinePracticeTasks(path, value);
 }
 
 export async function requestBlob(path: string, options: ApiRequestInit = {}): Promise<Blob> {

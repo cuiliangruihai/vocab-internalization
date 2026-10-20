@@ -101,6 +101,10 @@ def test_agent_uses_function_tool_calls(tmp_path, monkeypatch):
     from api.services import agent as agent_service
     from api.services.agent_tools import ADD_LEARNING_ITEMS_TOOL
 
+    monkeypatch.setattr(agent_service, "sensenova_inflection", lambda *_: {
+        "status": "independent", "certain": True,
+    })
+
     captured: dict = {}
 
     class FakeResponse:

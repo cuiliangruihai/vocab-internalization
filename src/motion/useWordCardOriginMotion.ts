@@ -147,11 +147,7 @@ export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, on
       tracks.forEach((track, index) => {
         const end = destinations[index];
         if (!end.width || !end.height) return;
-        Object.assign(track.ghost.style, {
-          left: `${end.left - card.left - dialog!.clientLeft}px`,
-          top: `${end.top - card.top - dialog!.clientTop}px`,
-          transform: transform(origins[index], end, textProgress[index].get()),
-        });
+        track.ghost.style.transform = transform(origins[index], end, textProgress[index].get());
       });
     }
     function queueDraw() {
@@ -161,10 +157,20 @@ export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, on
       if (disposed) return;
       card = dialog!.getBoundingClientRect();
       destinations = tracks.map(track => track.destination.getBoundingClientRect());
+      const borderLeft = dialog!.clientLeft, borderTop = dialog!.clientTop;
       if (exiting) {
         origins = tracks.map(track => track.source.isConnected ? track.readSource() : track.origin);
         surfaceOrigin = sourceSurface?.isConnected ? sourceSurface.getBoundingClientRect() : anchor!.origin;
       }
+      // Read geometry together before writing styles. Reading clientLeft/Top
+      // after each moving transform forces synchronous style work every frame.
+      tracks.forEach((track, index) => {
+        const end = destinations[index];
+        Object.assign(track.ghost.style, {
+          left: `${end.left - card.left - borderLeft}px`,
+          top: `${end.top - card.top - borderTop}px`,
+        });
+      });
       draw();
     }
     const unsubscribe = [surfaceProgress, ...textProgress].map(progress => progress.on("change", queueDraw));

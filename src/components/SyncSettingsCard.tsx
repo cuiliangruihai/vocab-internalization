@@ -3,6 +3,7 @@ import { Check, Cloud, LogOut, RefreshCw } from "lucide-react";
 import { UiButton, UiCard, UiInput } from "./primitives";
 import { getSyncSession, saveSyncSession, clearSyncSession, subscribeSyncSession, syncRequest, type SyncSession } from "../lib/syncSession";
 import { getSyncRuntimeState, runSyncNow, subscribeSyncRuntime, type SyncRuntimeState } from "../lib/syncRuntime";
+import { adoptPwaUnboundSubmissions, getPwaUnboundSubmissionCount, subscribePwaRuntime } from "../lib/pwaRuntime";
 
 type LocalSyncStatus = {
   configured: boolean;
@@ -24,6 +25,7 @@ export function SyncSettingsCard() {
   const [session, setSession] = useState(() => getSyncSession());
   const [localStatus, setLocalStatus] = useState<LocalSyncStatus | null>(null);
   const [runtime, setRuntime] = useState<SyncRuntimeState>(() => getSyncRuntimeState());
+  const [pwaUnboundCount, setPwaUnboundCount] = useState(0);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,12 +36,18 @@ export function SyncSettingsCard() {
   useEffect(() => {
     const unsubscribeSession = subscribeSyncSession(() => setSession(getSyncSession()));
     const unsubscribeRuntime = subscribeSyncRuntime(setRuntime);
+    const refreshPwaUnboundCount = () => {
+      void getPwaUnboundSubmissionCount().then(setPwaUnboundCount).catch(() => setPwaUnboundCount(0));
+    };
+    const unsubscribePwa = subscribePwaRuntime(refreshPwaUnboundCount);
+    refreshPwaUnboundCount();
     void syncRequest<LocalSyncStatus>("/status", {}, false)
       .then(setLocalStatus)
       .catch((requestError) => setError(requestError instanceof Error ? requestError.message : "同步状态读取失败"));
     return () => {
       unsubscribeSession();
       unsubscribeRuntime();
+      unsubscribePwa();
     };
   }, []);
 
@@ -87,9 +95,32 @@ export function SyncSettingsCard() {
     setError("");
     setBusy(true);
     try {
+      const accountId = getSyncSession()?.user.id;
+      if (accountId) await adoptPwaUnboundSubmissions(accountId);
       await runSyncNow(true);
       const next = await syncRequest<LocalSyncStatus>("/status", {}, false);
       setLocalStatus(next);
+      setPwaUnboundCount(await getPwaUnboundSubmissionCount());
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "同步失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function adoptOfflineResults() {
+    const accountId = getSyncSession()?.user.id;
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const adopted = await adoptPwaUnboundSubmissions(accountId);
+      await runSyncNow();
+      const next = await syncRequest<LocalSyncStatus>("/status", {}, false);
+      setLocalStatus(next);
+      setPwaUnboundCount(await getPwaUnboundSubmissionCount());
+      if (adopted) setMessage(`已将 ${adopted} 条手机离线结果关联到当前账户。`);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "同步失败");
     } finally {
@@ -186,12 +217,16 @@ export function SyncSettingsCard() {
               <p className="mt-1 text-sm font-medium text-ui-black/75">
                 开始后会先合并账户已有进度，再把本机可识别的学习进度加入账户。学习记录按事件去重。
               </p>
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-5">
                 <div><dt className="text-ui-black/60">公共词库学习项</dt><dd className="font-black">{localStatus.preview.public_items}</dd></div>
                 <div><dt className="text-ui-black/60">历史练习结果</dt><dd className="font-black">{localStatus.preview.practice_results}</dd></div>
                 <div><dt className="text-ui-black/60">课程知识卡</dt><dd className="font-black">{localStatus.preview.course_cards}</dd></div>
                 <div><dt className="text-ui-black/60">只保留在本机的词条</dt><dd className="font-black">{localStatus.preview.local_only_items}</dd></div>
+                <div><dt className="text-ui-black/60">未关联账户的手机离线结果</dt><dd className="font-black">{pwaUnboundCount}</dd></div>
               </dl>
+              {pwaUnboundCount > 0 && <p className="mt-3 text-sm font-bold text-ui-black/75">
+                确认开始后，这 {pwaUnboundCount} 条退出登录或未登录时保存的手机结果会关联到当前账户，再逐条合并同步。
+              </p>}
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <UiButton type="button" onClick={startSync} disabled={busy || runtime.phase === "syncing"}>{runtime.phase === "syncing" || busy ? "正在同步…" : "开始合并并同步"}</UiButton>
                 <UiButton type="button" variant="outline" onClick={refreshPreview} disabled={busy}>刷新预览</UiButton>
@@ -203,6 +238,18 @@ export function SyncSettingsCard() {
           <p className="text-xs font-medium text-ui-black/60">
             云端只保存学习结果、时间和公共内容引用。释义、例句、作答文本、音频、视频、PDF 与自建词条正文不会上传。
           </p>
+        </div>
+      )}
+
+      {session && localStatus && !firstSync && !accountMismatch && pwaUnboundCount > 0 && (
+        <div className="mt-4 rounded-xl border border-ui-black bg-ui-secondary/70 p-4">
+          <h3 className="font-black">手机上有尚未关联账户的离线结果</h3>
+          <p className="mt-1 text-sm font-medium text-ui-black/75">
+            共 {pwaUnboundCount} 条。确认后会把它们关联到 {session.user.email}，再按学习结果事件同步。
+          </p>
+          <UiButton type="button" className="mt-3" onClick={adoptOfflineResults} disabled={busy || runtime.phase === "syncing"}>
+            {busy ? "正在处理…" : "确认归入当前账户并同步"}
+          </UiButton>
         </div>
       )}
 

@@ -1270,8 +1270,7 @@ def get_plan(
     candidates = _new_item_candidates(conn, user_id, settings["selected_learning_set_ids"], unstarted_items=unstarted)
     extra_ids = {
         item["id"]
-        for kind in ("new", "review")
-        for item in _plan_rows(conn, user_id, kind)
+        for item in [*new_items, *review_items]
         if item.get("is_extra")
     }
     candidates_by_id = {
@@ -1487,14 +1486,31 @@ def _stored_overdue_review_count(
     excluded_units: set[tuple[str, str]],
     now,
 ) -> int:
+    from api.services.learning_progress import current_time
+
+    now_value = current_time(now)
+    # Restrict the batch before decoding ability states. Video items also need
+    # consideration before their first direct listening/speaking review.
     rows = conn.execute(
         """SELECT * FROM learning_items
            WHERE user_id IS ? AND started_at IS NOT NULL
              AND status != 'archived' AND priority != 'skip'
              AND trim(COALESCE(meaning_zh, '')) != ''
              AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
-             AND EXISTS (SELECT 1 FROM item_skill_states WHERE item_id = learning_items.id)""",
-        (user_id,),
+             AND EXISTS (SELECT 1 FROM item_skill_states WHERE item_id = learning_items.id)
+             AND (
+               EXISTS (
+                 SELECT 1 FROM item_skill_states
+                 WHERE item_id = learning_items.id
+                   AND (review_count > 0 OR linked_review_count > 0)
+                   AND julianday(next_review_at) <= julianday(?)
+               )
+               OR EXISTS (
+                 SELECT 1 FROM video_contexts
+                 WHERE item_id = learning_items.id AND owner_scope = ?
+               )
+             )""",
+        (user_id, now_value.isoformat(), _user_scope(user_id)),
     ).fetchall()
     items = [dict(row) for row in rows]
     if deps.practice_item_scope() == "cet4_6_only":
@@ -1503,17 +1519,15 @@ def _stored_overdue_review_count(
             for row in conn.execute("SELECT text FROM word_book_entries WHERE book_id = 'cet4-6'")
         }
         items = [item for item in items if normalize_term(item["text"]) in cet_terms]
-    from api.services.learning_progress import current_time
-
-    now_value = current_time(now)
     selection = LearningUnitSelection(conn, items, now_value)
+    current_day = study_day(now_value)
     overdue_count = 0
     for item in items:
         unpracticed_video_forms = selection.unpracticed_video_skills(item)
         started_at = parse_iso(item.get("started_at"))
         if (
             started_at
-            and study_day(started_at) == study_day(now_value)
+            and study_day(started_at) == current_day
             and not unpracticed_video_forms
         ):
             continue
@@ -1756,6 +1770,7 @@ def get_today_practice(
         visible_ids = {f"{item['id']}:{form}" for item, form, _context in filtered_task_specs}
         visible_tasks = [task for task in all_tasks if f"{task['item_id']}:{task['skill']}" in visible_ids]
         tasks = visible_tasks[offset: offset + limit]
+        practice_service.attach_listening_audio_context(conn, tasks, user_id)
     selected_states = [
         (state["skill"], int(state["score"] or 0))
         for item in [*plan["new_items"], *plan["review_items"]]

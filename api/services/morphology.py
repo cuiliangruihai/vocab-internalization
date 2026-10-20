@@ -64,7 +64,7 @@ _SUFFIX_GLOSSES = {
 
 
 @lru_cache(maxsize=1)
-def _lexicon() -> dict[str, dict[str, Any]]:
+def reviewed_lexicon() -> dict[str, dict[str, Any]]:
     entries: dict[str, dict[str, Any]] = {}
     for filename in ("morphology-reviewed.json", "morphology-reviewed-supplement.json"):
         path = _DATA_DIR / filename
@@ -158,7 +158,7 @@ def get_morphology(conn: sqlite3.Connection, text: str, user_id: str | None) -> 
     if not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", word):
         return empty
 
-    lexicon = _lexicon()
+    lexicon = reviewed_lexicon()
     current = lexicon.get(word)
     if not current:
         return empty

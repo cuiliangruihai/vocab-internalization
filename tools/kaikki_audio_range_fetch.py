@@ -23,12 +23,15 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT / "work" / "vocab_mvp.sqlite"
-AUDIO_DIR = ROOT / "work" / "audio"
-STATE = ROOT / "work" / "kaikki_wiktionary_audio_state.json"
-INDEX = ROOT / "work" / "kaikki_tar_index.json"
-CAND = ROOT / "work" / "kaikki_audio_candidates.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from learning_data import cache_dir, learning_database, materials_dir  # noqa: E402
+
+DB_PATH = learning_database()
+AUDIO_DIR = materials_dir("audio")
+STATE = cache_dir("kaikki_wiktionary_audio_state.json")
+INDEX = cache_dir("kaikki_tar_index.json")
+CAND = cache_dir("kaikki_audio_candidates.json")
 OGG_TMP = AUDIO_DIR / "_ogg_tmp"
 
 TAR_URL = "https://kaikki.org/dictionary/wiktionary-audios.tar"

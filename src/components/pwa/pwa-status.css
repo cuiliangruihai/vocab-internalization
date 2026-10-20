@@ -1,0 +1,60 @@
+.pwa-status {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: .7rem 1rem 0;
+  padding: .65rem .8rem;
+  border: 1px solid #202020;
+  border-radius: .75rem;
+  background: #fff6dc;
+  color: #202020;
+  font-size: .78rem;
+  font-weight: 750;
+}
+
+.pwa-status--attention { background: #ffe3db; }
+.pwa-status svg { flex: 0 0 auto; }
+.pwa-status button {
+  flex: 0 0 auto;
+  border: 1px solid #202020;
+  border-radius: 999px;
+  background: #fffdf8;
+  padding: .3rem .55rem;
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+.pwa-install-button,
+.pwa-install-help summary {
+  border: 1px solid #202020;
+  border-radius: 999px;
+  background: #fffdf8;
+  padding: .45rem .75rem;
+  color: #202020;
+  font-size: .72rem;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pwa-install-help { position: relative; }
+.pwa-install-help p {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + .45rem);
+  right: 0;
+  width: min(16rem, 72vw);
+  margin: 0;
+  border: 1px solid #202020;
+  border-radius: .75rem;
+  background: #fffdf8;
+  padding: .75rem;
+  color: #202020;
+  box-shadow: 3px 3px 0 #202020;
+  font-size: .75rem;
+  font-weight: 650;
+}
+
+@media (max-width: 680px) {
+  .pwa-status { margin: .55rem .65rem 0; }
+}

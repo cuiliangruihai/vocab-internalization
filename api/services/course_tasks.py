@@ -92,7 +92,13 @@ def remove_task(conn: sqlite3.Connection, user_id: str | None, task_id: str) -> 
     conn.execute("DELETE FROM course_daily_tasks WHERE id = ?", (task_id,))
 
 
-def start_practice(conn: sqlite3.Connection, user_id: str | None, course_id: str | None = None) -> dict[str, Any]:
+def start_practice(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    course_id: str | None = None,
+    *,
+    include_offline_materials: bool = False,
+) -> dict[str, Any]:
     scope, day = user_id or "anonymous", study_day().isoformat()
     courses = catalog()
     if course_id is not None and not any(course["id"] == course_id for course in courses):
@@ -123,9 +129,16 @@ def start_practice(conn: sqlite3.Connection, user_id: str | None, course_id: str
         course, lesson, card = by_id[row["card_id"]]
         options = list(card["options"])
         random.Random(row["id"]).shuffle(options)
-        tasks.append({"id": row["id"], "card_id": card["id"], "course_id": course["id"], "course_title": course["title"],
-                      "lesson_id": lesson["id"], "prompt": card["prompt"], "options": options,
-                      "title": card["title"], "study_hint": card["study_hint"], "is_new": card["id"] not in learned})
+        task = {"id": row["id"], "card_id": card["id"], "course_id": course["id"], "course_title": course["title"],
+                "lesson_id": lesson["id"], "prompt": card["prompt"], "options": options,
+                "title": card["title"], "study_hint": card["study_hint"], "is_new": card["id"] not in learned}
+        if include_offline_materials:
+            task.update({
+                "correct_answer": card["answer"],
+                "explanation": card["explanation"],
+                "examples": card["examples"],
+            })
+        tasks.append(task)
     return {"tasks": tasks, "progress": today_tasks(conn, user_id), "courses": [
         {"id": course["id"], "title": course["title"], "card_count": sum(len(lesson["cards"]) for lesson in course["lessons"])} for course in courses
     ]}

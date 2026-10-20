@@ -58,6 +58,14 @@ npm run desktop:dist -- --unsigned
 
 共用模式以本机匿名身份读写，不提供账户或跨设备同步。`api/local_profile.py` 让运行中的服务持有共享文件锁；数据导入、备份和恢复需要独占锁，另一服务未退出时返回停止服务的提示。关闭浏览器标签不会停止 Web 后端。前台服务可用 Ctrl+C 停止；由 launchd 管理的本机服务可用 `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.learn-english.dev.plist` 停止，操作后通过 `launchctl bootstrap` 重新加载同一文件。锁位于资料根目录，随进程退出释放，不随学习目录替换。
 
+## 切换后项目 `work/` 目录的旧资料
+
+2026-10-19 切换到共用资料后，项目自身 `work/vocab_mvp.sqlite` 与 `work/audio`、`work/pronunciation-audio` 不再被服务读写，2026-10-20 已删除。删除前逐文件校验和比对确认音频副本与桌面资料完全一致，并把仅存在于旧库的 122 条真人发音记录和对应文件迁入桌面资料。
+
+旧数据库保留在 `work/legacy-archive/vocab_mvp.sqlite.pre-shared-20261020`（含 9487 条学习项，完整性检查通过），确认无需回退后可自行删除。`work/legacy-archive/` 不参与服务运行。
+
+`tools/` 下的运维脚本不再写死项目 `work/` 路径。`tools/learning_data.py` 按 `VOCAB_DATA_DIR`、`VOCAB_LOCAL_PROFILE`、`work/local-profile.json` 的顺序解析共享资料目录，数据库和用户材料跟随共享资料，下载缓存与来源压缩包仍留在项目 `work/`。
+
 ## 正式发布
 
 使用当前 npm 包版本对应的 `v<版本>` Git 标签触发 `.github/workflows/desktop-release.yml`。需要在仓库 Actions secrets 中配置：

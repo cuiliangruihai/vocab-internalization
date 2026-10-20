@@ -175,3 +175,23 @@ test("词卡显示复核构词和关联词，查看关系不改变学习项或�
   expect(after.map((item) => item.id)).toContain(helpful.id);
   expect(after.map((item) => item.id)).toContain(go.id);
 });
+
+test("首页首次查词可打开词卡，关闭后仍可继续查询", async ({ page }, info) => {
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "输入单词或短语", exact: true });
+  const submit = page.getByRole("button", { name: "查询单词或短语", exact: true });
+  await input.fill("kerning");
+  await submit.click();
+  const dialog = page.getByRole("dialog", { name: "kerning单词卡", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-word-card-meaning]")).toContainText(["字距调整"]);
+  await evidence(page, info, "dashboard-first-lookup-card");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#root")).not.toHaveAttribute("inert");
+  await expect(submit).toBeEnabled();
+  await input.fill("123");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("请输入英文单词或短语");
+  await expect(submit).toBeEnabled();
+});

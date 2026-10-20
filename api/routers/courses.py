@@ -18,6 +18,7 @@ class CourseTaskInput(BaseModel):
 
 class CoursePracticeInput(BaseModel):
     course_id: CourseId | None = None
+    include_offline_materials: bool = False
 
 
 class CourseAnswer(BaseModel):
@@ -47,7 +48,12 @@ def add_task(payload: CourseTaskInput, user_id: str | None = Depends(auth.option
 def start_practice(payload: CoursePracticeInput, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
     with deps.connect() as conn:
         try:
-            return course_tasks.start_practice(conn, user_id, payload.course_id)
+            return course_tasks.start_practice(
+                conn,
+                user_id,
+                payload.course_id,
+                include_offline_materials=payload.include_offline_materials,
+            )
         except LookupError as error:
             raise _error(error) from error
 

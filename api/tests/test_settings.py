@@ -53,6 +53,44 @@ def test_settings_update_masks_keys_and_persists_env(tmp_path, monkeypatch):
     assert "agent-secret-123456" not in str(fetched)
 
 
+def test_settings_update_elevenlabs_tts(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+
+    updated = client.put(
+        "/api/settings",
+        json={
+            "agent": {
+                "enabled": True,
+                "api_url": "https://token.sensenova.cn/v1/chat/completions",
+                "model": "sensenova-6.7-flash-lite",
+            },
+            "tts": {
+                "provider": "elevenlabs",
+                "enabled": True,
+                "base_url": "https://api.elevenlabs.io/v1",
+                "model": "eleven_multilingual_v2",
+                "voice": "JBFqnCBsd6RMkjVDRZzb",
+                "api_key": "el-secret-987654",
+            },
+            "practice": {
+                "mixed_skills": ["reading", "listening"],
+            },
+        },
+    ).json()
+
+    assert updated["tts"]["provider"] == "elevenlabs"
+    assert updated["tts"]["enabled"] is True
+    assert updated["tts"]["model"] == "eleven_multilingual_v2"
+    assert updated["tts"]["voice"] == "JBFqnCBsd6RMkjVDRZzb"
+    assert updated["tts"]["api_key"] == {"configured": True, "preview": "...987654"}
+
+    fetched = client.get("/api/settings").json()
+    assert fetched["tts"]["provider"] == "elevenlabs"
+    assert fetched["tts"]["api_key"]["configured"] is True
+    assert "el-secret-987654" not in str(fetched)
+
+
 def test_settings_update_persists_agent_key_pool(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
 

@@ -50,7 +50,7 @@ type SelectedWord = { text: string; lemma: string; sentence: VideoSentence };
 type VideoTranscriptionJob = { video_id: string; status: VideoTranscriptionStatus; error?: string | null; model?: string | null };
 
 type ImportedVideoItem = Item & { import_result: "created" | "reused" };
-type VideoImportItem = ImportedVideoItem | {
+type VideoImportItem = ImportedVideoItem | (Item & { import_result: "pending"; error?: string }) | {
   text: string;
   import_result: "failed" | "skipped";
   error?: string;
@@ -472,6 +472,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     try {
       const result = await request<VideoImportResult>("/learning/videos/import", {
         method: "POST",
+        timeoutMs: Math.max(70_000, candidates.length * 70_000),
         body: JSON.stringify({
           video_id: current.id,
           title: current.title,
@@ -483,7 +484,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
           })),
         }),
       });
-      const addedTerms = result.items.filter(importedSuccessfully).map((item) => normalizeLearningTerm(item.text));
+      const addedTerms = result.items.filter(importedSuccessfully).map((item) => normalizeLearningTerm(item.input_text || item.text));
       if (addedTerms.length) {
         await saveCurrentClip({
           ...current,
@@ -568,11 +569,12 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     try {
       const result = await request<VideoImportResult>("/learning/videos/import", {
         method: "POST",
+        timeoutMs: 70_000,
         body: JSON.stringify({
           video_id: current.id,
           title: current.title,
           items: [{
-            text: wordCardItem.text || selectedWord.lemma,
+            text: selectedWord.lemma,
             item_type: wordCardItem.item_type || "word",
             meaning_zh: wordCardItem.meaning_zh || undefined,
             phonetic: wordCardItem.phonetic || undefined,
@@ -583,6 +585,11 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
         }),
       });
       const imported = result.items[0];
+      if (imported?.import_result === "pending") {
+        setWordCardItem(imported);
+        flash("请先在词卡确认该句中的词形，再加入视频学习集");
+        return;
+      }
       if (!imported || !importedSuccessfully(imported)) {
         const reason = imported?.error || "本条未加入视频学习集";
         throw new Error(`加入学习失败：${reason}，请重试`);
@@ -591,7 +598,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
       await saveCurrentClip({
         ...current,
         learningSetId: result.learning_set.id,
-        learnedWords: [...new Set([...current.learnedWords, normalizeLearningTerm(imported.text)])],
+        learnedWords: [...new Set([...current.learnedWords, normalizeLearningTerm(imported.input_text || imported.text)])],
         updatedAt: new Date().toISOString(),
       });
       flash(result.created_count ? "已加入视频学习集，并保存字幕例句" : "已复用原学习项，并保存视频语境");
@@ -767,7 +774,17 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
       item={wordCardItem}
       setView={setView}
       onClose={() => { setSelectedWord(null); setWordCardItem(null); }}
-      onItemChange={setWordCardItem}
+      onItemChange={(updated) => {
+        setWordCardItem(updated);
+        if (current && !updated.inflection_review && updated.video_contexts?.some((context) => context.video_id === current.id)
+          && !current.learnedWords.includes(selectedWord.lemma)) {
+          void saveCurrentClip({
+            ...current,
+            learnedWords: [...new Set([...current.learnedWords, normalizeLearningTerm(selectedWord.lemma)])],
+            updatedAt: new Date().toISOString(),
+          }).catch((error) => flash(error instanceof Error ? error.message : "视频学习标记保存失败"));
+        }
+      }}
       onOpenDetails={wordCardItem.id ? () => setView({ name: "detail", id: wordCardItem.id }) : undefined}
       context={{
         sentence: selectedWord.sentence.text,
@@ -780,7 +797,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
       closeLabel="返回视频字幕"
       footer={<div className="video-word-actions">
         <UiButton variant="outline" onClick={() => { setSelectedWord(null); setWordCardItem(null); }}><X size={16}/>返回字幕</UiButton>
-        {current && current.learnedWords.some((term) => normalizeLearningTerm(term) === normalizeLearningTerm(wordCardItem.text))
+        {current && current.learnedWords.some((term) => normalizeLearningTerm(term) === normalizeLearningTerm(selectedWord?.lemma || wordCardItem.input_text || wordCardItem.text))
           ? <UiButton onClick={() => wordCardItem.id && setView({ name: "detail", id: wordCardItem.id })}><Check size={16}/>已在视频学习集</UiButton>
           : <UiButton disabled={lookupLoading || !current} onClick={() => void addWordToLearning()}><Plus size={16}/>{lookupLoading ? "加入中" : "加入视频学习集"}</UiButton>}
       </div>}

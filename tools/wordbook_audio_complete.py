@@ -18,6 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from tools.learning_data import apply_profile_environment  # noqa: E402
+
+apply_profile_environment()
+
 from api import config, deps
 from api.services import tts as tts_service
 

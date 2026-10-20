@@ -18,8 +18,7 @@ from api.services import reading_enrichment as enrichment_service
 from api.services import audio_transcription as transcription_service
 from api.services import agent as agent_service
 from api.services import items as items_service
-from api.services import learning_sets as learning_sets_service
-from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
+from api.services.learning_item_intake import LearningSetTarget, SQLiteIntakePersistence, intake_learning_item
 from api.services import practice as practice_service
 from api.services import pdf_import as pdf_service
 from api.services import reading as reading_service
@@ -244,34 +243,7 @@ def create_article_listening_practice(article_id: str, user_id: str | None = Dep
         if article["source_type"] != "audio" or not article["audio_path"]:
             raise HTTPException(status_code=400, detail="只有播客音频文章可以创建本篇听力练习")
         analysis = json.loads(article["analysis_json"] or "{}")
-        sentences = [
-            sentence
-            for paragraph in analysis.get("paragraphs", [])
-            for sentence in paragraph.get("sentences", [])
-        ]
-        total_weight = sum(max(int(sentence.get("word_count") or 0), 1) for sentence in sentences) or 1
-        sentence_contexts: dict[str, dict] = {}
-        offset = 0
-        for sentence in sentences:
-            weight = max(int(sentence.get("word_count") or 0), 1)
-            sentence_contexts[sentence.get("id")] = {
-                "source_article_id": article_id,
-                "source_audio_url": f"/api/reading/articles/{article_id}/audio",
-                "source_sentence": sentence.get("text"),
-                "source_translation": sentence.get("translation"),
-                "source_start_ratio": offset / total_weight,
-                "source_end_ratio": (offset + weight) / total_weight,
-            }
-            offset += weight
-
-        segment_contexts: dict[str, dict] = {}
-        for sentence in sentences:
-            context = sentence_contexts.get(sentence.get("id"), {})
-            for segment in sentence.get("segments", []):
-                item_id = segment.get("item_id")
-                if item_id and item_id not in segment_contexts:
-                    segment_contexts[item_id] = context
-
+        segment_contexts = reading_service.listening_audio_contexts(article_id, analysis)
         tasks = []
         progressive = deps.progressive_practice_settings()
         for item_id, source_context in segment_contexts.items():
@@ -363,11 +335,12 @@ def create_event(article_id: str, payload: ReadingEventCreate, user_id: str | No
         if not conn.execute("SELECT 1 FROM reading_articles WHERE id=? AND user_id IS ?", (article_id, user_id)).fetchone():
             raise HTTPException(status_code=404, detail="文章不存在")
         persistence = SQLiteIntakePersistence()
+        pending_item = None
         if payload.event_type == "unknown_word":
             intake = intake_learning_item(
                 ItemCreate(
-                    text=payload.lemma,
-                    item_type="phrase" if " " in payload.lemma else "word",
+                    text=payload.token,
+                    item_type="phrase" if " " in payload.token else "word",
                     meaning_zh=payload.meaning_zh or "待补充释义",
                     example_sentence=payload.sentence,
                     example_translation=payload.translation,
@@ -379,20 +352,16 @@ def create_event(article_id: str, payload: ReadingEventCreate, user_id: str | No
                 user_id=user_id,
                 source_type="reading",
                 persistence=persistence,
+                learning_set=LearningSetTarget(),
                 explicit_priority=False,
                 explicit_import=True,
                 allow_new_sense=False,
                 append_distinct_example=True,
             )
             item = intake["item"]
-            if intake["outcome"] != "skipped":
-                personal_set_id = learning_sets_service.ensure_personal_set(conn, user_id)
-                learning_sets_service.add_item_to_set(
-                    conn,
-                    set_id=personal_set_id,
-                    user_id=user_id,
-                    item=item,
-                )
+            if intake["outcome"] == "pending":
+                pending_item = item
+                item = None
         else:
             item = persistence.find(payload.lemma, user_id)
         item_id = item["id"] if item else None
@@ -409,7 +378,7 @@ def create_event(article_id: str, payload: ReadingEventCreate, user_id: str | No
                    VALUES (?,?,?,?,?,?,?)""",
                 (str(uuid4()), item_id, payload.sentence, payload.translation, "article", article_id, article_id),
             )
-        return {"item_id": item_id, "saved": True}
+        return {"item_id": item_id, "saved": True, "pending_item": pending_item}
 
 
 @router.post("/api/reading/articles/{article_id}/context-lookup")

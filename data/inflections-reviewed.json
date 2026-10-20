@@ -1,0 +1,158 @@
+{
+  "source": "Explicit common-English inflection paradigms authored for this project. Suffix guesses and ambiguous or lexicalized forms are excluded; there is no third-party dataset.",
+  "forms": {
+    "work": [
+      "works",
+      "worked",
+      "working"
+    ],
+    "help": [
+      "helps",
+      "helped",
+      "helping"
+    ],
+    "walk": [
+      "walks",
+      "walked",
+      "walking"
+    ],
+    "play": [
+      "plays",
+      "played",
+      "playing"
+    ],
+    "study": [
+      "studies",
+      "studied",
+      "studying"
+    ],
+    "stop": [
+      "stops",
+      "stopped",
+      "stopping"
+    ],
+    "go": [
+      "goes",
+      "went",
+      "gone",
+      "going"
+    ],
+    "teach": [
+      "teaches",
+      "taught",
+      "teaching"
+    ],
+    "run": [
+      "runs",
+      "ran",
+      "running"
+    ],
+    "write": [
+      "writes",
+      "wrote",
+      "written",
+      "writing"
+    ],
+    "eat": [
+      "eats",
+      "ate",
+      "eaten",
+      "eating"
+    ],
+    "take": [
+      "takes",
+      "took",
+      "taken",
+      "taking"
+    ],
+    "give": [
+      "gives",
+      "gave",
+      "given",
+      "giving"
+    ],
+    "speak": [
+      "speaks",
+      "spoken",
+      "speaking"
+    ],
+    "child": [
+      "children"
+    ],
+    "man": [
+      "men"
+    ],
+    "woman": [
+      "women"
+    ],
+    "foot": [
+      "feet"
+    ],
+    "tooth": [
+      "teeth"
+    ],
+    "mouse": [
+      "mice"
+    ],
+    "goose": [
+      "geese"
+    ],
+    "apple": [
+      "apples"
+    ],
+    "book": [
+      "books"
+    ],
+    "cat": [
+      "cats"
+    ],
+    "dog": [
+      "dogs"
+    ],
+    "be": [
+      "am",
+      "is",
+      "are",
+      "was",
+      "were",
+      "been"
+    ],
+    "do": [
+      "did",
+      "done",
+      "doing"
+    ],
+    "have": [
+      "has",
+      "had",
+      "having"
+    ],
+    "make": [
+      "makes",
+      "made",
+      "making"
+    ],
+    "see": [
+      "sees",
+      "seen",
+      "seeing"
+    ],
+    "feel": [
+      "feels"
+    ],
+    "think": [
+      "thinks"
+    ],
+    "bring": [
+      "brings",
+      "brought",
+      "bringing"
+    ],
+    "banana": [
+      "bananas"
+    ],
+    "market": [
+      "markets"
+    ]
+  }
+}

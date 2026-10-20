@@ -146,9 +146,9 @@ def list_word_book_entries(
     review_scope = quick_review_user_scope(user_id)
     joins = """
         FROM word_book_entries
-        LEFT JOIN learning_items
-          ON lower(trim(learning_items.text)) = lower(trim(word_book_entries.text))
-         AND learning_items.user_id IS ?
+        LEFT JOIN learning_item_terms AS terms
+          ON terms.normalized_text = lower(trim(word_book_entries.text)) AND terms.user_id IS ?
+        LEFT JOIN learning_items ON learning_items.id = terms.item_id
         LEFT JOIN item_skill_states reading
           ON reading.item_id = learning_items.id
          AND reading.user_id IS ?
@@ -288,7 +288,7 @@ def recognize_word_book_entries(
             explicit_import=False,
             allow_new_sense=False,
         )
-        if intake_result["outcome"] == "skipped":
+        if intake_result["outcome"] in {"skipped", "pending"}:
             skipped_texts.append(text)
             continue
         item = intake_result["item"]

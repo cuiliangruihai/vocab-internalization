@@ -82,6 +82,7 @@ def add_batch(conn: sqlite3.Connection, payload: LearningBatchInput, user_id: st
         "reused_count": reused_count,
         "skipped_count": skipped_count,
         "failed_count": failed_count,
+        "pending_count": sum(item.get("result") == "pending" for item in results),
         "needs_definition_count": sum(1 for item in results if item["needs_definition"]),
         "items": results,
     }

@@ -333,6 +333,7 @@ export function LearningPlanPage({
         needs_definition_count: number;
       }>("/learning/batch", {
         method: "POST",
+        timeoutMs: Math.max(70_000, items.length * 70_000),
         body: JSON.stringify({ goal: batchGoal, source: "manual", items }),
       });
       setDraftText("");

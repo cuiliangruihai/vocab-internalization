@@ -143,6 +143,19 @@ for (const wrong of [false, true]) {
     await ready(page);
     for (const target of await dialog.locator("[data-word-card-meaning]").all()) await expect(target).toHaveCSS("opacity", "1");
     for (const ghost of await dialog.locator(".word-card-origin-meaning").all()) await expect(ghost).toHaveCSS("visibility", "hidden");
+    // Cached text offsets must refresh when the open card changes layout.
+    await page.setViewportSize({ width: 375, height: 890 });
+    const resizedErrors = await dialog.evaluate(element => {
+      (element as OriginMotionDialog).wordCardOriginMotion.seek(1);
+      const targets = [...element.querySelectorAll<HTMLElement>("[data-word-card-meaning]")];
+      return [...element.querySelectorAll<HTMLElement>(".word-card-origin-meaning")].map((ghost, index) => {
+        const box = ghost.getBoundingClientRect(), target = targets[index].getBoundingClientRect();
+        return Math.max(Math.abs(box.x - target.x), Math.abs(box.y - target.y));
+      });
+    });
+    expect(resizedErrors).toHaveLength(2);
+    expect(Math.max(...resizedErrors)).toBeLessThan(2);
+    await dialog.evaluate(element => (element as OriginMotionDialog).wordCardOriginMotion.resume());
     await evidence(page, info, "meaning-origin-landed");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);

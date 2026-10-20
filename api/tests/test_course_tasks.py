@@ -55,6 +55,25 @@ def test_lessons_become_individually_graded_cards_with_persisted_retry_and_compl
     assert client.post(f"/api/learning/course-tasks/{lesson['id']}/complete").status_code in (404, 405)
 
 
+def test_offline_practice_materials_are_opt_in_and_limited_to_current_session(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    standard = client.post("/api/learning/course-tasks/practice", json={"course_id": "morphology"}).json()
+    assert standard["tasks"]
+    assert all("correct_answer" not in task and "explanation" not in task for task in standard["tasks"])
+
+    offline = client.post(
+        "/api/learning/course-tasks/practice",
+        json={"course_id": "morphology", "include_offline_materials": True},
+    ).json()
+    assert [task["id"] for task in offline["tasks"]] == [task["id"] for task in standard["tasks"]]
+    cards = {card["id"]: card for course in course_tasks.catalog() for lesson in course["lessons"] for card in lesson["cards"]}
+    for task in offline["tasks"]:
+        card = cards[task["card_id"]]
+        assert task["correct_answer"] == card["answer"]
+        assert task["explanation"] == card["explanation"]
+        assert task["examples"] == card["examples"]
+
+
 def test_course_card_answers_and_removal_are_tenant_scoped(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     registered = client.post("/api/auth/register", json={"email": "course-owner@example.com", "password": "password123"}).json()

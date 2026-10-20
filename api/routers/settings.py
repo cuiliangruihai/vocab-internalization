@@ -21,6 +21,9 @@ MIMO_TTS_MODEL = config.MIMO_TTS_MODEL
 MIMO_TTS_VOICE = config.MIMO_TTS_VOICE
 GEMINI_TTS_MODEL = config.GEMINI_TTS_MODEL
 GEMINI_TTS_VOICE = config.GEMINI_TTS_VOICE
+ELEVENLABS_TTS_MODEL = config.ELEVENLABS_TTS_MODEL
+ELEVENLABS_TTS_VOICE = config.ELEVENLABS_TTS_VOICE
+ELEVENLABS_API_BASE_URL = config.ELEVENLABS_API_BASE_URL
 
 
 @router.get("/api/settings")
@@ -33,8 +36,17 @@ def get_settings(user_id: str | None = Depends(auth.optional_user)) -> dict[str,
     ]
     with deps.connect() as conn:
         cross_skill_enabled = daily_plan_service.cross_skill_scoring_enabled(conn, user_id)
-    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini")
-    if tts_provider == "gemini":
+    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower()
+    if tts_provider == "elevenlabs":
+        tts_settings = {
+            "provider": "elevenlabs",
+            "enabled": deps.setting_value("ELEVENLABS_TTS_ENABLED", "true").lower() == "true",
+            "base_url": deps.setting_value("ELEVENLABS_API_BASE_URL", ELEVENLABS_API_BASE_URL),
+            "model": deps.setting_value("ELEVENLABS_TTS_MODEL", ELEVENLABS_TTS_MODEL),
+            "voice": deps.setting_value("ELEVENLABS_TTS_VOICE", ELEVENLABS_TTS_VOICE),
+            "api_key": deps.key_status("ELEVENLABS_API_KEY"),
+        }
+    elif tts_provider == "gemini":
         tts_settings = {
             "provider": "gemini",
             "enabled": deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true",
@@ -98,11 +110,21 @@ def update_settings(
     elif payload.agent.api_key is not None and payload.agent.api_key.strip():
         updates["SENSENOVA_API_KEY"] = payload.agent.api_key.strip()
     if payload.tts.api_key is not None and payload.tts.api_key.strip():
-        if tts_provider == "gemini":
+        if tts_provider == "elevenlabs":
+            updates["ELEVENLABS_API_KEY"] = payload.tts.api_key.strip()
+        elif tts_provider == "gemini":
             updates["GEMINI_API_KEY"] = payload.tts.api_key.strip()
         else:
             updates["MIMO_API_KEY"] = payload.tts.api_key.strip()
-    if tts_provider == "gemini":
+    if tts_provider == "elevenlabs":
+        updates.update({
+            "TTS_PROVIDER": "elevenlabs",
+            "ELEVENLABS_TTS_ENABLED": "true" if payload.tts.enabled else "false",
+            "ELEVENLABS_API_BASE_URL": (payload.tts.base_url or ELEVENLABS_API_BASE_URL).strip().rstrip("/"),
+            "ELEVENLABS_TTS_MODEL": (payload.tts.model or ELEVENLABS_TTS_MODEL).strip(),
+            "ELEVENLABS_TTS_VOICE": (payload.tts.voice or ELEVENLABS_TTS_VOICE).strip(),
+        })
+    elif tts_provider == "gemini":
         updates.update({
             "TTS_PROVIDER": "gemini",
             "GEMINI_TTS_ENABLED": "true" if payload.tts.enabled else "false",
@@ -130,16 +152,29 @@ def update_settings(
 
 @router.post("/api/settings/tts/preview")
 def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
-    if deps.setting_value("TTS_PROVIDER", "gemini") != "gemini":
-        raise HTTPException(status_code=409, detail="请先将 TTS 供应商切换为 Gemini")
-    if deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() != "true":
-        raise HTTPException(status_code=409, detail="Gemini TTS 当前已关闭，请在设置页启用")
+    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower()
     text = payload.text.strip()
     if not text:
         raise HTTPException(status_code=422, detail="试听文本不能为空")
-    audio_bytes, model, voice = deps.generate_gemini_tts(text)
-    return Response(
-        content=audio_bytes,
-        media_type="audio/wav",
-        headers={"X-TTS-Model": model, "X-TTS-Voice": voice, "Cache-Control": "no-store"},
-    )
+
+    if tts_provider == "elevenlabs":
+        if deps.setting_value("ELEVENLABS_TTS_ENABLED", "true").lower() != "true":
+            raise HTTPException(status_code=409, detail="ElevenLabs TTS 当前已关闭，请在设置页启用")
+        audio_bytes, model, voice, fmt = deps.generate_elevenlabs_tts(text)
+        media_type = "audio/mpeg" if fmt == "mp3" else "audio/wav"
+        return Response(
+            content=audio_bytes,
+            media_type=media_type,
+            headers={"X-TTS-Model": model, "X-TTS-Voice": voice, "Cache-Control": "no-store"},
+        )
+    elif tts_provider == "gemini":
+        if deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() != "true":
+            raise HTTPException(status_code=409, detail="Gemini TTS 当前已关闭，请在设置页启用")
+        audio_bytes, model, voice = deps.generate_gemini_tts(text)
+        return Response(
+            content=audio_bytes,
+            media_type="audio/wav",
+            headers={"X-TTS-Model": model, "X-TTS-Voice": voice, "Cache-Control": "no-store"},
+        )
+    else:
+        raise HTTPException(status_code=409, detail="当前 TTS 供应商不支持在线试听，请切换为 ElevenLabs 或 Gemini")

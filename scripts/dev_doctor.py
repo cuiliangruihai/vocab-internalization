@@ -131,6 +131,12 @@ def main() -> int:
             "  gemini_api_key_configured="
             f"{str(diagnostics['gemini_api_key_configured']).lower()}"
         )
+        if "elevenlabs_tts_enabled" in diagnostics:
+            print(f"  elevenlabs_tts_enabled={str(diagnostics['elevenlabs_tts_enabled']).lower()}")
+            print(
+                "  elevenlabs_api_key_configured="
+                f"{str(diagnostics['elevenlabs_api_key_configured']).lower()}"
+            )
     return 0 if ok else 1
 
 

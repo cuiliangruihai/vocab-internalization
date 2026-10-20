@@ -29,11 +29,14 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT / "work" / "vocab_mvp.sqlite"
-AUDIO_DIR = ROOT / "work" / "audio"
-GZ_PATH = ROOT / "work" / "kaikki_wiktextract.jsonl.gz"
-STATE = ROOT / "work" / "kaikki_wiktionary_audio_state.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from learning_data import cache_dir, learning_database, materials_dir  # noqa: E402
+
+DB_PATH = learning_database()
+AUDIO_DIR = materials_dir("audio")
+GZ_PATH = cache_dir("kaikki_wiktextract.jsonl.gz")
+STATE = cache_dir("kaikki_wiktionary_audio_state.json")
 OGG_TMP = AUDIO_DIR / "_ogg_tmp"
 
 GZ_URL = "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz"

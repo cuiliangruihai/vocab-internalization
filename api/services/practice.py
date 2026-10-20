@@ -48,6 +48,9 @@ def start_item_practice(
     skill: Skill | None = None,
 ) -> list[dict[str, Any]]:
     from api.services import daily_plan as daily_plan_service
+    from api.services.inflections import resolve_item_id
+
+    item_id = resolve_item_id(conn, item_id, user_id)
     from api.services import wordbook as wordbook_service
     from api.services.study_calendar import study_day, study_day_range
 
@@ -536,3 +539,32 @@ def create_task(
         ),
     )
     return task
+
+
+def attach_listening_audio_context(
+    conn: sqlite3.Connection,
+    tasks: list[dict[str, Any]],
+    user_id: str | None = None,
+) -> None:
+    listening_item_ids = {task["item_id"] for task in tasks if task.get("skill") == "listening"}
+    if not listening_item_ids:
+        return
+    rows = conn.execute(
+        "SELECT id, analysis_json FROM reading_articles WHERE source_type = 'audio' AND audio_path IS NOT NULL AND user_id IS ? ORDER BY created_at DESC",
+        (user_id,),
+    ).fetchall()
+    contexts: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        try:
+            analysis = json.loads(row["analysis_json"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            continue
+        from api.services import reading as reading_service
+
+        for item_id, context in reading_service.listening_audio_contexts(row["id"], analysis).items():
+            if item_id in listening_item_ids:
+                contexts.setdefault(item_id, context)
+    for task in tasks:
+        context = contexts.get(task.get("item_id")) if task.get("skill") == "listening" else None
+        if context:
+            task.update(context)

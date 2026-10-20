@@ -104,7 +104,7 @@ def sync_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _raise_cloud_error(error)
 
 
-@router.post("/logout", status_code=204)
+@router.post("/logout", status_code=204, response_model=None)
 def sync_logout(authorization: str | None = Header(default=None)) -> None:
     token = _bearer(authorization)
     try:

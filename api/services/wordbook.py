@@ -263,11 +263,12 @@ def word_book_overview(
         SELECT learning_items.id, learning_items.status, learning_items.priority,
                {skill_columns}
         FROM learning_items
-        JOIN word_book_entries ON word_book_entries.text = lower(trim(learning_items.text))
+        JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
+        JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
         LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
         WHERE word_book_entries.book_id = ?
           AND learning_items.user_id IS ?
-        GROUP BY learning_items.id
+        GROUP BY learning_items.id, word_book_entries.text
         """,
         (book_id, user_id),
     ).fetchall()
@@ -285,7 +286,8 @@ def word_book_overview(
         """
         SELECT COUNT(DISTINCT learning_items.id) AS count
         FROM learning_items
-        JOIN word_book_entries ON word_book_entries.text = lower(trim(learning_items.text))
+        JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
+        JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
         WHERE word_book_entries.book_id = ?
           AND date(learning_items.created_at, '+4 hours') = date('now', '+4 hours')
           AND learning_items.user_id IS ?
@@ -314,9 +316,9 @@ def word_book_overview(
             WHERE word_book_entries.book_id = ?
               AND NOT EXISTS (
                 SELECT 1
-                FROM learning_items
-                WHERE learning_items.user_id IS ?
-                  AND lower(trim(learning_items.text)) = word_book_entries.text
+                FROM learning_item_terms AS terms
+                WHERE terms.user_id IS ?
+                  AND terms.normalized_text = word_book_entries.text
               )
             ORDER BY word_book_entries.position ASC
             LIMIT ?
@@ -370,7 +372,8 @@ def add_random_words(
         """
         SELECT word_book_entries.text
         FROM word_book_entries
-        LEFT JOIN learning_items ON lower(trim(learning_items.text)) = word_book_entries.text AND learning_items.user_id IS ?
+        LEFT JOIN learning_item_terms AS terms ON terms.normalized_text = word_book_entries.text AND terms.user_id IS ?
+        LEFT JOIN learning_items ON learning_items.id = terms.item_id
         WHERE word_book_entries.book_id = ?
           AND learning_items.id IS NULL
         ORDER BY RANDOM()
@@ -404,7 +407,7 @@ def add_random_words(
             allow_new_sense=False,
         )
         item = result["item"]
-        if result["outcome"] == "skipped":
+        if result["outcome"] in {"skipped", "pending"}:
             skipped_count += 1
             continue
         created_items.append({"id": item["id"], "text": item["text"], "status": item["status"], "result": result["outcome"]})

@@ -25,7 +25,7 @@ PRONUNCIATION_DOWNLOAD_BUDGET_SECONDS = 12.0
 MAX_SAVED_PRONUNCIATIONS = 2
 MAX_UPLOADED_PRONUNCIATION_BYTES = 10 * 1024 * 1024
 SUPPORTED_PRONUNCIATION_FORMATS = {"wav", "mp3", "ogg", "m4a", "webm"}
-TTSGenerator = Callable[[str], tuple[bytes, str, str]]
+TTSGenerator = Callable[[str], tuple[bytes, str, str] | tuple[bytes, str, str, str]]
 
 
 def _accent_for(audio_url: str) -> str:
@@ -531,17 +531,28 @@ def _save_gemini_tts_pronunciation(
     text: str,
     audio_dir: Path,
     tts_generator: TTSGenerator,
+    provider_name: str = "gemini_tts",
 ) -> dict[str, Any]:
     term = normalize_term(text)
-    audio_bytes, model, voice = tts_generator(term)
-    if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
-        raise HTTPException(status_code=502, detail="Gemini TTS 返回的内容不是 WAV 音频")
+    gen_result = tts_generator(term)
+    if len(gen_result) == 4:
+        audio_bytes, model, voice, fmt = gen_result  # type: ignore[misc]
+    else:
+        audio_bytes, model, voice = gen_result  # type: ignore[misc]
+        fmt = "wav"
+
+    if fmt == "wav":
+        if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
+            raise HTTPException(status_code=502, detail="TTS 返回的内容不是 WAV 音频")
+    elif fmt == "mp3":
+        if not audio_bytes:
+            raise HTTPException(status_code=502, detail="TTS 返回了空音频数据")
 
     content_hash = hashlib.sha256(audio_bytes).hexdigest()
     audio_key = hashlib.sha256(
-        f"{term}|gemini_tts|{model}|{voice}|{content_hash}".encode("utf-8")
+        f"{term}|{provider_name}|{model}|{voice}|{content_hash}".encode("utf-8")
     ).hexdigest()[:16]
-    file_name = f"{audio_key}.wav"
+    file_name = f"{audio_key}.{fmt}"
     audio_dir.mkdir(parents=True, exist_ok=True)
     destination = audio_dir / file_name
     if not destination.is_file() or destination.stat().st_size == 0:
@@ -553,20 +564,22 @@ def _save_gemini_tts_pronunciation(
             temporary.unlink(missing_ok=True)
             raise
 
+    label_provider = f"ElevenLabs TTS · {model}" if provider_name == "elevenlabs_tts" else f"Gemini 3.8 Flash TTS · {model}"
     conn.execute(
         """
         INSERT OR IGNORE INTO pronunciation_audio_assets
           (id, normalized_text, text, provider, accent, speaker, phonetic,
            license_name, license_url, source_url, audio_key, format, file_path)
-        VALUES (?, ?, ?, 'gemini_tts', ?, ?, NULL, NULL, NULL, NULL, ?, 'wav', ?)
+        VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)
         """,
         (
             str(uuid4()),
             term,
             term,
-            f"Gemini 3.8 Flash TTS · {model}",
+            label_provider,
             voice,
             audio_key,
+            fmt,
             file_name,
         ),
     )
@@ -581,8 +594,9 @@ def ensure_pronunciation(
     legacy_audio_dir: Path | None = None,
     legacy_state_path: Path | None = None,
     tts_generator: TTSGenerator | None = None,
+    provider_name: str = "gemini_tts",
 ) -> dict[str, Any]:
-    """Return saved audio, generating Gemini TTS for enabled cache misses.
+    """Return saved audio, generating TTS for enabled cache misses.
 
     Local recordings are preferred. When TTS is enabled, missing terms are
     generated and cached directly; without TTS, external human sources remain
@@ -598,7 +612,7 @@ def ensure_pronunciation(
     if existing["phonetics"]:
         return existing
     if tts_generator:
-        return _save_gemini_tts_pronunciation(conn, text, audio_dir, tts_generator)
+        return _save_gemini_tts_pronunciation(conn, text, audio_dir, tts_generator, provider_name=provider_name)
 
     result = lookup_pronunciation(text)
     if not result["phonetics"]:

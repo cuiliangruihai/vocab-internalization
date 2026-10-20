@@ -150,6 +150,24 @@ def get_prepared_word_book_audio(text: str) -> dict[str, Any]:
     normalized_text = normalize_term(text)
     if not normalized_text:
         raise HTTPException(status_code=422, detail="缺少单词")
+    tts_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower()
+    tts_generator = None
+    provider_name = "gemini_tts"
+    if tts_provider == "elevenlabs":
+        if (
+            deps.setting_value("ELEVENLABS_TTS_ENABLED", "true").lower() == "true"
+            and deps.key_status("ELEVENLABS_API_KEY").get("configured", False)
+        ):
+            tts_generator = deps.generate_elevenlabs_tts
+            provider_name = "elevenlabs_tts"
+    elif tts_provider == "gemini":
+        if (
+            deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true"
+            and deps.key_status("GEMINI_API_KEY").get("configured", False)
+        ):
+            tts_generator = deps.generate_gemini_tts
+            provider_name = "gemini_tts"
+
     with deps.connect() as conn:
         return pronunciation_service.ensure_pronunciation(
             conn,
@@ -157,13 +175,8 @@ def get_prepared_word_book_audio(text: str) -> dict[str, Any]:
             deps.PRONUNCIATION_AUDIO_DIR,
             legacy_audio_dir=deps.AUDIO_DIR,
             legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
-            tts_generator=(
-                deps.generate_gemini_tts
-                if deps.setting_value("TTS_PROVIDER", "gemini") == "gemini"
-                and deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() == "true"
-                and deps.key_status("GEMINI_API_KEY").get("configured", False)
-                else None
-            ),
+            tts_generator=tts_generator,
+            provider_name=provider_name,
         )
 
 
@@ -240,7 +253,7 @@ def boost_word_book_items(payload: WordBookBoost, user_id: str | None = Depends(
                 explicit_import=False,
                 allow_new_sense=False,
             )
-            if intake_result["outcome"] == "skipped":
+            if intake_result["outcome"] in {"skipped", "pending"}:
                 skipped_texts.append(text)
                 continue
             item = intake_result["item"]

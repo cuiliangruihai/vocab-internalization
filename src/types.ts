@@ -139,6 +139,10 @@ export type VideoContext = {
 };
 
 export type Item = {
+  input_text?: string;
+  inflection_checked?: boolean;
+  inflection_forms?: Array<{ text: string; sentence: string; meaning_zh: string }>;
+  inflection_review?: { id: string; form: string; sentence: string; candidates: string[]; reason: string } | null;
   id: string;
   is_extra?: boolean;
   text: string;
@@ -232,6 +236,12 @@ export type CoursePracticeCard = {
   is_new: boolean;
 };
 
+export type OfflineCoursePracticeCard = CoursePracticeCard & {
+  correct_answer: string;
+  explanation: string;
+  examples: string[];
+};
+
 export type CoursePracticeResult = {
   correct: boolean;
   correct_answer: string;
@@ -239,6 +249,23 @@ export type CoursePracticeResult = {
   explanation: string;
   examples: string[];
   progress: TodayCourseTasks;
+  offline_saved?: boolean;
+};
+
+export type CoursePracticeSession = {
+  tasks: CoursePracticeCard[];
+  courses: { id: string; title: string; card_count: number }[];
+  progress: TodayCourseTasks;
+};
+
+export type CoursePracticeSnapshot = {
+  session: CoursePracticeSession;
+  queue: CoursePracticeCard[];
+  total: number;
+  completed: number;
+  result: CoursePracticeResult | null;
+  selected: string;
+  activeCourseId?: string;
 };
 
 export type Today = {
@@ -342,6 +369,7 @@ export type PracticeResult = {
   next_review_at?: string | null;
   retry_required: boolean;
   retry_task_id?: string | null;
+  offline_saved?: boolean;
 };
 
 export type Stats = {
@@ -462,7 +490,7 @@ export type AppSettings = {
     api_keys: Array<{ configured: boolean; preview: string }>;
   };
   tts: {
-    provider: "gemini" | "mimo";
+    provider: "gemini" | "mimo" | "elevenlabs";
     enabled: boolean;
     base_url: string;
     model: string;

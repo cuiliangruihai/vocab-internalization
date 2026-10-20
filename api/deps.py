@@ -71,3 +71,9 @@ def generate_gemini_tts(text: str) -> tuple[bytes, str, str]:
     from api.services import tts as tts_service
 
     return tts_service.generate_gemini_tts(text, load_env_file)
+
+
+def generate_elevenlabs_tts(text: str) -> tuple[bytes, str, str, str]:
+    from api.services import tts as tts_service
+
+    return tts_service.generate_elevenlabs_tts(text, load_env_file)

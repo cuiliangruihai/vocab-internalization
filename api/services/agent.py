@@ -551,6 +551,32 @@ def sensenova_lookup(term: str, load_env: Callable[[], None]) -> tuple[dict[str,
     return result, provider if provider != "sensenova" or result else "invalid_json"
 
 
+def sensenova_inflection(
+    text: str, sentence: str, meaning: str, candidates: list[str], load_env: Callable[[], None],
+) -> dict[str, Any] | None:
+    """Judge a surface form using its actual context, without persisting it."""
+    load_env()
+    prompt = """判断英语词在给定语境中是否为同一词的屈折形式。只返回 JSON：
+{"status":"inflection|independent|uncertain","certain":true,"base":"基础形式","candidates":[],"reason":"简短中文依据"}。
+屈折包括数、时态、分词、比较级等；派生词、复合词及有独立词义的词不能因词尾相似就归并。
+候选只是提示，可能错误。请依据真实单词、释义和原句判断；saw、axes、found、building 等须注意歧义和词义。
+只有确定为同一词且基础形式唯一时，返回 status=inflection、certain=true、base 和唯一候选。
+确定本身是基础形式或独立词时返回 independent。没有足够语境或多个可能形式时返回 uncertain、certain=false，列出可能基础形式。
+不要猜测，不要把无法识别的词强行拆分；base 和 candidates 仅使用小写英文单词。"""
+
+    def parse_response(data: dict[str, Any]) -> dict[str, Any] | None:
+        return extract_json_object(data["choices"][0]["message"]["content"])
+
+    result, _provider = _sensenova_post({
+        "model": os.environ.get("SENSENOVA_MODEL", SENSENOVA_MODEL),
+        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps({
+            "text": text, "sentence": sentence, "meaning_zh": meaning, "candidates": candidates,
+        }, ensure_ascii=False)}],
+        "temperature": 0, "max_tokens": 600,
+    }, load_env, timeout=20, parse_response=parse_response)
+    return result
+
+
 def sensenova_lookup_batch(terms: list[str], load_env: Callable[[], None]) -> tuple[dict[str, dict[str, Any]], str]:
     """Look up several word-book terms in one model request."""
     normalized_terms = list(dict.fromkeys(normalize_term(term) for term in terms if normalize_term(term)))

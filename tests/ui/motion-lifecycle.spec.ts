@@ -30,6 +30,51 @@ async function readingAccount(page: Page, request: APIRequestContext, prefix: st
   return { headers, items, tasks };
 }
 
+test("词卡展开和收起的绘制帧不触发同步样式计算或布局", async ({ page, request }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { tasks } = await readingAccount(page, request, "layout", 2);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Tracing.start", {
+    categories: "devtools.timeline,disabled-by-default-devtools.timeline",
+    transferMode: "ReturnAsStream",
+  });
+  const dialog = page.getByRole("dialog", { name: `${tasks[0].item_text}单词卡`, exact: true });
+  // An unknown answer leaves the score unchanged, isolating card geometry
+  // from score-number layout and the progress scene's movement.
+  await page.getByRole("button", { name: "不知道", exact: true }).click();
+  await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const completed = new Promise<{ stream?: string }>(resolve => session.once("Tracing.tracingComplete", resolve));
+  await session.send("Tracing.end");
+  const { stream } = await completed;
+  if (!stream) throw new Error("Chrome did not return a timeline trace stream");
+  let trace = "";
+  for (;;) {
+    const chunk = await session.send("IO.read", { handle: stream });
+    trace += chunk.data;
+    if (chunk.eof) break;
+  }
+  await session.send("IO.close", { handle: stream });
+  await session.detach();
+  type TraceEvent = { name: string; ts: number; dur?: number; pid: number; tid: number;
+    args?: { data?: { functionName?: string; url?: string } } };
+  const events = (JSON.parse(trace) as { traceEvents: TraceEvent[] }).traceEvents;
+  await info.attach("card-trace.json", { body: Buffer.from(trace), contentType: "application/json" });
+  const draws = events.filter(event => event.name === "FunctionCall"
+    && event.args?.data?.functionName === "draw"
+    && event.args.data.url?.includes("/src/motion/useWordCardOriginMotion.ts"));
+  const forcedUpdates = events.filter(event => ["Layout", "UpdateLayoutTree"].includes(event.name)
+    && draws.some(draw => draw.pid === event.pid && draw.tid === event.tid
+      && draw.ts <= event.ts && event.ts + (event.dur ?? 0) <= draw.ts + (draw.dur ?? 0)));
+  const report = { draw_frames: draws.length, forced_updates_in_card_draw: forcedUpdates.length,
+    forced_update_duration_ms: forcedUpdates.reduce((sum, event) => sum + (event.dur ?? 0), 0) / 1000 };
+  console.log(`[card-rendering] ${JSON.stringify(report)}`);
+  await info.attach("card-rendering.json", { body: Buffer.from(JSON.stringify(report, null, 2)), contentType: "application/json" });
+  expect(report.draw_frames).toBeGreaterThan(5);
+  expect(report.forced_updates_in_card_draw).toBe(0);
+});
+
 test("阶段探针保留同批 DOM 变更中的每次阶段", async ({ page }) => {
   await installPhaseProbe(page);
   await page.goto("/");

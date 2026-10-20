@@ -340,6 +340,8 @@ def _flatten_identity(path: Path, work: Path) -> None:
             _remap(conn, "course_card_tasks", "lesson_task_id", lessons, ("lesson_task_id", "card_id"))
             scope_keys = {
                 "course_card_progress": ("user_scope", "card_id"),
+                "item_form_decisions": ("user_scope", "form", "context_key"),
+                "item_redirects": ("old_id",),
                 "user_learning_settings": ("user_scope",),
                 "learning_set_memberships": ("user_scope", "learning_set_id", "item_id"),
                 "video_contexts": ("owner_scope", "video_id", "item_id"),
