@@ -8,7 +8,7 @@
 
 ```bash
 npm run dev
-python -m uvicorn api.main:app --host 127.0.0.1 --port 5174
+# 如只需单独启动 API：npm run dev:api
 ```
 
 然后打开 `VocabWidget.xcodeproj`，选择 `VocabWidgetHelper` scheme 并运行。

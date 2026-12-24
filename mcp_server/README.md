@@ -11,8 +11,8 @@ npm run dev
 Then start the MCP server with stdio:
 
 ```bash
-cd /Users/reha/项目/learn_English
-python -m mcp_server.server
+cd /path/to/learn-english
+.venv/bin/python -m mcp_server.server
 ```
 
 Optional environment variable:
@@ -27,9 +27,9 @@ Run this once in a terminal, then restart Codex so it reloads the MCP catalog:
 
 ```bash
 codex mcp add vocab \
-  --env VOCAB_PROJECT_DIR=/Users/reha/项目/learn_English \
+  --env VOCAB_PROJECT_DIR=/path/to/learn-english \
   --env VOCAB_API_BASE_URL=http://127.0.0.1:5174/api \
-  -- /opt/anaconda3/bin/python -m mcp_server.server
+  -- /path/to/learn-english/.venv/bin/python -m mcp_server.server
 ```
 
 The bulk tools operate directly on the local database and remain usable while
@@ -71,7 +71,7 @@ call the start tool again to continue any remaining or failed entries.
     "vocab": {
       "command": "python",
       "args": ["-m", "mcp_server.server"],
-      "cwd": "/Users/reha/项目/learn_English",
+      "cwd": "/path/to/learn-english",
       "env": {
         "VOCAB_API_BASE_URL": "http://127.0.0.1:5174/api"
       }
