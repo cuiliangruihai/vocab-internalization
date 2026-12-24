@@ -11,7 +11,7 @@
 <p align="center">
   <a href="#快速开始"><img src="https://img.shields.io/badge/快速开始-React%20%2B%20FastAPI-ff646e?style=flat-square" alt="快速开始"></a>
   <a href="https://github.com/cuiliangruihai/vocab-internalization/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cuiliangruihai/vocab-internalization/ci.yml?style=flat-square&label=CI" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffd83d?style=flat-square" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square" alt="MITNC-1.0 License"></a>
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/docs-architecture-8975e8?style=flat-square" alt="Architecture"></a>
 </p>
 
@@ -191,7 +191,7 @@ Web 界面改动按 [UI 验收说明](docs/agents/ui-verification.md) 运行 `np
 
 ## 数据来源与许可
 
-代码以 MIT License 发布，见 [`LICENSE`](LICENSE)。词表、词典和试卷等第三方资料不自动继承代码许可证：
+代码以 [MITNC-1.0（MIT + NO CLAUDE）](https://github.com/the-shop/mitnc) 协议发布（源可用，排除 Anthropic, PBC），见 [`LICENSE`](LICENSE)。词表、词典和试卷等第三方资料不自动继承代码许可证：
 
 - CET4/CET6 词表来自 [english-vocabulary](https://github.com/KyleBing/english-vocabulary) 的公开词库整理版。
 - 雅思词表参考 [IELTS-4000 Academic Word List](https://github.com/lzrk/nglsh/blob/master/IELTS-4000.txt)。
