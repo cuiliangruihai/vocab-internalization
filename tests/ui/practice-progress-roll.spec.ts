@@ -1,6 +1,8 @@
 import { test, expect, ready, evidence, evidenceElement } from "./fixtures";
 import type { Page } from "@playwright/test";
 import type { SceneProbe } from "../../src/components/progress/cube/scene";
+
+test.describe.configure({ mode: "parallel" });
 type SceneCanvas = HTMLCanvasElement & { progressScene: SceneProbe };
 type ProgressFrame = {
   at: number; quarter: number; target: number; total: number; phase: string;
@@ -45,14 +47,24 @@ function interiorCrossingSpeeds(frames: ProgressFrame[]) {
   // A straight run may pass many floor cells. Only its corner is a stopping point.
   // Observe the real rendered quarter-turn displacement on both sides of a cell,
   // without depending on the spring constants or its duration.
-  const firstCorner = frames.find(frame => frame.phase === "settling" || frame.phase === "turning")?.quarter;
-  if (firstCorner == null) return [];
+  const stops = new Map<number, Set<number>>();
+  for (const frame of frames) {
+    const positions = stops.get(frame.total) ?? new Set<number>([0]);
+    positions.add(frame.target);
+    if (["idle", "settling", "turning"].includes(frame.phase)) positions.add(frame.quarter);
+    stops.set(frame.total, positions);
+  }
+  const boundaries = new Map<number, number[]>();
+  for (const [total, positions] of stops) boundaries.set(total, [...positions].sort((a, b) => a - b));
   const crossings: { cell: number; speeds: number[]; ratio: number }[] = [];
   for (let i = 1; i < frames.length - 2; i++) {
     const [prior, before, after, next] = frames.slice(i - 1, i + 3);
     const cell = Math.ceil(before.quarter);
-    if (cell < 1 || cell >= firstCorner - 1 || before.quarter >= cell || after.quarter < cell) continue;
+    if (before.quarter >= cell || after.quarter < cell) continue;
     if ([prior, before, after, next].some(frame => frame.phase !== "rolling" || frame.total !== before.total)) continue;
+    const positions = boundaries.get(before.total)!;
+    const end = positions.findIndex(position => position >= cell);
+    if (end < 1 || cell < positions[end - 1] + 1 || cell >= positions[end] - 1) continue;
     const pairs = [[prior, before], [before, after], [after, next]];
     // Frames delayed by the test host cannot resolve a single-cell crossing.
     if (pairs.some(([a, b]) => b.at <= a.at || b.at - a.at > 75 || b.quarter - a.quarter > 1)) continue;
@@ -62,15 +74,30 @@ function interiorCrossingSpeeds(frames: ProgressFrame[]) {
   return crossings;
 }
 
-test("答题切到较高的下一题后，练习方块从当前进度连续翻滚", async ({ page, request }, info) => {
+test("跨格采样包含转角后的可解析直线段，仍拒绝低分辨率帧", () => {
+  const frame = (at: number, quarter: number, phase = "rolling"): ProgressFrame => ({
+    at, quarter, phase, target: 56, total: 112,
+    completionArt: false, completionAction: false, groundContacts: 2,
+  });
+  const frames = [
+    frame(5800, 22, "settling"),
+    frame(6895.3, 52.7985679522628),
+    frame(6928.6, 53.4690125127593),
+    frame(6945.3, 54.017336778736976),
+    frame(6978.6, 54.404273701725906),
+    frame(8100, 56, "idle"),
+  ];
+  const crossings = interiorCrossingSpeeds(frames);
+  expect(crossings.map(crossing => crossing.cell)).toEqual([54]);
+  expect(crossings[0].ratio).toBeGreaterThan(.1);
+  expect(interiorCrossingSpeeds(frames.map((value, index) => index === 4 ? { ...value, at: value.at + 100 } : value))).toEqual([]);
+  expect(interiorCrossingSpeeds(frames.map((value, index) => index === 4 ? { ...value, quarter: 55.8 } : value))).toEqual([]);
+});
+
+test("答题切到较高的下一题后，练习方块从当前进度连续翻滚", async ({ page, request, learner }, info) => {
   await page.setViewportSize({ width: 718, height: 890 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `cube-reflow-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+  const { headers: auth } = learner;
   const longPrompt = "rollingbetawithaverylongwordthatwrapsacrossseverallines";
   for (const [text, meaning] of [["rollingalpha", "前进"], [longPrompt, "前进方向"]]) {
     const created = await request.post("/api/items", { headers: auth, data: {
@@ -139,15 +166,10 @@ test("答题切到较高的下一题后，练习方块从当前进度连续翻�
 });
 
 for (const reduce of [false, true]) {
-  test(`三维口字轨道由真实练习完成度推进${reduce ? "，减少动态效果时直接定位" : "，词卡关闭后翻滚"}`, async ({ page, request }, info) => {
+  test(`三维口字轨道由真实练习完成度推进${reduce ? "，减少动态效果时直接定位" : "，词卡关闭后翻滚"}`, async ({ page, request, learner }, info) => {
     await page.setViewportSize({ width: 718, height: 890 });
     await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
-    const registration = await request.post("/api/auth/register", { data: {
-      email: `cube-frame-${reduce}-${Date.now()}@example.test`, password: "qa-only-password",
-    } });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+    const { headers: auth } = learner;
     for (const text of ["rollingalpha", "rollingbeta"]) {
       const created = await request.post("/api/items", { headers: auth, data: {
         text, item_type: "word", meaning_zh: "前进", priority: "recognize", practice_skills: ["reading"],
@@ -181,9 +203,9 @@ for (const reduce of [false, true]) {
     if (!reduce) {
       const frames = await finishProgressTrace(page);
       const crossings = interiorCrossingSpeeds(frames);
+      await info.attach("practice-straight-run-velocity", { body: Buffer.from(JSON.stringify({ crossings, frames })), contentType: "application/json" });
       expect(crossings.length, "the trace resolves at least one interior floor-cell crossing").toBeGreaterThan(0);
       expect(crossings.every(crossing => crossing.ratio > .1), JSON.stringify(crossings)).toBe(true);
-      await info.attach("practice-straight-run-velocity", { body: Buffer.from(JSON.stringify({ crossings, frames })), contentType: "application/json" });
     }
     const end = await canvas.evaluate(element => (element as SceneCanvas).progressScene.inspect());
     expect(end.target).toBe(Math.round(end.total / 2));
@@ -213,12 +235,12 @@ for (const reduce of [false, true]) {
     if (!reduce) {
       const frames = await finishProgressTrace(page);
       const artFrames = frames.filter(frame => frame.completionArt);
+      await info.attach("practice-final-arrival-handoff", { body: Buffer.from(JSON.stringify(frames)), contentType: "application/json" });
       expect(artFrames.length).toBeGreaterThan(0);
       expect(artFrames.every(frame => frame.phase === "idle" && frame.quarter === frame.total && frame.target === frame.total && frame.groundContacts === 4),
         "the completion artwork starts only after the final flat arrival").toBe(true);
       expect(frames.some(frame => frame.completionAction && !frame.completionArt && frame.quarter < frame.total),
         "the return action remains usable while the final progress is still arriving").toBe(true);
-      await info.attach("practice-final-arrival-handoff", { body: Buffer.from(JSON.stringify(frames)), contentType: "application/json" });
     }
     const finished = await canvas.evaluate(element => (element as SceneCanvas).progressScene.inspect());
     expect(finished.quarter).toBe(finished.total);

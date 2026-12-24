@@ -1,5 +1,7 @@
 import { test, expect, ready, navigate, evidence } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 test("词卡限制焦点、保留底部操作并在 Escape 后恢复来源", async ({ page }, info) => {
   await page.goto("/");
   await navigate(page, "学习项");
@@ -26,13 +28,8 @@ test("词卡限制焦点、保留底部操作并在 Escape 后恢复来源", asy
   await expect(source).toBeFocused(); await expect(page.locator("#root")).not.toHaveAttribute("inert");
 });
 
-test("每条例句保留各自来源，AI 不可点且文章来源可返回原文", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", {
-    data: { email: `example-source-${Date.now()}@example.test`, password: "qa-only-password" },
-  });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("每条例句保留各自来源，AI 不可点且文章来源可返回原文", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
 
   const article = await request.post("/api/reading/articles", { headers: auth, data: {
     title: "Example Source Link QA",
@@ -71,17 +68,11 @@ test("每条例句保留各自来源，AI 不可点且文章来源可返回原�
 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Example Source Link QA", exact: true })).toBeVisible();
-  await ready(page);
   await evidence(page, info, "word-card-example-source-article");
 });
 
-test("词卡显示复核构词和关联词，查看关系不改变学习项或进度", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", {
-    data: { email: `morphology-${Date.now()}@example.test`, password: "qa-only-password" },
-  });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("词卡显示复核构词和关联词，查看关系不改变学习项或进度", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
 
   const createItem = async (text: string, meaning_zh: string) => {
     const response = await request.post("/api/items", { headers: auth, data: {
@@ -131,8 +122,8 @@ test("词卡显示复核构词和关联词，查看关系不改变学习项或�
 
   for (const width of [320, 375, 618, 1280]) {
     await page.setViewportSize({ width, height: 720 });
-    await ready(page);
     if (width === 320 || width === 1280) await evidence(page, info, `word-card-morphology-help-${width}`);
+    else await ready(page);
   }
 
   await dialog.getByRole("tab", { name: /屈折/ }).click();

@@ -1,13 +1,20 @@
-import { test, expect, navigate, ready } from "./fixtures";
+import { test as base, expect, navigate, ready } from "./fixtures";
 import type { PracticeResult } from "../../src/types";
 
-test("设置中的关联计分开关控制练习结果中的听力到口语分数", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", {
-    data: { email: `cross-skill-${Date.now()}@example.test`, password: "qa-only-password" },
+const test = base.extend<{}, { restoreSettings: void }>({ restoreSettings: [async ({ playwright }, use) => {
+  const api = await playwright.request.newContext({
+    baseURL: `http://127.0.0.1:${process.env.UI_QA_API_PORT ?? 5514}`,
   });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+  const original = await (await api.get("/api/settings")).json();
+  const settings = { ...original, agent: { ...original.agent, api_key: null }, tts: { ...original.tts, api_key: null } };
+  try { await use(); } finally {
+    expect((await api.put("/api/settings", { data: settings })).ok()).toBeTruthy();
+    await api.dispose();
+  }
+}, { scope: "worker", auto: true }] });
+
+test("设置中的关联计分开关控制练习结果中的听力到口语分数", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
 
   const initialSettings = await (await request.get("/api/settings", { headers: auth })).json();
   expect(initialSettings.practice.cross_skill_scoring_enabled).toBe(true);
@@ -78,13 +85,8 @@ test("设置中的关联计分开关控制练习结果中的听力到口语分�
   await info.attach("cross-skill-result", { body: await page.screenshot(), contentType: "image/png" });
 });
 
-test("关闭关联计分后不传递，开启后拼写影响阅读", async ({ page, request }) => {
-  const registration = await request.post("/api/auth/register", {
-    data: { email: `cross-skill-off-${Date.now()}@example.test`, password: "qa-only-password" },
-  });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("关闭关联计分后不传递，开启后拼写影响阅读", async ({ page, request, learner }) => {
+  const { headers: auth } = learner;
 
   const settings = await (await request.get("/api/settings", { headers: auth })).json();
   expect(settings.practice.cross_skill_scoring_enabled).toBe(true);

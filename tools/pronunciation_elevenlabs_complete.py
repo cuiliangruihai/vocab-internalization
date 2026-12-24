@@ -16,19 +16,16 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
-import sqlite3
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-from uuid import uuid4
 
 import requests
 
 from api import deps
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording
 from tools.pronunciation_cache_complete import candidate_terms, missing_terms
 
 DEFAULT_MODEL = "eleven_multilingual_v2"
@@ -88,31 +85,12 @@ def synthesize(term: str, api_key: str, base_url: str, model: str, voice: str) -
     return term, None, "retry_exhausted"
 
 
-def save_asset(term: str, audio_bytes: bytes) -> str:
-    """Write the audio file and record it in the pronunciation cache."""
-    content_hash = hashlib.sha256(audio_bytes).hexdigest()
-    audio_key = hashlib.sha256(f"{term}|elevenlabs|{VOICE_LABEL}|{content_hash}".encode()).hexdigest()[:16]
-    file_name = f"{audio_key}.mp3"
-    audio_dir = deps.PRONUNCIATION_AUDIO_DIR
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        temporary = destination.with_suffix(".mp3.tmp")
-        temporary.write_bytes(audio_bytes)
-        temporary.replace(destination)
-    conn = sqlite3.connect(deps.DB_PATH, timeout=30)
-    try:
-        conn.execute(
-            """INSERT OR IGNORE INTO pronunciation_audio_assets
-               (id, normalized_text, text, provider, accent, speaker, phonetic,
-                license_name, license_url, source_url, audio_key, format, file_path)
-               VALUES (?, ?, ?, 'elevenlabs', 'en', ?, NULL, NULL, NULL, NULL, ?, 'mp3', ?)""",
-            (str(uuid4()), term, term, VOICE_LABEL, audio_key, file_name),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    return file_name
+def save_asset(term: str, audio_bytes: bytes, model: str = DEFAULT_MODEL, voice: str = DEFAULT_VOICE) -> str:
+    with deps.connect() as conn:
+        return cache_recording(conn, term, PronunciationRecording(
+            provider="elevenlabs", audio_bytes=audio_bytes, format="mp3", accent="en",
+            speaker=f"ElevenLabs · {model} · {voice}",
+        ), deps.PRONUNCIATION_AUDIO_DIR)
 
 
 def main() -> int:
@@ -130,7 +108,7 @@ def main() -> int:
 
     with deps.connect() as conn:
         terms, _skipped = candidate_terms(conn, ("items",))
-        missing = missing_terms(conn, terms, deps.PRONUNCIATION_AUDIO_DIR)
+        missing = missing_terms(conn, terms, deps.PRONUNCIATION_AUDIO_DIR, provider="elevenlabs")
     if args.limit > 0:
         missing = missing[: args.limit]
 
@@ -152,7 +130,7 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001 - per-term boundary
                 result_term, audio_bytes, status = term, None, type(exc).__name__
             if audio_bytes:
-                save_asset(result_term, audio_bytes)
+                save_asset(result_term, audio_bytes, model, voice)
                 downloaded += 1
                 spent_chars += len(result_term)
             else:

@@ -1,0 +1,52 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: "jsdom",
+    include: ["tests/unit/**/*.test.{ts,tsx}"],
+    exclude: ["node_modules", "dist", "work", "tests/ui", "tests/pwa", "mobile"],
+    clearMocks: true,
+    restoreMocks: true,
+    unstubEnvs: true,
+    unstubGlobals: true,
+    testTimeout: 10_000,
+    coverage: {
+      provider: "v8",
+      reportsDirectory: "work/coverage/unit",
+      reporter: ["text", "json-summary", "html"],
+      include: [
+        "src/api/client.ts",
+        "src/components/HostedBoundary.tsx",
+        "src/lib/aiEngineerImport.ts",
+        "src/lib/audio.ts",
+        "src/lib/dataEvents.ts",
+        "src/lib/desktopNetwork.ts",
+        "src/lib/format.ts",
+        "src/lib/hostedMode.ts",
+        "src/lib/interfaceTheme.ts",
+        "src/lib/mediaResource.ts",
+        "src/lib/offlineCourseCatalog.ts",
+        "src/lib/pwaAudioRoutes.ts",
+        "src/lib/senses.ts",
+        "src/lib/statsBoardCache.ts",
+        "src/lib/syncRuntime.ts",
+        "src/lib/syncSession.ts",
+        "src/lib/webVitals.ts",
+        "src/lib/wordInput.ts",
+        "src/motion/AnimatedNumber.tsx",
+        "src/motion/preferences.ts",
+        "src/motion/presets.ts",
+        "src/motion/tokens.ts",
+        "src/motion/useMotionPreference.ts",
+      ],
+      thresholds: {
+        lines: 85,
+        functions: 85,
+        branches: 80,
+        statements: 85,
+      },
+    },
+  },
+});

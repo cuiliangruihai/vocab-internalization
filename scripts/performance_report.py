@@ -367,13 +367,18 @@ def percentile_ms(values: list[float]) -> float:
     return round(ordered[math.ceil(len(ordered) * 0.95) - 1], 2)
 
 
-def measure(client: TestClient, url: str, repetitions: int = 5) -> dict:
+def measure(client: TestClient, url: str, repetitions: int = 5, *, expected_choices: int | None = None) -> dict:
     samples = []
     for _ in range(repetitions):
         started = time.perf_counter()
         response = client.get(url)
         elapsed = (time.perf_counter() - started) * 1000
         response.raise_for_status()
+        if expected_choices is not None:
+            tasks = response.json()['tasks']
+            assert len(tasks) == expected_choices
+            assert all(task['task_type'] == 'reading_choice' and task['correct_answer'] in task['options']
+                       and len(set(task['options'])) == 4 for task in tasks)
         samples.append({'ms': elapsed, 'queries': int(response.headers['x-sql-queries']), 'bytes': len(response.content)})
     times = sorted(sample['ms'] for sample in samples)
     return {'url': url, 'samples': repetitions,
@@ -423,6 +428,11 @@ def main() -> None:
                 daily_limit=CAPACITY_PER_DAY,
                 first_due_day=first_due_day,
             )
+            # The first request materializes the queue. Time repeat opens separately;
+            # run last so task writes cannot warm or invalidate the other scenarios.
+            round_url = '/api/practice/today?skill=reading&limit=50'
+            round_start = measure(client, round_url, 1, expected_choices=50)
+            round_reopen = measure(client, round_url, 5, expected_choices=50)
             report = {
                 'runtime': str(runtime.resolve()),
                 'qa_database': str((runtime / 'vocab.sqlite').resolve()),
@@ -440,6 +450,8 @@ def main() -> None:
                 'warm_routes': routes,
                 'concurrent_practice_submission': concurrent_submissions,
                 'full_capacity_schedule': full_capacity,
+                'reading_round_start': round_start,
+                'reading_round_reopen': round_reopen,
             }
             (output / 'api.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
             print(json.dumps(report, ensure_ascii=False, indent=2))

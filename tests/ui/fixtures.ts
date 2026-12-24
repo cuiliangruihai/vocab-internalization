@@ -1,11 +1,42 @@
-import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import uiEvidence from "../../scripts/ui-evidence.cjs";
 
 const { assertViewport, createEvidenceMetadata, inspectPage, sourceHash } = uiEvidence;
 
-export const test = base.extend<{ gamepadInput: boolean }>({
+export type LearnerAccount = {
+  email: string;
+  token: string;
+  headers: { Authorization: string };
+};
+
+export async function createLearner(
+  page: Page,
+  request: APIRequestContext,
+  prefix = "learner",
+  options: { attachToContext?: boolean } = {},
+): Promise<LearnerAccount> {
+  const { attachToContext = true } = options;
+  const email = `${prefix}-${Date.now()}-${randomUUID().slice(0, 8)}@example.test`;
+  const registration = await request.post("/api/auth/register", {
+    data: { email, password: "qa-only-password" },
+  });
+  expect(registration.ok(), `Failed to register QA learner ${email}: ${registration.status()}`).toBeTruthy();
+  const payload = await registration.json() as { access_token: string };
+  const token = payload.access_token;
+  const headers = { Authorization: `Bearer ${token}` };
+  if (attachToContext) {
+    await page.context().setExtraHTTPHeaders(headers);
+  }
+  return { email, token, headers };
+}
+
+export const test = base.extend<{
+  gamepadInput: boolean;
+  learner: LearnerAccount;
+}>({
   gamepadInput: [false, { option: true }],
   page: async ({ page, gamepadInput }, use) => {
     // Physical controllers must not drive unrelated tests on the host machine.
@@ -17,18 +48,29 @@ export const test = base.extend<{ gamepadInput: boolean }>({
     await page.route("**/api/pronunciation**", route => route.fulfill({ json: { text: "", phonetics: [], message: "QA: external pronunciation not exercised" } }));
     await use(page);
   },
+  learner: async ({ page, request }, use, info) => {
+    const slug = info.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 24) || "qa";
+    const account = await createLearner(page, request, slug.toLowerCase());
+    await use(account);
+  },
 });
 export { expect };
 
 export async function ready(page: Page) {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => !document.body.innerText.includes("页面加载中"));
-  await page.waitForFunction(() => !document.querySelector('[data-page-presence="exiting"]'));
-  await page.waitForFunction(() => !document.querySelector('[data-score-motion="running"]'));
-  await page.waitForFunction(() => document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity)
-    .every(animation => animation.playState === "finished"));
-  await page.waitForFunction(() => [...document.querySelectorAll(".studio-enter-sequence > *, .word-card-modal, .studio-route")]
-    .filter(element => element.getClientRects().length).every(element => Number(getComputedStyle(element).opacity) >= .99));
+  await page.waitForFunction(() => {
+    if (document.body.innerText.includes("页面加载中")) return false;
+    if (document.querySelector('[data-page-presence="exiting"]')) return false;
+    if (document.querySelector('[data-score-motion="running"]')) return false;
+    if (!document.getAnimations()
+      .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+      .every(animation => animation.playState === "finished")) {
+      return false;
+    }
+    return [...document.querySelectorAll(".studio-enter-sequence > *, .word-card-modal, .studio-route")]
+      .filter(element => element.getClientRects().length)
+      .every(element => Number(getComputedStyle(element).opacity) >= .99);
+  });
 }
 
 export async function navigate(page: Page, label: string) {

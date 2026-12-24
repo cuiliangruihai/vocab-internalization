@@ -1,5 +1,7 @@
 import { test, expect, navigate, ready, evidence } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 type RouteOverlap = {
   outgoingInert: boolean;
   outgoingHidden: boolean;

@@ -9,6 +9,9 @@ const EVIDENCE_SCHEMA_VERSION = 1;
 const SOURCE_HASH_PATHS = [
   "src", "api", "tests/ui", "scripts", "package.json", "package-lock.json",
   "playwright.config.ts", "index.html", "tailwind.config.js", "vite.config.ts",
+  "mobile/runtime", "mobile/tests", "mobile/main.ts", "mobile/index.html", "mobile/startup.css",
+  "mobile/prepare-runtime.mjs", "mobile/copy-runtime.mjs", "vite.mobile.config.ts",
+  "capacitor.config.ts", "playwright.mobile.config.ts",
 ];
 const SENSITIVE_QUERY_PARAMETER = /token|secret|password|passwd|authorization|credential|cookie|jwt|session|nonce|state|signature|api[_-]?key|(^|[_-])auth($|[_-])|(^|[_-])key($|[_-])|(^|[_-])code($|[_-])|(^|[_-])sig($|[_-])/i;
 
@@ -89,16 +92,47 @@ function redactSensitiveText(message, urlValues) {
   return safeMessage;
 }
 
-function sourceHash(root = path.resolve(__dirname, "..")) {
+const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+const sourceHashCache = new Map();
+
+function normalizeSourceHash(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return SHA256_HEX.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+function computeSourceHash(root = DEFAULT_REPO_ROOT) {
+  const resolvedRoot = path.resolve(root);
   const names = execFileSync("git", [
     "ls-files", "--cached", "--others", "--exclude-standard", ...SOURCE_HASH_PATHS,
-  ], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
+  ], { cwd: resolvedRoot, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort();
   const hash = createHash("sha256");
   for (const name of names) {
     hash.update(name);
-    hash.update(existsSync(path.join(root, name)) ? readFileSync(path.join(root, name)) : "<deleted>");
+    hash.update(existsSync(path.join(resolvedRoot, name)) ? readFileSync(path.join(resolvedRoot, name)) : "<deleted>");
   }
   return hash.digest("hex");
+}
+
+function sourceHash(root = DEFAULT_REPO_ROOT, options = {}) {
+  const resolvedRoot = path.resolve(root);
+  const { forceRefresh = false, env = process.env } = options;
+  if (!forceRefresh && resolvedRoot === DEFAULT_REPO_ROOT) {
+    const precomputed = normalizeSourceHash(env?.UI_QA_SOURCE_HASH);
+    if (precomputed) return precomputed;
+  }
+  if (!forceRefresh && sourceHashCache.has(resolvedRoot)) {
+    return sourceHashCache.get(resolvedRoot);
+  }
+  const digest = computeSourceHash(resolvedRoot);
+  sourceHashCache.set(resolvedRoot, digest);
+  return digest;
+}
+
+function clearSourceHashCache(root) {
+  if (root === undefined) sourceHashCache.clear();
+  else sourceHashCache.delete(path.resolve(root));
 }
 
 async function inspectPage(page) {
@@ -187,10 +221,14 @@ function createEvidenceMetadata({
 
 module.exports = {
   EVIDENCE_SCHEMA_VERSION,
+  SOURCE_HASH_PATHS,
   assertViewport,
+  clearSourceHashCache,
+  computeSourceHash,
   createEvidenceMetadata,
   inspectPage,
   isLoopbackHostname,
+  normalizeSourceHash,
   parsePngSize,
   redactSensitiveText,
   redactUrl,

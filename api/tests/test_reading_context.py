@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import time
-
 from api.tests.helpers import fresh_app
 
 

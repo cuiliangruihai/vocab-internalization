@@ -17,9 +17,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import {
-  UiButton,
-  UiCard,
-  UiLabel,
   UiSelect,
   UiTextarea,
 } from "../components/primitives";
@@ -697,7 +694,7 @@ export function LearningPlanPage({
                         )}
                       </span>
                       <span className="lp-word">
-                        <strong>{item.text}</strong>
+                        <strong lang="en">{item.text}</strong>
                         <span>{item.meaning_zh || "暂无释义"}</span>
                         {Boolean(item.is_extra) && (
                           <small className="lp-extra">
@@ -925,44 +922,46 @@ export function LearningPlanPage({
         {panel === "settings" && (
           <fieldset disabled={saving}>
             <div className="lp-settings-content">
-              <p className="mt-1 text-sm font-bold text-ui-black/60">
+              <p className="lp-dialog-description">
                 新学和复习分别安排。修改会调整今天尚未完成的计划，并用于之后每天。
               </p>
-              <div className="mt-4 space-y-3">
-                <label className="flex flex-col gap-1 text-sm font-black">
-                  每日新学能力单元
-                  <input
-                    type="number"
-                    min={0}
-                    max={200}
-                    step={1}
-                    value={dailyNewLimit}
-                    onChange={(event) => setDailyNewLimit(event.target.value)}
-                    className="border border-ui-black bg-white px-3 py-2 text-lg font-black"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-sm font-black">
-                  每日复习能力单元
-                  <input
-                    type="number"
-                    min={0}
-                    max={500}
-                    step={1}
-                    value={dailyReviewLimit}
-                    onChange={(event) =>
-                      setDailyReviewLimit(event.target.value)
-                    }
-                    className="border border-ui-black bg-white px-3 py-2 text-lg font-black"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-sm font-black">
-                  今天学习哪些学习集
-                  <span className="text-xs font-bold text-ui-black/55">
+              <div className="lp-settings-stack">
+                <div className="lp-settings-limits">
+                  <label className="lp-field-label">
+                    <span>每日新学能力单元</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={dailyNewLimit}
+                      onChange={(event) => setDailyNewLimit(event.target.value)}
+                      className="lp-number-input"
+                    />
+                  </label>
+                  <label className="lp-field-label">
+                    <span>每日复习能力单元</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={500}
+                      step={1}
+                      value={dailyReviewLimit}
+                      onChange={(event) =>
+                        setDailyReviewLimit(event.target.value)
+                      }
+                      className="lp-number-input"
+                    />
+                  </label>
+                </div>
+                <div className="lp-field-label">
+                  <span>今天学习哪些学习集</span>
+                  <small className="lp-field-help">
                     按所选顺序安排新学；同一单词的不同能力分别占用数量。到期复习从所有学习项中安排。
-                  </span>
-                </label>
+                  </small>
+                </div>
                 <div
-                  className="max-h-72 space-y-2 overflow-y-auto border border-ui-black/15 bg-white p-2"
+                  className="lp-set-picker"
                   role="group"
                   aria-label="选择和排序今日学习集"
                 >
@@ -978,94 +977,95 @@ export function LearningPlanPage({
                     return (
                       <div
                         key={set.id}
-                        className={`border ${selected ? "border-ui-black bg-ui-secondary" : "border-ui-black/10 bg-white"}`}
+                        className={`lp-set-item${selected ? " is-selected" : ""}`}
                       >
-                        <div className="flex items-center gap-2 p-2">
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                        <div className="lp-set-item-row">
+                          <label className="lp-set-item-check">
                             <input
                               type="checkbox"
                               checked={selected}
                               onChange={() => toggleLearningSet(set.id)}
-                              className="h-4 w-4 accent-ui-accent"
                             />
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-black">
+                            <span className="lp-set-item-meta">
+                              <strong className="lp-set-item-name">
                                 {set.name}
-                              </span>
-                              <span className="block text-xs font-bold text-ui-black/50">
+                              </strong>
+                              <small>
                                 {set.item_count} 项 ·{" "}
                                 {set.source_kind === "video"
                                   ? "视频语境"
                                   : set.source_kind === "wordbook"
                                     ? "内置词表"
                                     : "自定义"}
-                              </span>
+                              </small>
                               {set.source_kind === "video" &&
                                 !set.replay_available && (
-                                  <span className="block text-xs font-bold text-amber-800">
+                                  <small className="lp-set-item-warn">
                                     本地视频已删除，字幕语境保留
-                                  </span>
+                                  </small>
                                 )}
                             </span>
                           </label>
-                          {selected && (
-                            <>
-                              <span className="w-5 text-center text-xs font-black text-ui-black/55">
-                                {selectedIndex + 1}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label={`将${set.name}上移`}
-                                title="提高新学优先级"
-                                disabled={selectedIndex === 0}
-                                onClick={() => moveLearningSet(set.id, -1)}
-                                className="rounded border border-ui-black/15 p-1 disabled:opacity-30"
-                              >
-                                <ArrowUp size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`将${set.name}下移`}
-                                title="降低新学优先级"
-                                disabled={
-                                  selectedIndex === selectedSetIds.length - 1
-                                }
-                                onClick={() => moveLearningSet(set.id, 1)}
-                                className="rounded border border-ui-black/15 p-1 disabled:opacity-30"
-                              >
-                                <ArrowDown size={14} />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            aria-label={`${expanded ? "收起" : "排序"}${set.name}中的学习项`}
-                            aria-expanded={expanded}
-                            title="调整集合内的学习项顺序"
-                            disabled={loadingEntriesSetId === set.id}
-                            onClick={() => void toggleSetEntries(set.id)}
-                            className="flex items-center gap-1 rounded border border-ui-black/15 px-2 py-1 text-xs font-bold disabled:opacity-40"
-                          >
-                            <ListOrdered size={14} />
-                            排序
-                            {expanded ? (
-                              <ChevronUp size={13} />
-                            ) : (
-                              <ChevronDown size={13} />
+                          <div className="lp-set-item-actions">
+                            {selected && (
+                              <>
+                                <span className="lp-set-order">
+                                  {selectedIndex + 1}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`将${set.name}上移`}
+                                  title="提高新学优先级"
+                                  disabled={selectedIndex === 0}
+                                  onClick={() => moveLearningSet(set.id, -1)}
+                                  className="lp-reorder-btn"
+                                >
+                                  <ArrowUp size={15} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`将${set.name}下移`}
+                                  title="降低新学优先级"
+                                  disabled={
+                                    selectedIndex === selectedSetIds.length - 1
+                                  }
+                                  onClick={() => moveLearningSet(set.id, 1)}
+                                  className="lp-reorder-btn"
+                                >
+                                  <ArrowDown size={15} aria-hidden="true" />
+                                </button>
+                              </>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              aria-label={`${expanded ? "收起" : "排序"}${set.name}中的学习项`}
+                              aria-expanded={expanded}
+                              title="调整集合内的学习项顺序"
+                              disabled={loadingEntriesSetId === set.id}
+                              onClick={() => void toggleSetEntries(set.id)}
+                              className="lp-sort-toggle"
+                            >
+                              <ListOrdered size={14} aria-hidden="true" />
+                              排序
+                              {expanded ? (
+                                <ChevronUp size={13} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={13} aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
                         </div>
                         {expanded && (
-                          <div className="border-t border-ui-black/10 p-2">
+                          <div className="lp-set-entries-drawer">
                             {loadingEntriesSetId === set.id && (
-                              <p className="py-2 text-xs font-bold text-ui-black/55">
+                              <p className="lp-set-entries-status">
                                 加载学习项…
                               </p>
                             )}
                             {entries && (
                               <>
                                 <div
-                                  className="max-h-56 space-y-1 overflow-y-auto"
+                                  className="lp-set-entries-list"
                                   role="list"
                                   aria-label={`${set.name}中的学习项顺序`}
                                 >
@@ -1075,13 +1075,14 @@ export function LearningPlanPage({
                                     return (
                                       <div
                                         key={`${entry.position}-${entry.text}`}
-                                        className="flex items-center gap-2 border border-ui-black/10 bg-white px-2 py-1"
+                                        className="lp-set-entry-row"
                                       >
-                                        <span className="w-8 shrink-0 text-right text-xs font-bold text-ui-black/45">
+                                        <span className="lp-set-entry-index">
                                           {index + 1}
                                         </span>
                                         <span
-                                          className="min-w-0 flex-1 truncate text-sm font-bold"
+                                          className="lp-set-entry-text"
+                                          lang="en"
                                           title={entry.text}
                                         >
                                           {entry.text}
@@ -1101,9 +1102,9 @@ export function LearningPlanPage({
                                               -1,
                                             )
                                           }
-                                          className="rounded border border-ui-black/15 p-1 disabled:opacity-30"
+                                          className="lp-reorder-btn"
                                         >
-                                          <ArrowUp size={13} />
+                                          <ArrowUp size={14} aria-hidden="true" />
                                         </button>
                                         <button
                                           type="button"
@@ -1121,21 +1122,21 @@ export function LearningPlanPage({
                                               1,
                                             )
                                           }
-                                          className="rounded border border-ui-black/15 p-1 disabled:opacity-30"
+                                          className="lp-reorder-btn"
                                         >
-                                          <ArrowDown size={13} />
+                                          <ArrowDown size={14} aria-hidden="true" />
                                         </button>
                                       </div>
                                     );
                                   })}
                                   {!entries.length && (
-                                    <p className="py-2 text-xs font-bold text-ui-black/50">
+                                    <p className="lp-set-entries-status">
                                       这个学习集还没有条目。
                                     </p>
                                   )}
                                 </div>
                                 {pageCount > 1 && (
-                                  <div className="mt-2 flex items-center justify-between text-xs font-bold">
+                                  <div className="lp-set-entries-pagination">
                                     <button
                                       type="button"
                                       disabled={
@@ -1146,7 +1147,7 @@ export function LearningPlanPage({
                                       onClick={() =>
                                         void loadSetEntries(set.id, page - 1)
                                       }
-                                      className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30"
+                                      className="lp-sort-toggle"
                                     >
                                       上一页
                                     </button>
@@ -1163,7 +1164,7 @@ export function LearningPlanPage({
                                       onClick={() =>
                                         void loadSetEntries(set.id, page + 1)
                                       }
-                                      className="rounded border border-ui-black/15 px-2 py-1 disabled:opacity-30"
+                                      className="lp-sort-toggle"
                                     >
                                       下一页
                                     </button>
@@ -1177,19 +1178,28 @@ export function LearningPlanPage({
                     );
                   })}
                   {!learningSets.length && (
-                    <p className="p-3 text-sm font-bold text-ui-black/50">
-                      还没有可选学习集。
-                    </p>
+                    <p className="lp-empty">还没有可选学习集。</p>
                   )}
                 </div>
-                <UiButton
-                  onClick={() => void saveSettings()}
-                  disabled={saving}
-                  className="w-full"
-                >
-                  <Save size={18} />
-                  保存设置
-                </UiButton>
+                <div className="lp-dialog-footer">
+                  <button
+                    type="button"
+                    className="lp-button"
+                    disabled={saving}
+                    onClick={() => setPanel(null)}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="lp-button lp-button--primary"
+                    onClick={() => void saveSettings()}
+                    disabled={saving}
+                  >
+                    <Save size={16} aria-hidden="true" />
+                    保存设置
+                  </button>
+                </div>
               </div>
             </div>
           </fieldset>
@@ -1197,15 +1207,9 @@ export function LearningPlanPage({
         {panel === "batch" && (
           <fieldset disabled={saving}>
             <div className="lp-batch-content">
-              <div className="mb-4">
-                <UiLabel className="mb-1 block text-ui-accent">
-                  批量输入
-                </UiLabel>
-                <h2 className="text-xl font-black">添加到我的词汇集</h2>
-                <p className="mt-1 text-sm font-bold text-ui-black/60">
-                  每行一条，可输入单词、短语、搭配或句型。缺少中文释义时系统会尝试补全。
-                </p>
-              </div>
+              <p className="lp-dialog-description">
+                每行一条，可输入单词、短语、搭配或句型。缺少中文释义时系统会尝试补全。
+              </p>
               <UiTextarea
                 value={draftText}
                 onChange={(event) => setDraftText(event.target.value)}
@@ -1215,9 +1219,9 @@ export function LearningPlanPage({
                 aria-label="批量输入学习条目"
                 className="min-h-36"
               />
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-sm font-black">
-                  默认类型
+              <div className="lp-batch-defaults">
+                <label className="lp-field-label">
+                  <span>默认类型</span>
                   <UiSelect
                     value={batchItemType}
                     onChange={(event) => setBatchItemType(event.target.value)}
@@ -1229,8 +1233,8 @@ export function LearningPlanPage({
                     ))}
                   </UiSelect>
                 </label>
-                <label className="flex flex-col gap-1 text-sm font-black">
-                  默认目标
+                <label className="lp-field-label">
+                  <span>默认目标</span>
                   <UiSelect
                     value={batchGoal}
                     onChange={(event) =>
@@ -1243,15 +1247,12 @@ export function LearningPlanPage({
                 </label>
               </div>
               {terms.length > 0 && (
-                <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
+                <div className="lp-batch-rows">
                   {terms.map((term, index) => {
                     const override = rowOverrides[term.toLowerCase()];
                     return (
-                      <div
-                        key={`${index}-${term}`}
-                        className="grid grid-cols-[minmax(0,1fr)_minmax(110px,0.55fr)_minmax(120px,0.7fr)] items-center gap-2 border border-ui-black/15 p-2"
-                      >
-                        <span className="truncate font-black" title={term}>
+                      <div key={`${index}-${term}`} className="lp-batch-row">
+                        <span className="lp-batch-term" lang="en" title={term}>
                           {term}
                         </span>
                         <select
@@ -1266,7 +1267,7 @@ export function LearningPlanPage({
                               },
                             }))
                           }
-                          className="min-w-0 border border-ui-black bg-white px-2 py-2 text-xs font-bold"
+                          className="lp-batch-select"
                         >
                           {Object.entries(itemTypes).map(([value, label]) => (
                             <option key={value} value={value}>
@@ -1286,7 +1287,7 @@ export function LearningPlanPage({
                               },
                             }))
                           }
-                          className="min-w-0 border border-ui-black bg-white px-2 py-2 text-xs font-bold"
+                          className="lp-batch-select"
                         >
                           <option value="core">核心掌握</option>
                           <option value="recognize">识别目标</option>
@@ -1296,17 +1297,19 @@ export function LearningPlanPage({
                   })}
                 </div>
               )}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs font-black text-ui-black/50">
+              <div className="lp-dialog-footer lp-dialog-footer--split">
+                <span className="lp-batch-count">
                   {terms.length} 条待输入
                 </span>
-                <UiButton
+                <button
+                  type="button"
+                  className="lp-button lp-button--primary"
                   onClick={() => void addBatch()}
                   disabled={!terms.length || saving}
                 >
-                  <Check size={18} />
+                  <Check size={16} aria-hidden="true" />
                   加入我的词汇集
-                </UiButton>
+                </button>
               </div>
             </div>
           </fieldset>

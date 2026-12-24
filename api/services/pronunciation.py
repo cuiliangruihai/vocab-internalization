@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import re
-import shutil
 import sqlite3
 import time
 from functools import lru_cache
@@ -11,13 +9,13 @@ from html import unescape
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
-from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException
 
 from api.config import FREE_DICTIONARY_API_URL, WIKIMEDIA_COMMONS_API_URL
-from api.utils import normalize_term, row_to_dict
+from api.utils import normalize_term
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording, cached_pronunciations, needs_recording
 
 PRONUNCIATION_LOOKUP_TIMEOUT_SECONDS = 8.0
 PRONUNCIATION_DOWNLOAD_TIMEOUT_SECONDS = 10.0
@@ -341,11 +339,7 @@ def _import_legacy_wiktionary_audio(
     pronunciation_audio_dir: Path,
     state_path: Path,
 ) -> bool:
-    existing = conn.execute(
-        "SELECT 1 FROM pronunciation_audio_assets WHERE normalized_text = ? LIMIT 1",
-        (term,),
-    ).fetchone()
-    if existing:
+    if not needs_recording(conn, term, pronunciation_audio_dir, "kaikki_wiktionary"):
         return False
     try:
         modified_ns = state_path.stat().st_mtime_ns
@@ -371,27 +365,14 @@ def _import_legacy_wiktionary_audio(
 
     provider = "kaikki_wiktionary"
     source_url = _wiktionary_source_page(audio_url) if audio_url else None
-    source_identity = source_url or "legacy-local-cache"
-    audio_key = hashlib.sha256(f"{term}|{provider}|{source_identity}".encode("utf-8")).hexdigest()[:16]
-    file_name = f"{audio_key}.wav"
-    pronunciation_audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = pronunciation_audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        temporary = destination.with_name(f".{file_name}.{uuid4().hex}.tmp")
-        try:
-            shutil.copyfile(source_file, temporary)
-            temporary.replace(destination)
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            return False
-
-    conn.execute(
-        """INSERT OR IGNORE INTO pronunciation_audio_assets
-           (id, normalized_text, text, provider, accent, speaker, phonetic,
-            license_name, license_url, source_url, audio_key, format, file_path)
-           VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, 'wav', ?)""",
-        (str(uuid4()), term, term, provider, "真人录音", source_url, audio_key, file_name),
-    )
+    try:
+        cache_recording(conn, term, PronunciationRecording(
+            provider=provider, audio_bytes=source_file.read_bytes(), format="wav",
+            accent="真人录音", source_url=source_url,
+            source_identity=source_url or "legacy-local-cache",
+        ), pronunciation_audio_dir)
+    except OSError:
+        return False
     return True
 
 
@@ -431,36 +412,11 @@ def save_uploaded_pronunciation(
     if fmt not in SUPPORTED_PRONUNCIATION_FORMATS:
         raise HTTPException(status_code=400, detail="不支持的音频格式")
 
-    source_key = source_url or file_name or "browser-upload"
-    audio_key = hashlib.sha256(
-        f"{term}|{provider}|{source_key}|{hashlib.sha256(audio_bytes).hexdigest()}".encode("utf-8")
-    ).hexdigest()[:16]
-    saved_name = f"{audio_key}.{fmt}"
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    (audio_dir / saved_name).write_bytes(audio_bytes)
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO pronunciation_audio_assets
-          (id, normalized_text, text, provider, accent, speaker, phonetic,
-           license_name, license_url, source_url, audio_key, format, file_path)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            str(uuid4()),
-            term,
-            term,
-            provider,
-            accent or "真人录音",
-            speaker,
-            phonetic,
-            license_name,
-            license_url,
-            source_url,
-            audio_key,
-            fmt,
-            saved_name,
-        ),
-    )
+    cache_recording(conn, term, PronunciationRecording(
+        provider=provider, audio_bytes=audio_bytes, format=fmt,
+        accent=accent or "真人录音", speaker=speaker, phonetic=phonetic,
+        license_name=license_name, license_url=license_url, source_url=source_url,
+    ), audio_dir)
     saved = saved_pronunciations(conn, term, audio_dir)
     if not saved["phonetics"]:
         raise HTTPException(status_code=500, detail="真人音频缓存失败")
@@ -486,47 +442,10 @@ def saved_pronunciations(
         _import_legacy_wiktionary_audio(
             conn, term, legacy_audio_dir, audio_dir, legacy_state_path
         )
-    rows = conn.execute(
-        """
-        SELECT * FROM pronunciation_audio_assets
-        WHERE normalized_text = ?
-        ORDER BY created_at ASC, id ASC
-        """,
-        (term,),
-    ).fetchall()
-    phonetics: list[dict[str, Any]] = []
-    provider = ""
-    source_urls: list[str] = []
-    for row in rows:
-        asset = row_to_dict(row)
-        if not asset:
-            continue
-        file_path = audio_dir / Path(asset["file_path"]).name
-        if not file_path.exists():
-            continue
-        phonetics.append({
-            "audio_url": local_audio_url(file_path.name),
-            "phonetic": asset["phonetic"],
-            "accent": asset["accent"],
-            "source_url": asset["source_url"],
-            "license_name": asset["license_name"],
-            "license_url": asset["license_url"],
-            "speaker": asset["speaker"],
-            "saved": True,
-        })
-        provider = provider or asset["provider"]
-        if asset["source_url"] and asset["source_url"] not in source_urls:
-            source_urls.append(asset["source_url"])
-    return {
-        "provider": provider,
-        "word": term,
-        "phonetics": phonetics,
-        "source_urls": source_urls,
-        "saved": True,
-    }
+    return cached_pronunciations(conn, term, audio_dir)
 
 
-def _save_gemini_tts_pronunciation(
+def cache_generated_pronunciation(
     conn: sqlite3.Connection,
     text: str,
     audio_dir: Path,
@@ -548,41 +467,11 @@ def _save_gemini_tts_pronunciation(
         if not audio_bytes:
             raise HTTPException(status_code=502, detail="TTS 返回了空音频数据")
 
-    content_hash = hashlib.sha256(audio_bytes).hexdigest()
-    audio_key = hashlib.sha256(
-        f"{term}|{provider_name}|{model}|{voice}|{content_hash}".encode("utf-8")
-    ).hexdigest()[:16]
-    file_name = f"{audio_key}.{fmt}"
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        temporary = destination.with_name(f".{file_name}.{uuid4().hex}.tmp")
-        try:
-            temporary.write_bytes(audio_bytes)
-            temporary.replace(destination)
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            raise
-
     label_provider = f"ElevenLabs TTS · {model}" if provider_name == "elevenlabs_tts" else f"Gemini 3.8 Flash TTS · {model}"
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO pronunciation_audio_assets
-          (id, normalized_text, text, provider, accent, speaker, phonetic,
-           license_name, license_url, source_url, audio_key, format, file_path)
-        VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)
-        """,
-        (
-            str(uuid4()),
-            term,
-            term,
-            label_provider,
-            voice,
-            audio_key,
-            fmt,
-            file_name,
-        ),
-    )
+    cache_recording(conn, term, PronunciationRecording(
+        provider=label_provider, audio_bytes=audio_bytes, format=fmt,
+        accent=voice, speaker=f"{model} · {voice}",
+    ), audio_dir)
     return saved_pronunciations(conn, term, audio_dir)
 
 
@@ -612,7 +501,7 @@ def ensure_pronunciation(
     if existing["phonetics"]:
         return existing
     if tts_generator:
-        return _save_gemini_tts_pronunciation(conn, text, audio_dir, tts_generator, provider_name=provider_name)
+        return cache_generated_pronunciation(conn, text, audio_dir, tts_generator, provider_name=provider_name)
 
     result = lookup_pronunciation(text)
     if not result["phonetics"]:
@@ -631,35 +520,12 @@ def ensure_pronunciation(
             audio_bytes, fmt = _download_with_retry(entry["audio_url"], timeout=remaining)
         except (httpx.RequestError, httpx.HTTPStatusError, HTTPException):
             continue
-        audio_dir.mkdir(parents=True, exist_ok=True)
-        key_source = entry.get("source_url") or entry["audio_url"]
-        audio_key = hashlib.sha256(f"{term}|{result['provider']}|{key_source}".encode("utf-8")).hexdigest()[:16]
-        file_name = f"{audio_key}.{fmt}"
-        (audio_dir / file_name).write_bytes(audio_bytes)
-        asset_id = str(uuid4())
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO pronunciation_audio_assets
-              (id, normalized_text, text, provider, accent, speaker, phonetic,
-               license_name, license_url, source_url, audio_key, format, file_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                asset_id,
-                term,
-                result["word"],
-                result["provider"],
-                entry.get("accent"),
-                entry.get("speaker"),
-                entry.get("phonetic"),
-                entry.get("license_name"),
-                entry.get("license_url"),
-                entry.get("source_url"),
-                audio_key,
-                fmt,
-                file_name,
-            ),
-        )
+        file_name = cache_recording(conn, term, PronunciationRecording(
+            provider=result["provider"], audio_bytes=audio_bytes, format=fmt,
+            accent=entry.get("accent"), speaker=entry.get("speaker"), phonetic=entry.get("phonetic"),
+            license_name=entry.get("license_name"), license_url=entry.get("license_url"),
+            source_url=entry.get("source_url"),
+        ), audio_dir)
         saved_entries.append({
             "audio_url": local_audio_url(file_name),
             "phonetic": entry.get("phonetic"),

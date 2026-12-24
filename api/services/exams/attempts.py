@@ -4,9 +4,9 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
-from api import config, deps
+from api import deps
 from api.services import exam_audio
-from api.utils import normalize_term, now_iso, row_to_dict
+from api.utils import now_iso
 
 from .common import _dump, _json, get_paper_row
 from .answers import _grade_question
@@ -111,11 +111,11 @@ def save_answer(attempt_id: str, question_id: str, user_id: str | None, answer: 
 
 
 def record_audio_play(attempt_id: str, asset_id: str, user_id: str | None, scope_key: str) -> dict[str, Any]:
-    if not re.fullmatch(r"section-[ABC]", scope_key or ""):
+    if not re.fullmatch(r"section-[ABC]|full-audio", scope_key or ""):
         raise ValueError("听力播放分节无效")
     with deps.connect() as conn:
         attempt = conn.execute("SELECT * FROM exam_attempts WHERE id=? AND user_id IS ?", (attempt_id, user_id)).fetchone()
-        asset = conn.execute("SELECT id,paper_id,status FROM exam_audio_assets WHERE id=?", (asset_id,)).fetchone()
+        asset = conn.execute("SELECT id,paper_id,status,source_url FROM exam_audio_assets WHERE id=?", (asset_id,)).fetchone()
         if not attempt or not asset or asset["paper_id"] != attempt["paper_id"]:
             raise LookupError(attempt_id)
         if attempt["mode"] != "mock":
@@ -124,6 +124,8 @@ def record_audio_play(attempt_id: str, asset_id: str, user_id: str | None, scope
             raise ValueError("答卷已经提交")
         if asset["status"] != exam_audio.AUDIO_READY:
             raise ValueError("听力音频尚未就绪")
+        if scope_key == "full-audio" and not asset["source_url"].startswith("local:"):
+            raise ValueError("该音频需要按分节播放")
         result = conn.execute(
             "INSERT OR IGNORE INTO exam_attempt_audio_plays (id,attempt_id,audio_asset_id,scope_key) VALUES (?,?,?,?)",
             (str(uuid4()), attempt_id, asset_id, scope_key),

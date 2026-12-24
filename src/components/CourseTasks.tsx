@@ -53,7 +53,7 @@ export function CourseTaskAction({ courseId, lessonId, setView, compact = false 
       <Plus size={15} aria-hidden="true" />加入今日练习
     </button> : <span className="course-task-status"><Check size={15} aria-hidden="true" />{task.completed_at ? "今日已练完" : "已加入今日练习"}{` · ${task.completed_card_count}/${task.card_count} 张`}</span>}
     {!compact && <p>{cardCount} 张知识卡，用例词检查这个知识点，作答后查看讲解并积累相关例词。</p>}
-    {!compact && setView && <button type="button" className="course-task-button" disabled={state.loading || state.busy || !state.data} onClick={async () => {
+    {!compact && setView && <button type="button" className="course-task-button course-task-button--primary" disabled={state.loading || state.busy || !state.data} onClick={async () => {
       if (task || await state.add(courseId, lessonId)) setView({ name: "coursePractice", courseId });
     }}>开始课程练习<ArrowRight size={15} aria-hidden="true" /></button>}
   </div>;

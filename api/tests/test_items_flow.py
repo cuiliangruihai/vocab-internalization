@@ -1,6 +1,89 @@
 from __future__ import annotations
 
+import sqlite3
+
+import pytest
+
+from api import deps
+from api.init_db import init_db
 from api.tests.helpers import fresh_app
+
+
+@pytest.mark.parametrize("authenticated", [False, True])
+@pytest.mark.parametrize("has_membership", [False, True])
+def test_deleted_manual_item_stays_deleted_after_restart_and_plan_generation(tmp_path, monkeypatch, authenticated, has_membership):
+    client = fresh_app(tmp_path, monkeypatch)
+    headers = {}
+    if authenticated:
+        session = client.post("/api/auth/register", json={"email": "delete@example.test", "password": "password123"})
+        assert session.status_code == 200
+        headers = {"Authorization": f"Bearer {session.json()['access_token']}"}
+    payload = {"text": "journey", "item_type": "word", "meaning_zh": "旅行"}
+    created = client.post("/api/items", headers=headers, json=payload)
+    assert created.status_code == 201
+    item_id = created.json()["id"]
+    other_session = client.post("/api/auth/register", json={"email": "keep@example.test", "password": "password123"})
+    other_headers = {"Authorization": f"Bearer {other_session.json()['access_token']}"}
+    other = client.post("/api/items", headers=other_headers, json=payload)
+    assert other.status_code == 201
+    assert client.get("/api/practice/today", headers=headers).status_code == 200
+
+    assert client.delete(f"/api/items/{item_id}", headers=other_headers).status_code == 204
+    assert client.get(f"/api/items/{item_id}", headers=headers).status_code == 200
+    if not has_membership:
+        with deps.connect() as conn:
+            conn.execute("DELETE FROM learning_set_memberships WHERE item_id=?", (item_id,))
+    assert client.delete(f"/api/items/{item_id}", headers=headers).status_code == 204
+    assert client.get("/api/items", headers=headers).json()["items"] == []
+    init_db()
+    assert client.get("/api/practice/today", headers=headers).status_code == 200
+    assert client.get("/api/items", headers=headers).json()["items"] == []
+    assert client.get(f"/api/items/{other.json()['id']}", headers=other_headers).status_code == 200
+    with deps.connect() as conn:
+        assert conn.execute(
+            """SELECT COUNT(*) FROM learning_set_entries AS entries
+               JOIN learning_sets AS sets ON sets.id=entries.learning_set_id
+               WHERE sets.source_kind='personal' AND entries.normalized_text='journey'"""
+        ).fetchone()[0] == 1
+
+
+def test_failed_item_deletion_preserves_its_personal_learning_entry(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    item = client.post("/api/items", json={"text": "journey", "item_type": "word", "meaning_zh": "旅行"}).json()
+    with deps.connect() as conn:
+        conn.execute("""CREATE TRIGGER fail_item_delete BEFORE DELETE ON learning_items
+                        BEGIN SELECT RAISE(ABORT, 'interrupted delete'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="interrupted delete"):
+        client.delete(f"/api/items/{item['id']}")
+    assert client.get(f"/api/items/{item['id']}").status_code == 200
+    with deps.connect() as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM learning_set_entries WHERE learning_set_id='personal:anonymous' AND normalized_text='journey'"
+        ).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("has_membership", [False, True])
+def test_deleting_item_removes_its_safe_legacy_personal_alias(tmp_path, monkeypatch, has_membership):
+    client = fresh_app(tmp_path, monkeypatch)
+    item = client.post("/api/items", json={"text": "walk", "item_type": "word", "meaning_zh": "步行"}).json()
+    with deps.connect() as conn:
+        conn.execute(
+            """INSERT INTO item_form_decisions(id,user_scope,form,context_key,item_id,base_text,status)
+               VALUES ('legacy-walked','anonymous','walked','legacy',?,'walk','reviewed')""",
+            (item["id"],),
+        )
+        conn.execute(
+            """UPDATE learning_set_entries SET text='walked',normalized_text='walked'
+               WHERE learning_set_id='personal:anonymous' AND normalized_text='walk'"""
+        )
+        conn.execute("UPDATE learning_set_memberships SET normalized_text='walked' WHERE item_id=?", (item["id"],))
+        if not has_membership:
+            conn.execute("DELETE FROM learning_set_memberships WHERE item_id=?", (item["id"],))
+        assert conn.execute("SELECT item_id FROM learning_item_terms WHERE normalized_text='walked'").fetchone()[0] == item["id"]
+    assert client.delete(f"/api/items/{item['id']}").status_code == 204
+    init_db()
+    assert client.get("/api/practice/today").status_code == 200
+    assert client.get("/api/items").json()["items"] == []
 
 
 def test_create_item_defaults_to_primary_reading_form(tmp_path, monkeypatch):

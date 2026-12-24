@@ -112,7 +112,7 @@ export async function runSyncNow(allowFirstSync = false) {
       if (getSyncSession()?.user.id !== accountId) return;
       bootstrapCheckedAccountId = accountId;
       const message = result.unmatched_events
-        ? `已同步，${result.unmatched_events} 条记录等待对应公共词库`
+        ? `已同步，${result.unmatched_events} 条记录等待本机学习项或公共词库`
         : result.has_more
           ? "已同步一部分，稍后继续"
           : "学习进度已同步";
@@ -123,7 +123,7 @@ export async function runSyncNow(allowFirstSync = false) {
         unmatchedEvents: result.unmatched_events,
         lastSyncedAt: new Date().toISOString(),
       });
-      notifyDataMutation();
+      notifyDataMutation("sync");
       if (result.has_more) scheduleSync(2_000);
     } catch (error) {
       if (getSyncSession()?.user.id !== accountId) return;
@@ -149,7 +149,9 @@ export function startSyncRuntime() {
   started = true;
   const onOnline = () => scheduleSync(0);
   const unsubscribeSession = subscribeSyncSession(() => { void inspectLocalState(); });
-  const unsubscribeMutation = subscribeDataMutation(() => scheduleSync());
+  const unsubscribeMutation = subscribeDataMutation(source => {
+    if (source === "local") scheduleSync();
+  });
   const interval = window.setInterval(() => scheduleSync(0), 60_000);
   window.addEventListener("online", onOnline);
   void inspectLocalState();

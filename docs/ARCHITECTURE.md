@@ -41,6 +41,14 @@ flowchart LR
 
 - `api/services/course_tasks.py` 将教程编排为选择题知识卡，处理按账户和学习日隔离的作答、错误重试、完成与到期复习；`api/routers/courses.py` 提供 HTTP 入口。`src/pages/CoursePractice.tsx` 在“按技能练一练”的课程入口逐张出题，答案由服务端判定，答对才完成知识卡；首次答对后隔一个学习日复习，后续间隔依次为 3、7、14、30 天。`data/course-catalog.json` 由教程源文件生成，保存知识点、题目、选项和讲解；修改源内容后运行 `node scripts/check-course-catalog.mjs --write` 更新，构建时检查一致性。
 
+## 发音缓存与学习日
+
+`api/services/offline_dictionary.py` 读取 `data/offline-dictionary.json` 中的公开释义，供查词、学习项纳入与每日计划共用。初始化只为词书补齐缺失的释义或音标；已有补全资料与个人学习项不会被词典覆盖。`scripts/build_offline_dictionary.py` 从固定并经 SHA-256 校验的 ECDICT 导出生成词书及常用词子集，保留项目已有的常用词简释；来源、覆盖统计与 MIT 许可证随客户端分发。词书源文件更新按词语保留已有记录和补全资料，不以条数相同判断未变，也不重建个人进度。
+
+`api/services/pronunciation_cache.py` 拥有发音缓存的写入、来源元数据、有效文件检查和选用顺序。实时查询与批量填充共用 `cache_recording`，来源代码只负责下载或合成。读取按真人录音、高质量 TTS、系统语音排列，同一档内保留创建顺序；补齐工具只跳过已有同档或更高档有效音频的词。历史 provider 名称继续可读，已有缓存无需迁移。合成音频写入时附带来源说明；历史来源补齐命令也复用这里的规则，并保留已有署名字段。
+
+`api/services/study_calendar.py` 拥有学习日的时区、04:00 切日、时钟与一次操作的时间快照。每日计划、单项练习与提交通过 `study_operation` 固定开始时的时间，嵌套调用沿用它；不同线程各自持有快照，成功或失败退出后均恢复原时钟。数据库连接注册 `study_day()` 与 `study_day(timestamp)` 两个 SQLite adapter，计划日期与结果查询因而复用 Python 的同一套学习日规则。测试只需替换 `utc_now`，可保留真实计划绑定验证 04:00；下一次操作会重新取得时间。
+
 ## 每日计划变更导航
 
 调整每日新学、复习数量或今日计划时，先按规则确认行为，再沿对应层检查实现与测试。每日数量的当前决定见 `docs/adr/0009-independent-daily-study-quantities.md`；它取代 ADR-0005、ADR-0006 和 ADR-0008 中关于每日数量与临时加量的规则。
@@ -102,3 +110,9 @@ flowchart LR
 本机 Web 启动入口 `scripts/local_web.py` 可读取 `work/local-profile.json`，将 Web 服务显式连接到同一桌面资料，普通 Web 项目和显式指定数据目录的测试继续独立运行。共用模式通过 `VOCAB_LOCAL_PROFILE` 指定单一本地身份并禁用账户路由；`api/local_profile.py` 用跨进程文件锁协调服务与目录替换，第二个服务不会重置首个服务正在处理的后台任务。两端分别启动 FastAPI，以 SQLite 事务读写同一数据库；客户端重新读取时获取最新状态。
 
 桌面首版范围见 [产品说明](product/desktop-app.md)，启动和发布命令见 [桌面开发说明](../desktop/README.md)。数据导入及备份包含动态添加的用户材料；安装包只包含代码、运行时和公开种子数据。
+
+## 手机安装应用
+
+`mobile/` 通过 Capacitor 提供独立的 Android 与 iOS 工程，与根目录的 SwiftUI `ios/` 原型分开。`mobile/main.ts` 先启动本机学习运行时，再载入共享的 React 入口。`mobile/runtime/client.ts` 将同源 `/api/` fetch 请求转为 worker 消息，其他请求沿用网络；`worker.ts` 载入随包携带的 Python、应用代码和公开种子资料，`bootstrap.py` 复用既有 FastAPI 路由、SQLite 和学习领域服务，不启动监听端口。原生客户端不启动浏览器 PWA 的缓存和延迟作答队列。
+
+SQLite 与本机设置在应用私有目录保存。运行时按顺序执行本机学习操作，并在原生文件保存完成后返回响应；账户与同步请求使用独立队列，网络等待时允许继续学习。同步领域模块共用一套事件交换流程，由同步或异步传输驱动，在等待网络前提交 SQLite 事务，只确认已上传的事件编号。运行时按捕获顺序保存快照；`profileDelta.ts` 在 worker 中按 16 KB 块比较内容哈希，导出文件增加、删除、长度变化和修改块；`profileJournal.ts` 写入不可变的数据记录后，交替提交两份清单，保留两个已提交版本依赖的文件。读取验证完整链和恢复后的内容哈希，失败尝试上一完整版本，读取错误不当作空资料。`profileStore.ts` 负责旧版双份 JSON 快照的读取兼容。增量累积到数量或体积上限时，相对于同一基础资料合并变更块，只有两个提交清单都不再引用的旧记录才清理。`LocalMedia.tsx` 与 `mediaResource.ts` 将本机 API 音视频响应转为页面可播放的 Blob。Supabase 继续使用现有账户和结果事件协议，只把项目地址及 publishable 公开密钥随包携带。构建、平台限制与验证说明见 [mobile/README.md](../mobile/README.md)。

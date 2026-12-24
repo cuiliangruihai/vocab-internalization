@@ -1,3 +1,5 @@
+import { LocalAudio } from "../components/LocalMedia";
+import { isHosted } from "../lib/hostedMode";
 import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, AudioLines, BookOpenText, Check, FileUp, Headphones, Link2, Loader2, Pause, Play, Plus, Repeat2, Save, Sparkles, X } from "lucide-react";
@@ -6,6 +8,7 @@ import { WordCardModal, createWordCardPreview } from "../components/WordCardModa
 import { senseToneFor } from "../lib/senses";
 import { UiButton } from "../components/primitives";
 import type { Item, ReadingArticle, ReadingEnrichmentJob, ReadingSegment, ReadingTranscriptionJob, View } from "../types";
+import "./reading.css";
 
 type Setter = (view: View) => void;
 
@@ -94,7 +97,7 @@ export function ReadingPage({ setView, flash }: { setView: Setter; flash: (messa
       {mode === "url" ? <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." /> : mode === "audio" ? <>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="播客标题（可选）" />
         <label className="reading-file"><AudioLines/> {audioFile ? audioFile.name : "选择 MP3 / M4A / WAV 等音频"}<input hidden type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.aac" onChange={(e) => chooseAudio(e.target.files?.[0])}/></label>
-        {audioPreviewUrl ? <audio className="reading-audio-preview" controls src={audioPreviewUrl}/> : null}
+        {audioPreviewUrl ? <LocalAudio className="reading-audio-preview" controls src={audioPreviewUrl}/> : null}
         <p className="reading-import-help">上传后会在后台调用 MiMo ASR 转录，完成后自动拆分词项并进入阅读学习。</p>
       </> : <>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="文章标题" />
@@ -253,6 +256,7 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
   }, [id, article?.transcription?.status]);
 
   useEffect(() => {
+    if (isHosted) return;
     let cancelled = false;
     enrichmentCompletionRef.current = null;
     request<ReadingEnrichmentJob>(`/reading/articles/${id}/enrich/status`)
@@ -467,8 +471,10 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
       <button className="reader-back" onClick={() => setView({ name: "reading" })}><ArrowLeft/>阅读库</button>
       <div><h1>{article.title}</h1><p>{article.source_type === "audio" ? "播客音频" : article.source_name || "自建材料"} · {article.word_count} 词</p></div>
       <div className="reader-actions">
-        <label className="reader-enrich-toggle"><input type="checkbox" checked={includeExamples} onChange={(event) => setIncludeExamples(event.target.checked)}/><span>同时存为词卡例句</span></label>
-        <button className="reader-enrich-button" disabled={enriching} onClick={enrichArticle}>{enriching ? <Loader2 className="spin"/> : <Sparkles/>}{enriching ? "补全中" : "AI 补全全文释义"}</button>
+        {!isHosted && <>
+          <label className="reader-enrich-toggle"><input type="checkbox" checked={includeExamples} onChange={(event) => setIncludeExamples(event.target.checked)}/><span>同时存为词卡例句</span></label>
+          <button className="reader-enrich-button" disabled={enriching} onClick={enrichArticle}>{enriching ? <Loader2 className="spin"/> : <Sparkles/>}{enriching ? "补全中" : "AI 补全全文释义"}</button>
+        </>}
         {article.source_type === "audio" ? <button className="reader-practice-button" disabled={startingListeningPractice} onClick={startListeningPractice}><Headphones size={16}/>{startingListeningPractice ? "准备中" : "本篇听力"}</button> : null}
         <button onClick={() => setCleanMode(!cleanMode)}>{cleanMode ? "显示标注" : "净读"}</button>
         <button className="finish" onClick={async () => { const data = await request<any>(`/reading/articles/${id}/complete`, { method: "POST" }); setSummary(data.summary); }}><Check/>完成阅读</button>
@@ -477,7 +483,7 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
     {article.audio_url ? <>
       <div className="reader-audio-bar">
         <AudioLines size={18}/><span>原始音频</span>
-        <audio
+        <LocalAudio
           ref={audioRef}
           controls
           src={article.audio_url}
@@ -494,13 +500,13 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
     </> : null}
     <div className="reader-metrics"><div><b>{article.known_percent}%</b><span>词汇覆盖</span></div><div><b>{article.difficulty}</b><span>阅读难度</span></div><div><b>{article.analysis.metrics.long_sentence_count}</b><span>长句</span></div><div><b>{eventCounts.lookup || 0}</b><span>查词</span></div></div>
     <div className="reader-legend" aria-label="阅读颜色图例"><span className="known">已掌握</span><span className="learning">学习中</span><span className="unfamiliar">可能陌生</span><span className="unknown">已标记陌生</span><span className="ignored">普通连接词</span><span className="sense">彩色底纹：当前义项</span></div>
-    <main className="reader-layout"><article className={`reader-copy ${cleanMode ? "clean" : ""}`}>
+    <div className="reader-layout"><article className={`reader-copy ${cleanMode ? "clean" : ""}`}>
       {article.analysis.paragraphs.map((paragraph) => <p key={paragraph.id}>{paragraph.sentences.map((sentence) => <span className={`reader-sentence ${activeAudioSentenceId === sentence.id ? "audio-active" : ""}`} key={sentence.id}>
-        {article.source_type === "audio" ? <button className="sentence-play" aria-label={`播放句子 ${sentence.text}`} title="播放当前句" onClick={(event) => { event.stopPropagation(); playAudioSentence(sentence.id); }}>{activeAudioSentenceId === sentence.id ? <Pause size={13}/> : <Play size={13}/>}</button> : null}
-        {sentence.segments.map((segment, index) => segment.kind === "space" || segment.kind === "punct" ? <span key={index}>{segment.text}</span> : <button key={index} className={`reader-token ${segment.state} ${segment.context_meaning_zh ? `reader-sense-${senseToneFor(segment.context_meaning_zh)}` : ""}`} onClick={() => { const target = { segment, sentence: sentence.text, sentenceId: sentence.id, translation: sentence.translation }; setItem(previewItemForSegment(segment)); setSelected(target); event("lookup", {}, target).catch(() => undefined); }}>{segment.text}</button>)}
-        {sentence.word_count >= 22 && !cleanMode ? <button className="sentence-help" title="拆解长句" onClick={() => request<any>("/reading/explain", { method: "POST", body: JSON.stringify({ sentence: sentence.text }) }).then(setExplanation)}><Sparkles size={13}/></button> : null}
+        {article.source_type === "audio" ? <button type="button" className="sentence-play" aria-label={`播放句子 ${sentence.text}`} title="播放当前句" onClick={(event) => { event.stopPropagation(); playAudioSentence(sentence.id); }}>{activeAudioSentenceId === sentence.id ? <Pause size={13}/> : <Play size={13}/>}</button> : null}
+        {sentence.segments.map((segment, index) => segment.kind === "space" || segment.kind === "punct" ? <span key={index}>{segment.text}</span> : <button type="button" key={index} className={`reader-token ${segment.state} ${segment.context_meaning_zh ? `reader-sense-${senseToneFor(segment.context_meaning_zh)}` : ""}`} onClick={() => { const target = { segment, sentence: sentence.text, sentenceId: sentence.id, translation: sentence.translation }; setItem(previewItemForSegment(segment)); setSelected(target); event("lookup", {}, target).catch(() => undefined); }}>{segment.text}</button>)}
+        {sentence.word_count >= 22 && !cleanMode ? <button type="button" className="sentence-help" title="拆解长句" aria-label="拆解长句" onClick={() => request<any>("/reading/explain", { method: "POST", body: JSON.stringify({ sentence: sentence.text }) }).then(setExplanation)}><Sparkles size={13}/></button> : null}
       </span>)}</p>)}
-    </article></main>
+    </article></div>
     {selected && item && <WordCardModal item={item} setView={setView} onClose={() => setSelected(null)} onItemChange={(updated) => {
       if (item.inflection_review && !updated.inflection_review) {
         setSelected((current) => current ? { ...current, segment: { ...current.segment, item_id: updated.id, lemma: updated.text } } : current);
@@ -511,7 +517,7 @@ export function ReadingArticlePage({ id, setView, flash }: { id: string; setView
       {selected.segment.item_id ? <UiButton disabled={lookupLoading} onClick={saveCurrentExample}><Save size={17}/>{lookupLoading ? "义项解析中" : "保存当前例句"}</UiButton> : <UiButton disabled={lookupLoading} onClick={addToLearning}><Plus size={17}/>{lookupLoading ? "释义补全中" : "加入学习"}</UiButton>}
       <UiButton className="col-span-2" variant="outline" onClick={() => setSelected(null)}>继续阅读</UiButton>
     </div>}/>} 
-    {explanation && <div className="reader-popover"><button onClick={() => setExplanation(null)}><X/></button><b>{explanation.structure}</b>{explanation.clauses.map((clause, index) => <p key={index}><span>{index + 1}</span>{clause}</p>)}</div>}
-    {summary && <div className="reader-summary"><div><button onClick={() => setSummary(null)}><X/></button><p>本次阅读</p><h2>语境已经留下来了</h2><div><span><b>{summary.lookup || 0}</b>查词</span><span><b>{summary.unknown_word || 0}</b>新词</span><span><b>{summary.save_sense || 0}</b>词义</span><span><b>{summary.save_example || 0}</b>例句</span></div><button className="reading-primary" onClick={() => setView({ name: "reading" })}>返回阅读库</button></div></div>}
+    {explanation && <div className="reader-popover" role="dialog" aria-label="长句拆解"><button type="button" aria-label="关闭长句拆解" onClick={() => setExplanation(null)}><X size={18}/></button><b>{explanation.structure}</b>{explanation.clauses.map((clause, index) => <p key={index}><span>{index + 1}</span>{clause}</p>)}</div>}
+    {summary && <div className="reader-summary" role="dialog" aria-modal="true" aria-label="本次阅读总结"><div><button type="button" aria-label="关闭总结" onClick={() => setSummary(null)}><X size={18}/></button><p>本次阅读</p><h2>语境已经留下来了</h2><div><span><b>{summary.lookup || 0}</b>查词</span><span><b>{summary.unknown_word || 0}</b>新词</span><span><b>{summary.save_sense || 0}</b>词义</span><span><b>{summary.save_example || 0}</b>例句</span></div><button type="button" className="reading-primary" onClick={() => setView({ name: "reading" })}>返回阅读库</button></div></div>}
   </section>;
 }

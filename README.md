@@ -15,6 +15,14 @@
   <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/docs-architecture-8975e8?style=flat-square" alt="Architecture"></a>
 </p>
 
+## 直接开始学习（Mac）
+
+- **拿到本机版 ZIP**：在 Apple Silicon Mac 上解压整个文件夹，双击「开始学习.command」。默认浏览器会打开学习页；若没有自动打开，点击终端里显示的本机网址。使用期间保留终端，结束时按 Control+C。不需要另装 Python、Node.js 或注册账户。
+- **已经在这台 Mac 上使用项目版**：双击 [打开词汇内化.command](打开词汇内化.command) 可打开已准备好的学习网站，沿用该项目原有资料；便携版默认使用独立资料，不会自动迁移或合并。
+- **第一次学习**：首页查 `abandon` →「加入学习」→「查看详情」→「练习这个词」。作答后点「我记住了，继续」，在「学习进度」查看结果。文字学习不需要服务密钥，未缓存的真人发音和 AI 等功能另需网络或配置。
+
+领取或更新后请保留整个软件目录。备份、恢复和构建方式见[本机浏览器便携版说明](desktop/README.md#本机浏览器便携版)。
+
 ## 这是什么
 
 词汇内化是一个本地优先的英语学习工作台。它不把“看过单词”当成学会，而是把每个学习项拆成多个可追踪能力，并在真实文章和试卷里反复调用：
@@ -134,7 +142,7 @@ Eng
 
 `Eng` 默认使用项目内的 `.venv` 启动 FastAPI。常用命令包括 `Eng client`、`Eng api`、`Eng build`、`Eng test` 和 `Eng docker`；运行 `Eng help` 查看完整说明。
 
-首次启动会在 `work/vocab_mvp.sqlite` 创建本地数据库，并从 `data/` 初始化 CET4、CET6、考研英语和雅思词书。若某个词书需要 AI 补全释义或发音，在“设置”页填写自己的 API key 即可。
+首次启动会在 `work/vocab_mvp.sqlite` 创建本地数据库，并从 `data/` 初始化 CET4、CET6、考研英语和雅思词书。内置离线词典提供这些词书及常用词的中文释义，无需配置 AI 即可开始词义练习。`data/learner-dictionary.json` 提供本项目编写的学习释义、音标和中英例句，随应用离线安装。资料升级会补充这些词的内置内容，并保留自定义内容与学习进度。AI 例句补全等可选服务可在“设置”页配置；发音录音的可用性取决于已有本地资料和在线来源。
 
 ### Docker
 
@@ -144,6 +152,10 @@ docker compose up --build
 ```
 
 打开 <http://127.0.0.1:8000>。数据库、音频和解析缓存挂载在本地 `work/`，删除容器不会自动删除这些数据。
+
+### 给朋友注册的 Linux 托管站
+
+多人使用请部署[邀请制托管站](docs/hosted-operations.md)，不要把本地开发服务直接开放到公网。站主在「我的账号」生成一次性邀请；学习者有各自的数据库、材料和进度。运维指南涵盖上线、备份恢复、版本回滚以及仅向站主账号迁入桌面资料。
 
 ## 环境变量
 
@@ -203,6 +215,7 @@ CI 会在每个 Pull Request 上自动执行这些检查。
 
 - CET4/CET6 词表来自 [english-vocabulary](https://github.com/KyleBing/english-vocabulary) 的公开词库整理版。
 - 雅思词表参考 [IELTS-4000 Academic Word List](https://github.com/lzrk/nglsh/blob/master/IELTS-4000.txt)。
+- 离线词典取自 [ECDICT](https://github.com/skywind3000/ECDICT)，以 MIT License 分发，并保留本项目已复核的常用词简释。固定版本、源文件校验值和词书覆盖统计记录在 `data/offline-dictionary.json`，许可证见 [`data/offline-dictionary-license.txt`](data/offline-dictionary-license.txt)。通过 `python -m scripts.build_offline_dictionary --source <ecdict.csv>` 从经校验的原始导出生成词书及常用词子集；不生成或伪造例句。考研词表中的拼写错误 `accordingto` 已纠正为 `according to`。
 - 真题 PDF、听力音频和用户自行导入的阅读材料不随公开仓库分发，请使用者自行确认版权与使用范围。
 
 ## 参与贡献

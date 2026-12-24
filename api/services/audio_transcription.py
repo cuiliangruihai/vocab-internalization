@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import threading
 from pathlib import Path
-from uuid import uuid4
 
 from api import deps
 from api.services import asr as asr_service

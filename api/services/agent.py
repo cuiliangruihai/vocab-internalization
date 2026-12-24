@@ -11,7 +11,7 @@ from typing import Any, Callable, Literal
 import httpx
 
 from api.config import SENSENOVA_API_URL, SENSENOVA_MODEL
-from api.services.agent_tools import ADD_LEARNING_ITEMS_TOOL, TOOL_NAME, items_from_tool_calls, normalize_tool_calls
+from api.services.agent_tools import ADD_LEARNING_ITEMS_TOOL, items_from_tool_calls, normalize_tool_calls
 from api.utils import normalize_term
 
 
@@ -25,6 +25,10 @@ _AGENT_KEY_ACQUIRE_TIMEOUT_SECONDS = 90.0
 _AGENT_KEY_COOLDOWN_SECONDS = 15.0
 _AGENT_AUTH_FAILURE_COOLDOWN_SECONDS = 300.0
 _AGENT_RATE_LIMIT_COOLDOWN_SECONDS = 90.0
+# A form judgment only sharpens an optional merge hint. Waiting longer than this
+# is worse than leaving the word pending, because it blocks the card that just
+# opened.
+INFLECTION_TIMEOUT_SECONDS = 5.0
 
 
 def _configured_sensenova_api_keys() -> list[str]:
@@ -46,7 +50,11 @@ def _sync_sensenova_key_states(keys: list[str]) -> None:
         _AGENT_KEY_STATES.setdefault(key, {"in_flight": 0, "cooldown_until": 0.0, "failures": 0})
 
 
-def _acquire_sensenova_api_key(excluded: set[str] | None = None) -> tuple[str, int] | None:
+def _acquire_sensenova_api_key(
+    excluded: set[str] | None = None,
+    *,
+    deadline: float | None = None,
+) -> tuple[str, int] | None:
     """Reserve one key, keeping at most one request in flight per key.
 
     The key pool is shared by lookup, context enrichment, chat, and bulk
@@ -59,7 +67,9 @@ def _acquire_sensenova_api_key(excluded: set[str] | None = None) -> tuple[str, i
     if not keys:
         return None
     excluded = excluded or set()
-    deadline = time.monotonic() + _AGENT_KEY_ACQUIRE_TIMEOUT_SECONDS
+    now = time.monotonic()
+    cap_deadline = now + _AGENT_KEY_ACQUIRE_TIMEOUT_SECONDS
+    effective_deadline = cap_deadline if deadline is None else min(deadline, cap_deadline)
     with _AGENT_KEY_LOCK:
         _sync_sensenova_key_states(keys)
         while True:
@@ -76,9 +86,16 @@ def _acquire_sensenova_api_key(excluded: set[str] | None = None) -> tuple[str, i
                 _AGENT_KEY_CURSOR = (index + 1) % len(keys)
                 return key, index
 
-            if all(key in excluded for key in keys):
+            remaining_keys = [key for key in keys if key not in excluded]
+            if not remaining_keys:
                 return None
-            remaining = deadline - now
+            if all(
+                _AGENT_KEY_STATES[key]["in_flight"] == 0
+                and _AGENT_KEY_STATES[key]["cooldown_until"] > effective_deadline
+                for key in remaining_keys
+            ):
+                return None
+            remaining = effective_deadline - now
             if remaining <= 0:
                 return None
             _AGENT_KEY_LOCK.wait(timeout=min(remaining, 0.25))
@@ -128,11 +145,18 @@ def _sensenova_post(
     api_url = os.environ.get("SENSENOVA_API_URL", SENSENOVA_API_URL)
     attempted: set[str] = set()
     failures: list[str] = []
+    overall_deadline = time.monotonic() + max(0.0, float(timeout))
     for _attempt in range(len(keys)):
-        reserved = _acquire_sensenova_api_key(attempted)
+        if overall_deadline - time.monotonic() <= 0.05:
+            break
+        reserved = _acquire_sensenova_api_key(attempted, deadline=overall_deadline)
         if not reserved:
             break
         api_key, key_index = reserved
+        request_timeout = overall_deadline - time.monotonic()
+        if request_timeout <= 0.05:
+            _release_sensenova_api_key(api_key)
+            break
         attempted.add(api_key)
         status_code: int | None = None
         try:
@@ -140,7 +164,7 @@ def _sensenova_post(
                 api_url,
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json=payload,
-                timeout=timeout,
+                timeout=request_timeout,
             )
             status_code = getattr(response, "status_code", None)
             response.raise_for_status()
@@ -572,8 +596,8 @@ def sensenova_inflection(
         "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps({
             "text": text, "sentence": sentence, "meaning_zh": meaning, "candidates": candidates,
         }, ensure_ascii=False)}],
-        "temperature": 0, "max_tokens": 600,
-    }, load_env, timeout=20, parse_response=parse_response)
+        "temperature": 0, "max_tokens": 600, "reasoning_effort": "none",
+    }, load_env, timeout=INFLECTION_TIMEOUT_SECONDS, parse_response=parse_response)
     return result
 
 

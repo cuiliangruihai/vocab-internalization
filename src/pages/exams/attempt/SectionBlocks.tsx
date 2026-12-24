@@ -152,14 +152,14 @@ export function SectionBlocks({ blocks, questions, answers, activeQuestionId, an
 
   return (
     <div ref={rootRef} className="relative mb-5">
-      <article className="border border-ui-black bg-white p-5 shadow-soft-sm">
+      <article className="exams-attempt-card">
         {answerSlotQuestions.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-2 border border-ui-accent bg-ui-secondary p-3 text-xs font-black" aria-label="原文作答区域提示">
-            <span className="border border-ui-black bg-white px-2 py-1">作答区域</span>
-            <span className="bg-yellow-200 px-2 py-1">黄色题号：待作答</span>
-            <span className="bg-ui-secondary px-2 py-1 ring-2 ring-ui-accent">绿色题号：已填写</span>
-            <span className="text-ui-black/60">点击题号可定位右侧答案</span>
-            <span className="ml-auto">已填写 {answeredSlotCount}/{answerSlotQuestions.length}</span>
+          <div className="exams-slot-banner" aria-label="原文作答区域提示">
+            <span className="exams-meta-chip">作答区域</span>
+            <span className="exams-slot-tag is-pending">待作答</span>
+            <span className="exams-slot-tag is-answered">已填写</span>
+            <span className="exams-slot-hint">点击题号可定位右侧答案</span>
+            <span className="exams-slot-count">已填写 {answeredSlotCount}/{answerSlotQuestions.length}</span>
           </div>
         )}
         {instructionBlocks.length > 0 && (
@@ -190,8 +190,8 @@ export function SectionBlocks({ blocks, questions, answers, activeQuestionId, an
         {imageBlocks.filter((block) => block.image_url).map((block) => <img key={block.id} src={block.image_url!} alt={block.title || "试卷图片"} className="mt-5 max-h-[360px] max-w-full object-contain" />)}
       </article>
       {optionBlocks.map((block) => (
-        <div key={block.id} className="mt-4 border border-ui-black bg-ui-secondary p-5 shadow-soft-sm">
-          <p className="mb-3 font-black">共用选项池</p>
+        <div key={block.id} className="exams-attempt-card exams-attempt-card--tinted mt-4">
+          <p className="mb-3 font-semibold">共用选项池</p>
           <div className="whitespace-pre-wrap font-serif text-sm leading-6">{block.content}</div>
         </div>
       ))}
@@ -259,7 +259,7 @@ export function PassageWithBlanks({ content, blockId, questions, answers, active
         aria-label={`第 ${question.number} 题${answered ? `，已填写 ${label}` : "，待作答"}`}
         data-question-id={question.id}
         onClick={() => onQuestionFocus(question.id)}
-        className={`mx-1 inline-flex max-w-full items-center gap-1 border px-2 py-1 align-middle text-left font-sans text-sm font-black leading-tight motion-interactive ${active ? "border-ui-accent ring-4 ring-ui-accent/30" : answered ? "border-ui-accent" : "border-ui-black"} ${answered ? "bg-ui-secondary" : "bg-yellow-200"} ${boundAnnotation ? `exam-annotation-fallback exam-highlight-${boundAnnotation.color}` : ""}`}
+        className={`exams-blank-pill motion-interactive ${active ? "is-active" : ""} ${answered ? "is-answered" : "is-pending"} ${boundAnnotation ? `exam-annotation-fallback exam-highlight-${boundAnnotation.color}` : ""}`}
       >
         <span className="shrink-0 border border-ui-black bg-white px-1.5 py-0.5 text-xs">{question.number}</span>
         <span className="min-w-0 break-words">{label}</span>
@@ -277,21 +277,21 @@ export function QuestionCard({ question, value, locked, feedback, active, annota
   const answered = Boolean(value.trim());
   const answerSummary = choice ? selectedOptionText(question, value) : answered ? `已填写 ${value.trim().length} 字` : "待作答";
   return (
-    <article id={`exam-question-${question.id}`} data-question-id={question.id} onFocus={onFocus} className={`mb-4 border border-ui-black bg-white p-4 shadow-soft-sm ${active ? "ring-4 ring-ui-secondary" : ""}`}>
+    <article id={`exam-question-${question.id}`} data-question-id={question.id} onFocus={onFocus} className={`exams-question-card ${active ? "is-active" : ""}`}>
       <div className="flex items-start justify-between gap-3">
-        <div><span className={`exam-question-number-badge ${annotationColor ? `exam-question-number-${annotationColor}` : ""} border border-ui-black px-2 py-1 text-sm font-black`}>{question.number}</span><span className="ml-2 text-xs font-black text-ui-black/50">{typeLabels[question.question_type]}</span></div>
-        <span className={`text-xs font-black ${answered ? "text-ui-accent" : "text-ui-black/50"}`}>{answered ? "已填写" : "待作答"}</span>
+        <div><span className={`exam-question-number-badge ${annotationColor ? `exam-question-number-${annotationColor}` : ""} exams-question-badge`}>{question.number}</span><span className="ml-2 text-xs font-medium text-ui-black/60">{typeLabels[question.question_type]}</span></div>
+        <span className={`text-xs font-semibold ${answered ? "text-ui-accent" : "text-ui-black/55"}`}>{answered ? "已填写" : "待作答"}</span>
       </div>
-      {question.prompt ? <p className="mt-3 whitespace-pre-wrap font-serif text-sm font-bold leading-6">{question.prompt}</p> : null}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-ui-accent bg-ui-secondary px-3 py-2 text-xs font-black" aria-label="作答区域">
+      {question.prompt ? <p className="mt-3 whitespace-pre-wrap font-serif text-sm leading-6">{question.prompt}</p> : null}
+      <div className="exams-answer-summary" aria-label="作答区域">
         <span>{answerSummary}</span>
       </div>
       {choice ? (
         <div className="mt-3 grid gap-2">
-          {question.options.map((option) => <label key={option.key} className={`flex cursor-pointer items-start gap-2 border border-ui-black p-2 text-sm font-bold leading-6 ${value.toUpperCase() === option.key.toUpperCase() ? "bg-ui-secondary ring-2 ring-ui-accent" : "bg-white"} ${locked ? "cursor-not-allowed opacity-70" : ""}`}><input type="radio" name={`question-${question.id}`} value={option.key} checked={value.toUpperCase() === option.key.toUpperCase()} disabled={locked} onClick={() => { if (value.toUpperCase() === option.key.toUpperCase()) onChange(""); }} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} className="mt-1 h-3.5 w-3.5 shrink-0" /><span><b>{option.key}</b> {option.text}</span></label>)}
+          {question.options.map((option) => <label key={option.key} className={`exams-choice-option ${value.toUpperCase() === option.key.toUpperCase() ? "is-selected" : ""} ${locked ? "is-locked" : ""}`}><input type="radio" name={`question-${question.id}`} value={option.key} checked={value.toUpperCase() === option.key.toUpperCase()} disabled={locked} onClick={() => { if (value.toUpperCase() === option.key.toUpperCase()) onChange(""); }} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} className="mt-1 h-3.5 w-3.5 shrink-0" /><span><b>{option.key}</b> {option.text}</span></label>)}
         </div>
-      ) : <textarea value={value} disabled={locked} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} className="mt-3 min-h-[160px] w-full border border-ui-black bg-ui-cream p-3 font-serif text-base leading-7 disabled:opacity-70" placeholder={question.question_type === "long_text" ? "在这里写下你的作文..." : question.question_type === "short_answer" ? "在这里输入答案..." : "在这里输入译文..."} />}
-      {feedback && <div className={`mt-4 border border-ui-black p-3 font-black ${feedback === "回答正确" ? "bg-ui-secondary" : "bg-ui-cream"}`}>{feedback}</div>}
+      ) : <textarea value={value} disabled={locked} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} className="exams-question-textarea" placeholder={question.question_type === "long_text" ? "在这里写下你的作文..." : question.question_type === "short_answer" ? "在这里输入答案..." : "在这里输入译文..."} />}
+      {feedback && <div className={`exams-feedback-box ${feedback === "回答正确" ? "is-correct" : "is-neutral"}`}>{feedback}</div>}
     </article>
   );
 }

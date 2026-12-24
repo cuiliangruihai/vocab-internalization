@@ -1,7 +1,52 @@
-import { test, expect, navigate, evidence } from "./fixtures";
+import { test, expect, navigate, evidence, createLearner } from "./fixtures";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-test("完整字幕单词先全选预览，确认后写入视频学习集并可重新读取", async ({ page, request }, info) => {
+test("视频首次打开就预留播放器高度，字幕操作不会等媒体加载后下移", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = `reserved-player-${Date.now()}`;
+  const uploaded = await request.post("/api/learning/video-library", { headers, multipart: { file: {
+    name: `${name}.mp4`, mimeType: "video/mp4",
+    buffer: readFileSync(resolve("mobile/tests/fixtures/playback.mp4")),
+  } } });
+  expect(uploaded.status()).toBe(201);
+  const clip = await uploaded.json() as { id: string };
+  let releaseMedia!: () => void;
+  const mediaReady = new Promise<void>(resolve => { releaseMedia = resolve; });
+  await page.route(`**/api/learning/video-library/${clip.id}/file`, async route => {
+    await mediaReady;
+    await route.continue();
+  });
+  await page.goto("/");
+  await navigate(page, "视频学习");
+  await page.evaluate(() => {
+    const frames: Array<{ mediaHeight: number; hasPlayer: boolean }> = [];
+    Object.assign(window, { qaVideoMountFrames: frames });
+    new MutationObserver(() => {
+      const card = document.querySelector(".video-player-card");
+      const title = card?.querySelector(".video-player-topline");
+      const controls = card?.querySelector(".video-player-controls");
+      if (!title || !controls) return;
+      frames.push({ mediaHeight: controls.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+        hasPlayer: Boolean(card?.querySelector(".video-player")) });
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  try {
+    await page.locator(".video-library-open").filter({ hasText: name }).click();
+    await expect(page.locator(".video-player-card")).toBeVisible();
+    const frames = await page.evaluate(() => Reflect.get(window, "qaVideoMountFrames") as Array<{ mediaHeight: number; hasPlayer: boolean }>);
+    await info.attach("video-first-mount-space", { body: Buffer.from(JSON.stringify(frames)), contentType: "application/json" });
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.every(frame => frame.mediaHeight > 120), JSON.stringify(frames)).toBe(true);
+  } finally { releaseMedia(); }
+  await expect.poll(() => page.locator(".video-player").evaluate(element => (element as HTMLVideoElement).videoWidth)).toBe(64);
+});
+
+test("完整字幕单词先全选预览，确认后写入视频学习集并可重新读取", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   const uploaded = await request.post("/api/learning/video-library", {
+    headers,
     multipart: {
       file: {
         name: "full-transcript-intake.mp4",
@@ -14,6 +59,7 @@ test("完整字幕单词先全选预览，确认后写入视频学习集并可�
   const clip = await uploaded.json() as { id: string; title: string };
   const sentence = "The cat sees a cat, and a dog.";
   const savedTranscript = await request.put(`/api/learning/video-library/${clip.id}`, {
+    headers,
     data: {
       sentences: [{ id: "sentence-1", text: sentence, start: 0, end: 5 }],
       learned_words: [],
@@ -66,7 +112,7 @@ test("完整字幕单词先全选预览，确认后写入视频学习集并可�
   await expect(page.getByRole("status")).toContainText("已加入视频学习集：新建 6 项，复用 0 项");
   await expect(preview).toHaveCount(0);
 
-  const setsResponse = await request.get("/api/learning/sets");
+  const setsResponse = await request.get("/api/learning/sets", { headers });
   expect(setsResponse.ok()).toBeTruthy();
   const sets = (await setsResponse.json()).learning_sets as Array<{
     source_kind: string;
@@ -96,12 +142,7 @@ test("完整字幕单词先全选预览，确认后写入视频学习集并可�
 });
 
 async function openIntakeVideo(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext, name: string, sentence: string) {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `${name}-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+  const { headers: auth } = await createLearner(page, request, name);
   const uploaded = await request.post("/api/learning/video-library", {
     headers: auth,
     multipart: { file: {

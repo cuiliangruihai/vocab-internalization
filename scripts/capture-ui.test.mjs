@@ -9,7 +9,13 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import uiEvidence from "./ui-evidence.cjs";
 
-const { assertViewport, createEvidenceMetadata } = uiEvidence;
+const {
+  assertViewport,
+  clearSourceHashCache,
+  computeSourceHash,
+  createEvidenceMetadata,
+  sourceHash,
+} = uiEvidence;
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cliPath = path.join(projectRoot, "scripts", "capture-ui.mjs");
@@ -167,4 +173,36 @@ test("共享交互证据元数据遵守视口、源码哈希和脱敏契约", ()
     }),
     /有效的 SHA-256/,
   );
+});
+
+test("sourceHash 支持 UI_QA_SOURCE_HASH 覆盖、进程内缓存与 forceRefresh 强制重算", () => {
+  const realHash = computeSourceHash(projectRoot);
+  assert.match(realHash, /^[0-9a-f]{64}$/);
+
+  clearSourceHashCache();
+  try {
+    // Valid 64-hex UI_QA_SOURCE_HASH overrides default root and normalizes to lowercase.
+    const upperOverride = "A1B2C3D4".repeat(8);
+    assert.equal(
+      sourceHash(projectRoot, { env: { UI_QA_SOURCE_HASH: upperOverride } }),
+      upperOverride.toLowerCase(),
+    );
+
+    // Invalid env values are ignored and fall back to computing the real hash.
+    assert.equal(
+      sourceHash(projectRoot, { env: { UI_QA_SOURCE_HASH: "not-a-valid-sha256" } }),
+      realHash,
+    );
+
+    // forceRefresh bypasses both env override and memo cache.
+    assert.equal(
+      sourceHash(projectRoot, { forceRefresh: true, env: { UI_QA_SOURCE_HASH: upperOverride } }),
+      realHash,
+    );
+
+    // In-process memo cache returns the computed hash when env override is absent.
+    assert.equal(sourceHash(projectRoot, { env: {} }), realHash);
+  } finally {
+    clearSourceHashCache();
+  }
 });

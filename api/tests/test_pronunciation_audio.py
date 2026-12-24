@@ -11,6 +11,65 @@ import requests
 from api.tests.helpers import fresh_app
 
 
+def test_later_human_recording_takes_priority_over_cached_synthetic_voices(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    from api import deps
+    from tools import pronunciation_elevenlabs_complete, pronunciation_macos_complete
+
+    monkeypatch.setattr(deps, "PRONUNCIATION_AUDIO_DIR", tmp_path / "pronunciation-audio")
+    pronunciation_macos_complete.save_asset("sample", b"system-voice", "Eddy")
+    pronunciation_elevenlabs_complete.save_asset("sample", b"quality-voice")
+    with deps.connect() as conn:
+        conn.execute("UPDATE pronunciation_audio_assets SET created_at = '2000-01-01' WHERE provider = 'macos_say'")
+        conn.execute("UPDATE pronunciation_audio_assets SET created_at = '2000-01-02' WHERE provider = 'elevenlabs'")
+
+    uploaded = client.post(
+        "/api/pronunciation/cache",
+        data={"text": "sample", "provider": "lingua_libre", "speaker": "Human speaker"},
+        files={"audio": ("sample.wav", b"human-voice", "audio/wav")},
+    )
+    assert uploaded.status_code == 200
+    result = client.get("/api/pronunciation/saved?text=sample").json()
+    assert result["provider"] == "lingua_libre"
+    assert [client.get(entry["audio_url"]).content for entry in result["phonetics"]] == [
+        b"human-voice", b"quality-voice", b"system-voice",
+    ]
+
+
+def test_bulk_quality_voice_upgrades_system_cache_and_is_immediately_traceable(tmp_path, monkeypatch):
+    import sys
+    from api import deps
+    from tools import pronunciation_elevenlabs_complete as eleven, pronunciation_macos_complete
+
+    client = fresh_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(deps, "PRONUNCIATION_AUDIO_DIR", tmp_path / "pronunciation-audio")
+    assert client.post("/api/items", json={
+        "text": "sample", "item_type": "word", "meaning_zh": "样本",
+    }).status_code == 201
+    pronunciation_macos_complete.save_asset("sample", b"system-voice", "Eddy")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
+    monkeypatch.setattr(sys, "argv", ["elevenlabs", "--workers", "1"])
+
+    class Response:
+        status_code = 200
+        content = b"ID3" + b"x" * 2000
+
+    calls = []
+    def synthesize(url, **kwargs):
+        calls.append(kwargs["json"]["text"])
+        return Response()
+    monkeypatch.setattr(eleven.requests, "post", synthesize)
+
+    assert eleven.main() == 0
+    result = client.get("/api/pronunciation/saved?text=sample").json()
+    assert result["provider"] == "elevenlabs"
+    assert result["phonetics"][0]["source_url"] == "https://elevenlabs.io/"
+    assert result["phonetics"][0]["license_url"] == "https://elevenlabs.io/terms"
+    assert result["phonetics"][0]["speaker"]
+    assert eleven.main() == 0
+    assert calls == ["sample"]
+
+
 def test_saved_pronunciation_imports_legacy_wiktionary_audio(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     from api import deps
@@ -607,6 +666,7 @@ def test_commons_download_retries_rate_limited_responses(tmp_path, monkeypatch):
     from api import deps
     from tools import pronunciation_human_audio_complete as human
 
+    client = fresh_app(tmp_path, monkeypatch)
     monkeypatch.setattr(deps, "PRONUNCIATION_AUDIO_DIR", tmp_path / "pronunciation-audio")
     monkeypatch.setattr(human.time, "sleep", lambda _seconds: None)
     attempts: list[str] = []
@@ -631,11 +691,18 @@ def test_commons_download_retries_rate_limited_responses(tmp_path, monkeypatch):
         "accent": "en",
     }
 
-    term, status, filename = human.download_one("canvas", info)
+    term, status, audio_bytes = human.download_one("canvas", info)
 
     assert status == "downloaded"
-    assert filename and (tmp_path / "pronunciation-audio" / filename).stat().st_size > 1000
+    assert audio_bytes == b"RIFF" + b"x" * 2000
+    assert not deps.PRONUNCIATION_AUDIO_DIR.exists()
     assert len(attempts) == 2
+    assert human.save_assets([(term, info, audio_bytes)]) == 1
+    assert human.save_assets([(term, info, audio_bytes)]) == 0
+    saved = client.get("/api/pronunciation/saved?text=canvas").json()
+    assert saved["provider"] == "wikimedia_commons"
+    assert len(saved["phonetics"]) == 1
+    assert client.get(saved["phonetics"][0]["audio_url"]).content == audio_bytes
 
 
 def test_commons_download_gives_up_after_retry_budget(tmp_path, monkeypatch):
@@ -658,10 +725,10 @@ def test_commons_download_gives_up_after_retry_budget(tmp_path, monkeypatch):
         "accent": "en",
     }
 
-    term, status, filename = human.download_one("canvas", info)
+    term, status, audio_bytes = human.download_one("canvas", info)
 
     assert status == "download_failed"
-    assert filename is None
+    assert audio_bytes is None
     assert len(attempts) == len(human.RETRY_BACKOFF_SECONDS)
 
 
@@ -679,6 +746,8 @@ def test_web_import_keeps_human_recordings_and_stores_web_audio(tmp_path, monkey
     source.mkdir()
     (source / "canvas.mp3").write_bytes(b"ID3" + b"x" * 2000)
     (source / "harbor.wav").write_bytes(b"RIFF" + b"x" * 2000)
+    deps.PRONUNCIATION_AUDIO_DIR.mkdir()
+    (deps.PRONUNCIATION_AUDIO_DIR / "harbor.wav").write_bytes(b"existing-human-recording")
 
     with deps.connect() as conn:
         conn.execute(

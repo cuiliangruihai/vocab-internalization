@@ -21,7 +21,7 @@ from api.services.learning_item_intake import LearningSetTarget, intake_learning
 from api.services import pronunciation as pronunciation_service
 from api.services import wordbook as wordbook_service
 from api.services.progression import is_skill_unlocked
-from api.services.study_calendar import study_day, study_day_range
+from api.services.study_calendar import study_day_range
 from api.utils import normalize_term, row_to_dict, parse_item_phonetic_parts
 
 router = APIRouter()
@@ -151,21 +151,17 @@ def lookup_word(payload: LookupRequest, user_id: str | None = Depends(auth.optio
                 "lookup": agent_service.normalize_lookup_result(existing["text"], existing),
             }
 
-        # The built-in word books already carry complete local materials
-        # (meaning, IPA, example, translation). Prefer them over a live AI call
-        # so clicking any word instantly shows its word-book card.
-        book_row = row_to_dict(
+        # A usable local meaning does not require AI examples or enrichment.
+        # Preserve reviewed book materials before consulting the bundled fallback.
+        book_row = None if payload.force_ai else row_to_dict(
             conn.execute(
                 """
                 SELECT text, meaning_zh, phonetic, phonetic_parts, example_sentence, example_translation
                 FROM word_book_entries
                 WHERE text = ?
-                  AND enrichment_status = 'completed'
                   AND trim(COALESCE(meaning_zh, '')) != ''
                   AND meaning_zh != '待补充释义'
-                  AND trim(COALESCE(phonetic, '')) != ''
-                  AND trim(COALESCE(example_sentence, '')) != ''
-                  AND trim(COALESCE(example_translation, '')) != ''
+                ORDER BY CASE WHEN enrichment_status = 'completed' THEN 0 ELSE 1 END, rowid
                 LIMIT 1
                 """,
                 (term,),
@@ -187,6 +183,13 @@ def lookup_word(payload: LookupRequest, user_id: str | None = Depends(auth.optio
                 "item": existing,
                 "lookup": agent_service.normalize_lookup_result(term, book_row),
             }
+
+    if not payload.force_ai:
+        from api.services.offline_dictionary import lookup
+        local_definition = lookup(term)
+        if local_definition:
+            return {"source": "offline_dictionary", "exists": bool(existing), "item": existing,
+                    "lookup": agent_service.normalize_lookup_result(term, local_definition)}
 
     result, provider = agent_service.sensenova_lookup(term, deps.load_env_file)
     if not result:
@@ -324,6 +327,7 @@ def update_item(item_id: str, payload: ItemUpdate, user_id: str | None = Depends
 def delete_item(item_id: str, user_id: str | None = Depends(auth.optional_user)) -> Response:
     with deps.connect() as conn:
         item_id = inflections.resolve_item_id(conn, item_id, user_id)
+        learning_sets_service.remove_personal_entries_for_item(conn, item_id, user_id)
         conn.execute("DELETE FROM learning_items WHERE id = ? AND user_id IS ?", (item_id, user_id))
     return Response(status_code=204)
 

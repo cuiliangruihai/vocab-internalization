@@ -1,30 +1,370 @@
-.word-card-continuity-backdrop.word-card-modal-backdrop { background: rgb(226 226 222 / .6) !important; backdrop-filter: blur(3px); padding: 28px; }
-:root .word-card-modal.word-card-continuity[role="dialog"] { width: min(740px, 100%); max-width: 740px; max-height: calc(100dvh - 56px); border-radius: 0; }
-:root:not([data-theme="neumorphic"]) .word-card-modal.word-card-continuity[role="dialog"]:not(.word-card-modal--from-word) { background: #fff; border-color: #3e3e3a; box-shadow: 3px 3px 0 #f0f0ed, 4px 4px 0 #b8b8b4, 0 24px 80px rgb(0 0 0 / .14) !important; }
-.word-card-continuity .word-card-paper-spine { position: absolute !important; top: 0; bottom: 0; left: 0; width: 38px; border-right: 1px solid #d6d6d2; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 23px 0; background: #f7f7f4; color: #777; pointer-events: none; }
-.word-card-paper-spine > span { writing-mode: vertical-rl; font: 8px Arial, sans-serif; letter-spacing: .16em; }
+.word-card-continuity-backdrop.word-card-modal-backdrop {
+  --word-card-edge: 24px;
+  --word-card-inset-top: max(var(--word-card-edge), env(safe-area-inset-top));
+  --word-card-inset-bottom: max(var(--word-card-edge), env(safe-area-inset-bottom));
+  padding: var(--word-card-inset-top) max(var(--word-card-edge), env(safe-area-inset-right)) var(--word-card-inset-bottom) max(var(--word-card-edge), env(safe-area-inset-left));
+}
+:root:not([data-theme="neumorphic"]) .word-card-continuity-backdrop.word-card-modal-backdrop {
+  background: rgb(226 226 222 / 0.62) !important;
+  backdrop-filter: blur(3px);
+}
+:root .word-card-modal.word-card-continuity[role="dialog"] {
+  width: min(720px, 100%);
+  max-width: 720px;
+  max-height: calc(100dvh - var(--word-card-inset-top) - var(--word-card-inset-bottom));
+  border-radius: var(--studio-radius-card, 0px);
+}
+:root:not([data-theme="neumorphic"]) .word-card-modal.word-card-continuity[role="dialog"]:not(.word-card-modal--from-word) {
+  background: var(--ed-paper);
+  border-color: var(--ed-ink-secondary);
+  box-shadow: 3px 3px 0 #f0f0ed, 4px 4px 0 #b8b8b4, 0 24px 80px rgb(0 0 0 / 0.14) !important;
+}
+.word-card-continuity .word-card-paper-spine {
+  position: absolute !important;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 36px;
+  border-right: 1px solid var(--ed-rule, var(--studio-line));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 0;
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  color: var(--ed-muted, var(--studio-muted));
+  pointer-events: none;
+}
+.word-card-paper-spine > span {
+  writing-mode: vertical-rl;
+  font: 500 9px/1 var(--studio-font-mono, ui-monospace, monospace);
+  letter-spacing: 0.16em;
+}
 .word-card-paper-spine > span:last-child { transform: rotate(180deg); }
-:root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-header { padding: 28px 32px 16px 70px; border-bottom: 0; }
-:root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-header > h2 { font: 400 clamp(42px, 6vw, 76px)/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.045em; }
-.word-card-continuity .word-card-modal-header > h2 { padding-right: 38px; }
-:root .word-card-modal.word-card-continuity .word-card-modal-header > button[aria-label="关闭单词卡"] { position: absolute; top: 20px; right: 22px; width: 30px; height: 30px; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+
+:root .word-card-modal.word-card-continuity .word-card-modal-header {
+  padding: 22px 28px 10px 64px;
+  border-bottom: 0;
+}
+:root .word-card-modal.word-card-continuity .word-card-modal-header > h2 {
+  font: 400 clamp(38px, 5vw, 62px)/1.08 var(--studio-font-serif, Georgia, "Times New Roman", serif);
+  letter-spacing: -0.04em;
+  padding-right: 44px;
+}
+:root .word-card-modal.word-card-continuity .word-card-modal-header > button[aria-label="关闭单词卡"] {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  width: 36px;
+  height: 36px;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ed-ink-secondary, var(--studio-ink));
+  box-shadow: none !important;
+  cursor: pointer;
+}
+:root .word-card-modal.word-card-continuity .word-card-modal-header > button[aria-label="关闭单词卡"]:hover {
+  background: var(--ed-paper-hover, var(--studio-soft-surface)) !important;
+  color: var(--ed-ink, var(--studio-ink));
+}
 .word-card-continuity .word-card-modal-header .pronunciation-word { font: inherit !important; }
-:root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-body { padding: 4px 32px 8px 70px; }
-:root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-footer { padding: 18px 32px 20px 70px; border-top-color: #d2d2d2; }
-.word-card-continuity .wordcard-example { font-weight: 400; }
-.word-card-continuity .wordcard-example > p:first-child { font: 23px/1.5 Georgia, "Times New Roman", serif !important; }
-.word-card-continuity .wordcard-example > p:nth-child(2) { font-weight: 400; line-height: 1.8; }
-.word-card-continuity .wordcard-dictionary-meanings > span { font-weight: 400; }
+.word-card-continuity .word-card-audio-error {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+:root .word-card-modal.word-card-continuity .word-card-modal-body {
+  padding: 2px 28px 10px 64px;
+}
+.word-card-continuity .wordcard-phonetic-line {
+  margin: 0 0 8px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 15px;
+  font-weight: 450;
+}
+.word-card-continuity .wordcard-dictionary-block {
+  margin-bottom: 0;
+  padding: 10px 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-rule, var(--studio-line));
+  background: transparent;
+  box-shadow: none;
+}
+.word-card-continuity .wordcard-dictionary-meanings > span { font-weight: 450; }
+.word-card-continuity .wordcard-attribution {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.word-card-continuity .wordcard-example {
+  margin: 0;
+  padding: 14px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-rule, var(--studio-line));
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
+}
+.word-card-continuity .wordcard-example > p:first-child {
+  margin: 0;
+  font: 21px/1.45 var(--studio-font-serif, Georgia, "Times New Roman", serif) !important;
+  color: var(--ed-ink, var(--studio-ink));
+}
+.word-card-continuity .wordcard-example-translation {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.word-card-continuity .wordcard-example-meta {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.word-card-continuity .wordcard-source-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--ed-rule, var(--studio-line));
+  border-radius: var(--studio-radius-control, 0px);
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+.word-card-continuity .wordcard-source-tag--link {
+  cursor: pointer;
+  color: var(--ed-ink, var(--studio-ink));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.word-card-continuity .wordcard-source-tag--link:hover {
+  border-color: var(--ed-ink, var(--studio-ink));
+  background: var(--ed-paper-hover, var(--studio-soft-surface));
+}
+.word-card-continuity .wordcard-video-contexts {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ed-rule, var(--studio-line));
+}
+.word-card-continuity .wordcard-section-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.word-card-continuity .wordcard-video-context-item {
+  padding: 10px 12px;
+  border: 1px solid var(--ed-rule, var(--studio-line));
+  border-radius: var(--studio-radius-control, 0px);
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+}
+.word-card-continuity .wordcard-video-context-meta {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ed-muted, var(--studio-muted));
+  font-variant-numeric: tabular-nums;
+}
+.word-card-continuity .wordcard-video-context-sentence {
+  margin: 0 0 8px;
+  font-family: var(--studio-font-serif, Georgia, serif);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.word-card-continuity .wordcard-video-context-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.word-card-continuity .wordcard-scores {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 8px;
+}
+.word-card-continuity .wordcard-more {
+  margin: 6px 0 10px;
+  font-weight: 400;
+}
 .word-card-continuity .ed-ruler-caption strong { font-weight: 400; }
-.word-card-continuity .wordcard-more { font-weight: 400; }
-@media (max-width: 620px) {
- .word-card-continuity-backdrop.word-card-modal-backdrop { padding: 16px; }
- :root .word-card-modal.word-card-continuity[role="dialog"] { max-height: calc(100dvh - 32px); }
- .word-card-continuity .word-card-paper-spine { width: 25px; padding-block: 18px; }
- .word-card-paper-spine > span { font-size: 6px; }
- :root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-header { padding: 22px 18px 12px 45px; }
- :root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-header > h2 { font-size: clamp(32px, 10vw, 54px); }
- :root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-body { padding: 4px 18px 6px 45px; }
- :root:not([data-theme="neumorphic"]) .word-card-continuity .word-card-modal-footer { padding: 15px 18px 17px 45px; }
- .word-card-continuity .wordcard-example > p:first-child { font-size: 20px !important; }
+
+:root .word-card-modal.word-card-continuity .word-card-modal-footer {
+  padding: 14px 28px 16px 64px;
+  border-top: 1px solid var(--ed-rule, var(--studio-line));
+}
+
+@media (max-width: 640px) {
+  .word-card-continuity-backdrop.word-card-modal-backdrop { --word-card-edge: 14px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-header > button[aria-label="关闭单词卡"] { width: 42px; height: 42px; top: 10px; right: 10px; }
+  .word-card-continuity .word-card-paper-spine { width: 26px; padding-block: 16px; }
+  .word-card-paper-spine > span { font-size: 7px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-header { padding: 18px 16px 10px 44px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-header > h2 { font-size: clamp(30px, 9vw, 48px); padding-right: 46px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-body { padding: 2px 16px 8px 44px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-footer { padding: 12px 16px 14px 44px; }
+  .word-card-continuity .wordcard-example > p:first-child { font-size: 19px !important; }
+}
+
+@media (max-height: 620px) {
+  .word-card-continuity-backdrop.word-card-modal-backdrop { --word-card-edge: 10px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-header { padding-top: 12px; padding-bottom: 6px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-body { padding-bottom: 6px; }
+  :root .word-card-modal.word-card-continuity .word-card-modal-footer { padding-top: 10px; padding-bottom: 10px; }
+}
+
+html[data-obsidian-word-card] {
+  color-scheme: light;
+  --card-surface: var(--obsidian-word-card-surface, #fcfcfb);
+  --card-raised: var(--obsidian-word-card-raised, #f3f2ef);
+  --card-ink: var(--obsidian-word-card-ink, #262522);
+  --card-muted: var(--obsidian-word-card-muted, #68645e);
+  --card-line: var(--obsidian-word-card-line, #dedbd6);
+  --card-accent: var(--obsidian-word-card-accent, #a44934);
+  --card-on-accent: var(--obsidian-word-card-onAccent, #fff);
+}
+html[data-obsidian-word-card="dark"] {
+  color-scheme: dark;
+  --card-surface: var(--obsidian-word-card-surface, #222221);
+  --card-raised: var(--obsidian-word-card-raised, #191918);
+  --card-ink: var(--obsidian-word-card-ink, #eeeeec);
+  --card-muted: var(--obsidian-word-card-muted, #b5b3ad);
+  --card-line: var(--obsidian-word-card-line, #31312e);
+  --card-accent: var(--obsidian-word-card-accent, #ff977d);
+  --card-on-accent: var(--obsidian-word-card-onAccent, #111110);
+  --ui-ink-rgb: 238 238 236;
+  --ui-canvas-rgb: 34 34 33;
+}
+html[data-obsidian-word-card] body {
+  --studio-line: var(--card-line);
+  --studio-surface: var(--card-surface);
+  --studio-soft-surface: var(--card-raised);
+  --studio-muted: var(--card-muted);
+  --ed-paper: var(--card-surface);
+  --ed-paper-tinted: var(--card-raised);
+  --ed-ink: var(--card-ink);
+  --ed-muted: var(--card-muted);
+  --ed-rule: var(--card-line);
+  margin: 0;
+  background: var(--card-surface);
+  color: var(--card-ink);
+  font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+}
+html[data-obsidian-word-card] .word-card-continuity-backdrop.word-card-modal-backdrop {
+  padding: 0;
+  background: transparent !important;
+  backdrop-filter: none;
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity[role="dialog"] {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  color: var(--card-ink);
+  background: var(--card-surface) !important;
+  box-shadow: none !important;
+  font-family: inherit;
+}
+html[data-obsidian-word-card] .word-card-modal .word-card-paper-spine { display: none; }
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .word-card-modal-header {
+  padding: 18px 18px 7px;
+  background: var(--card-surface);
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .word-card-modal-header > h2 {
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  padding-right: 36px;
+}
+html[data-obsidian-word-card] .word-card-modal .word-card-modal-header .pronunciation-word {
+  color: var(--card-ink);
+  border-color: var(--card-line);
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .word-card-modal-header > button[aria-label="关闭单词卡"] {
+  top: 12px;
+  right: 11px;
+  width: 32px;
+  height: 32px;
+  color: var(--card-muted);
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .word-card-modal-body {
+  padding: 2px 18px 10px;
+  scrollbar-color: var(--card-line) transparent;
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity :is(.wordcard-dictionary-block, .wordcard-example) {
+  margin-bottom: 12px;
+  padding: 10px 0 12px;
+  border: 0;
+  border-bottom: 0.5px solid var(--card-line);
+  color: var(--card-ink);
+  background: transparent !important;
+  box-shadow: none;
+}
+html[data-obsidian-word-card] .word-card-modal .wordcard-dictionary-meanings { gap: 6px 14px; }
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .wordcard-dictionary-block--reading .wordcard-dictionary-meanings > span {
+  padding: 0;
+  color: var(--card-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity [data-word-card-meaning] {
+  text-decoration: none;
+}
+html[data-obsidian-word-card] .word-card-modal .wordcard-example > p:first-child {
+  font: 500 15px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
+}
+html[data-obsidian-word-card] .word-card-modal .wordcard-example > p:nth-child(2) { color: var(--card-muted); }
+html[data-obsidian-word-card] .word-card-modal :is(.wordcard-morphology, .wordcard-more) {
+  border-width: 0.5px;
+  border-color: var(--card-line);
+}
+html[data-obsidian-word-card] .word-card-modal :is(.wordcard-morphology-part, .wordcard-morphology-preview) {
+  border: 0.5px solid var(--card-line);
+  border-radius: 6px;
+  background: var(--card-raised);
+  color: var(--card-ink);
+}
+html[data-obsidian-word-card] .word-card-modal :is(.wordcard-morphology-part small, .wordcard-morphology-heading > span, .wordcard-morphology-operator, .wordcard-morphology-related button > span) {
+  color: var(--card-muted);
+}
+html[data-obsidian-word-card] .word-card-modal .ed-ruler {
+  --ed-ink: var(--card-ink);
+  --ed-muted: var(--card-muted);
+}
+html[data-obsidian-word-card] .word-card-modal .ed-ruler-scale { border-color: var(--card-line); }
+html[data-obsidian-word-card] .word-card-modal .ed-ruler-scale > i { background: var(--card-muted); opacity: 0.45; }
+html[data-obsidian-word-card] .word-card-modal .ed-ruler-scale > i[data-filled="true"] {
+  background: var(--card-accent);
+  box-shadow: none;
+  opacity: 1;
+}
+html[data-obsidian-word-card] .word-card-modal .ed-ruler-threshold { background: var(--card-muted); }
+html[data-obsidian-word-card] .word-card-modal.word-card-continuity .word-card-modal-footer {
+  padding: 10px 18px;
+  border-top: 0.5px solid var(--card-line);
+  background: var(--card-surface);
+}
+html[data-obsidian-word-card] .word-card-modal .word-card-modal-footer .ui-button {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0.5px solid var(--card-line) !important;
+  border-radius: 6px;
+  background: var(--card-raised) !important;
+  color: var(--card-ink) !important;
+  box-shadow: none !important;
+}
+html[data-obsidian-word-card] .word-card-modal .word-card-modal-footer .ui-button--primary:where(:not(:only-child)) {
+  background: var(--card-accent) !important;
+  color: var(--card-on-accent) !important;
 }

@@ -1,3 +1,7 @@
+import { LocalVideo } from "../components/LocalMedia";
+import { isHosted } from "../lib/hostedMode";
+import { YouTubeVideo, type YouTubeVideoHandle } from "../components/YouTubeVideo";
+import { importAIEngineerTalk } from "../lib/aiEngineerImport";
 import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -7,6 +11,8 @@ import {
   FileVideo2,
   HardDrive,
   Loader2,
+  Link,
+  ExternalLink,
   Play,
   Plus,
   Repeat2,
@@ -39,15 +45,21 @@ import {
   type SharedVideoSummary,
 
   type SharedVideoClip,
-  type VideoTranscriptionStatus,
   type VideoLearningCandidate,
   type VideoSentence,
 } from "../lib/localVideoLibrary";
+import {
+  cancelVideoTranscription,
+  getNativeVideoTranscriptionJob,
+  getVideoTranscriptionStatus,
+  nativeVideoTranscriptionAvailable,
+  startVideoTranscription,
+  type VideoTranscriptionJob,
+} from "../lib/videoTranscription";
 import type { Item, View } from "../types";
 
 type Setter = (view: View) => void;
 type SelectedWord = { text: string; lemma: string; sentence: VideoSentence };
-type VideoTranscriptionJob = { video_id: string; status: VideoTranscriptionStatus; error?: string | null; model?: string | null };
 
 type ImportedVideoItem = Item & { import_result: "created" | "reused" };
 type VideoImportItem = ImportedVideoItem | (Item & { import_result: "pending"; error?: string }) | {
@@ -172,9 +184,16 @@ function sentenceWords(
 }
 
 export function VideoLearningPage({ view, setView, flash }: { view: Extract<View, { name: "videos" }>; setView: Setter; flash: (message: string) => void }) {
+  const deviceStorage = !isHosted && Boolean(window.vocabMobile);
+  const nativeTranscription = deviceStorage && nativeVideoTranscriptionAvailable();
+  const canTranscribe = !isHosted && (!deviceStorage || nativeTranscription);
   const [clips, setClips] = useState<SharedVideoSummary[]>([]);
   const [current, setCurrent] = useState<SharedVideoClip | null>(null);
-  const [videoUrl, setVideoUrl] = useState("");
+  const onlineVideo = current?.sourceType === "ai-engineer";
+  const videoUrl = current && !onlineVideo ? sharedVideoFileUrl(current.id) : "";
+  const [showUrlImport, setShowUrlImport] = useState(false);
+  const [talkUrl, setTalkUrl] = useState("");
+  const [urlImportError, setUrlImportError] = useState("");
   const [activeSentenceId, setActiveSentenceId] = useState<string | null>(null);
   const [loopSentence, setLoopSentence] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -194,6 +213,8 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   const loopSentenceIdRef = useRef<string | null>(null);
   const resumeAtRef = useRef<{ clipId: string; startAt: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const youtubeRef = useRef<YouTubeVideoHandle | null>(null);
+  const revealVideoRef = useRef(false);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const activeSentenceRef = useRef<HTMLDivElement | null>(null);
@@ -226,9 +247,8 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   }, []);
 
   useEffect(() => {
-    setVideoUrl(current ? sharedVideoFileUrl(current.id) : "");
     setVideoTime(0);
-    setVideoDuration(0);
+    setVideoDuration(current?.durationSeconds || 0);
     setActiveSentenceId(current?.sentences[0]?.id || null);
     loopSentenceIdRef.current = current?.sentences[0]?.id || null;
     setVideoError("");
@@ -268,9 +288,11 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   async function openClip(id: string) {
     try {
       const clip = await getSharedVideoClip(id);
-      if (!clip) throw new Error("找不到共享视频");
+      if (!clip) throw new Error("找不到这个视频");
+      if (current?.id === id) videoRef.current?.scrollIntoView({ block: "center", behavior: getMotionScrollBehavior() });
+      else revealVideoRef.current = true;
       setCurrent(clip);
-      setTranscription({ video_id: id, status: clip.transcriptionStatus || "idle", error: clip.transcriptionError });
+      setTranscription(getNativeVideoTranscriptionJob(id) ?? { video_id: id, status: clip.transcriptionStatus || "idle", error: clip.transcriptionError });
       setSearch("");
       setSelectedWord(null);
       setImportCandidates([]);
@@ -292,7 +314,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     let timer: number | undefined;
     const poll = async () => {
       try {
-        const job = await request<VideoTranscriptionJob>(`/learning/video-library/${encodeURIComponent(current.id)}/transcription`);
+        const job = await getVideoTranscriptionStatus(current.id);
         if (!active) return;
         if (job.status === "completed") {
           const clip = await getSharedVideoClip(current.id);
@@ -321,13 +343,10 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   }, [current?.id, transcription.status]);
 
   async function transcribeCurrentVideo() {
-    if (!current || transcription.status === "queued" || transcription.status === "running") return;
+    if (!canTranscribe || !current || transcription.status === "queued" || transcription.status === "running") return;
     setTranscription({ video_id: current.id, status: "queued" });
     try {
-      const job = await request<VideoTranscriptionJob>(
-        `/learning/video-library/${encodeURIComponent(current.id)}/transcription`,
-        { method: "POST" },
-      );
+      const job = await startVideoTranscription(current.id);
       setTranscription(job);
       await refreshClips();
       if (job.status === "completed") {
@@ -361,7 +380,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
       setImportCandidates([]);
       setImportPreviewClipId(null);
       await refreshClips();
-      flash("视频已上传到共享视频库，其他浏览器也可以打开");
+      flash(deviceStorage ? "视频已保存在这台设备，可以离线播放" : "视频已上传到共享视频库，其他浏览器也可以打开");
     } catch (error) {
       flash(error instanceof Error ? error.message : "视频上传失败");
     } finally {
@@ -370,10 +389,32 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     }
   }
 
+  async function importTalk() {
+    if (saving) return;
+    setSaving(true);
+    setUrlImportError("");
+    try {
+      const clip = await importAIEngineerTalk(talkUrl);
+      setCurrent(clip);
+      setTranscription({ video_id: clip.id, status: "completed" });
+      setSearch("");
+      setImportCandidates([]);
+      setImportPreviewClipId(null);
+      await refreshClips();
+      setShowUrlImport(false);
+      setTalkUrl("");
+      flash(clip.existing ? "已打开导入过的演讲，保留原有字幕和学习记录" : `已保存 ${clip.sentences.length} 段字幕，可以点词学习`);
+    } catch (error) {
+      setUrlImportError(error instanceof Error ? error.message : "演讲导入失败，请重试");
+    } finally { setSaving(false); }
+  }
+
   async function importSubtitles(file?: File) {
     if (!file || !current) return;
     setSaving(true);
     try {
+      if (!/\.(srt|vtt)$/i.test(file.name)) throw new Error("请选择 SRT 或 VTT 字幕文件");
+      if (file.size > 20 * 1024 * 1024) throw new Error("字幕文件过大，请选择 20 MB 以内的 SRT 或 VTT 文件");
       const sentences = parseSubtitleFile(await file.text());
       if (!sentences.length) throw new Error("没有读到带时间码的字幕，请选择 SRT 或 VTT 文件");
       const updated: SharedVideoClip = {
@@ -396,13 +437,14 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   }
 
   async function removeClip(clip: SharedVideoSummary) {
-    if (!window.confirm(`从共享视频库删除“${clip.title}”及其字幕？`)) return;
+    if (!window.confirm(`删除“${clip.title}”及其字幕？`)) return;
     try {
-      await request<void>(`/learning/videos/${encodeURIComponent(clip.id)}/local-copy`, { method: "DELETE" }).catch(() => undefined);
+      if (!isHosted) await request<void>(`/learning/videos/${encodeURIComponent(clip.id)}/local-copy`, { method: "DELETE" }).catch(() => undefined);
       await deleteSharedVideoClip(clip.id);
+      cancelVideoTranscription(clip.id);
       setClips((items) => items.filter((item) => item.id !== clip.id));
       if (current?.id === clip.id) setCurrent(null);
-      flash("已从共享视频库删除");
+      flash("已删除视频及其字幕");
     } catch (error) {
       flash(error instanceof Error ? error.message : "删除失败");
     }
@@ -415,19 +457,25 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
   }
 
   function playSentence(sentence: VideoSentence) {
-    const video = videoRef.current;
-    if (!video) return;
     setActiveSentenceId(sentence.id);
     loopSentenceIdRef.current = sentence.id;
+    if (onlineVideo) {
+      youtubeRef.current?.play(sentence.start);
+      setVideoTime(sentence.start);
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) return;
     video.currentTime = sentence.start;
     video.play().catch(() => setVideoError("浏览器未能播放这个视频格式"));
   }
 
   function playFullVideo() {
-    const video = videoRef.current;
-    if (!video) return;
     setLoopSentence(false);
     loopSentenceIdRef.current = null;
+    if (onlineVideo) { youtubeRef.current?.play(0); return; }
+    const video = videoRef.current;
+    if (!video) return;
     video.currentTime = 0;
     video.play().catch(() => setVideoError("浏览器未能播放这个视频格式"));
   }
@@ -456,6 +504,17 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
     const activeId = active?.id || null;
     if (activeId !== activeSentenceId) setActiveSentenceId(activeId);
     loopSentenceIdRef.current = activeId;
+  }
+
+  function updateOnlineVideoTime(time: number, duration: number) {
+    setVideoTime(time);
+    if (duration > 0) setVideoDuration(duration);
+    const looped = current?.sentences.find((sentence) => sentence.id === loopSentenceIdRef.current);
+    if (loopSentence && looped && time >= looped.end - 0.2 && time <= looped.end + 0.75) {
+      youtubeRef.current?.seekTo(looped.start);
+      return;
+    }
+    updateActiveSentenceFromSeek(time);
   }
 
   function updateActiveSentenceFromSeek(time: number) {
@@ -614,34 +673,67 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
       <div>
         <p className="video-learning-kicker"><Video size={15}/>视频学习</p>
         <h1>用英语播客练听力和词汇</h1>
-        <p className="video-learning-subtitle">导入本地视频和字幕，逐句回放，在真实语境里查词并加入学习。</p>
+        <p className="video-learning-subtitle">导入视频或演讲链接，结合字幕查词并加入学习。</p>
       </div>
-      <button type="button" className="video-upload-button" onClick={() => videoInputRef.current?.click()}>
+      <div className="video-import-actions">
+      <button type="button" className="video-upload-button" disabled={saving} onClick={() => { setShowUrlImport((value) => !value); setUrlImportError(""); }}>
+        <Link size={17}/><span>导入演讲链接</span>
+      </button>
+      <button type="button" className="video-upload-button" disabled={saving} onClick={() => videoInputRef.current?.click()}>
         {saving ? <Loader2 className="spin" size={17}/> : <Plus size={18}/>}<span>导入本地视频</span>
       </button>
+      </div>
       <input ref={videoInputRef} className="video-file-input" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" onChange={(event) => void importVideo(event.target.files?.[0])}/>
     </header>
 
-    <div className="video-workbench">
-      <aside className="video-library-panel card-spotlight">
-        <div className="video-library-heading"><div><h2>我的视频</h2><span>{clips.length} 段</span></div><HardDrive size={17}/></div>
+    {showUrlImport && <form className="video-url-import" onSubmit={(event) => { event.preventDefault(); void importTalk(); }}>
+      <label htmlFor="video-talk-url">AI Engineer 演讲链接</label>
+      <div><input id="video-talk-url" type="url" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        placeholder="https://ai.engineer/talks/…" value={talkUrl} disabled={saving}
+        onChange={(event) => setTalkUrl(event.target.value)} required/>
+        <button type="submit" disabled={saving || !talkUrl.trim()}>{saving ? "正在导入…" : "导入字幕"}</button>
+        <button type="button" disabled={saving} onClick={() => setShowUrlImport(false)}>取消</button></div>
+      <p>字幕保存在本机，视频通过 YouTube 联网播放。</p>
+      {urlImportError && <p className="video-error-note" role="alert">{urlImportError}</p>}
+    </form>}
+
+    <div className="video-workbench" data-browse-library={!current && clips.length > 0 || undefined}>
+      <aside className="video-library-panel">
+        <div className="video-library-heading"><div><h2>我的视频</h2><span>{clips.length} 段</span></div><HardDrive size={17} aria-hidden="true"/></div>
         {loadingLibrary ? <div className="video-library-empty"><Loader2 className="spin" size={18}/>读取本地视频库</div>
           : clips.length ? <div className="video-library-list">{clips.map((clip) => <article key={clip.id} className={`video-library-item${current?.id === clip.id ? " is-active" : ""}`}>
             <button type="button" className="video-library-open" onClick={() => void openClip(clip.id)}>
-              <span className="video-library-thumb"><Video size={20}/></span>
-              <span className="video-library-copy"><strong>{clip.title}</strong><small>{formatFileSize(clip.size)} · {clip.sentenceCount ? `${clip.sentenceCount} 条字幕` : clip.transcriptionStatus === "running" || clip.transcriptionStatus === "queued" ? "正在转录" : clip.transcriptionStatus === "failed" ? "转录失败" : "待添加字幕"}</small></span>
+              <span className="video-library-thumb"><Video size={18} aria-hidden="true"/></span>
+              <span className="video-library-copy"><strong>{clip.title}</strong><small>{clip.sourceType === "ai-engineer" ? "AI Engineer / " : `${formatFileSize(clip.size)} / `}{clip.sentenceCount ? `${clip.sentenceCount} 条字幕` : clip.transcriptionStatus === "running" || clip.transcriptionStatus === "queued" ? "正在转录" : clip.transcriptionStatus === "failed" ? "转录失败" : "待添加字幕"}</small></span>
             </button>
-            <button type="button" className="video-library-delete" aria-label={`删除 ${clip.title}`} title="从本地视频库删除" onClick={() => void removeClip(clip)}><Trash2 size={15}/></button>
+            <button type="button" className="video-library-delete" aria-label={`删除 ${clip.title}`} title="从本地视频库删除" onClick={() => void removeClip(clip)}><Trash2 size={15} aria-hidden="true"/></button>
           </article>)}</div>
-          : <div className="video-library-empty"><FileVideo2 size={22}/><span>上传后，视频会保存在此学习服务中，可在其他浏览器访问。</span></div>}
-        <div className="video-local-note"><HardDrive size={14}/><span>视频和字幕保存在学习服务的本地数据目录中。</span></div>
+          : <div className="video-library-empty"><FileVideo2 size={22} aria-hidden="true"/><span>{deviceStorage ? "导入后可离线播放，并配合字幕逐句学习。" : "上传后，视频会保存在此学习服务中，可在其他浏览器访问。"}</span></div>}
+        <div className="video-local-note"><HardDrive size={14} aria-hidden="true"/><span>{deviceStorage ? "视频和字幕保存在这台设备上，不会随学习进度同步上传。" : "视频和字幕保存在学习服务的本地数据目录中。"}</span></div>
       </aside>
 
-      <main className="video-player-column">
+      <div className="video-player-column">
         {current ? <>
-          <section key={current.id} className="video-player-card card-spotlight">
-            <div className="video-player-topline"><div><span className="video-status-dot"/>本地素材</div><span>{current.fileName} · {formatFileSize(current.size)}</span></div>
-            {videoUrl && <video
+          <section key={current.id} className="video-player-card">
+            <div className="video-player-topline"><div><span className="video-status-dot"/>{onlineVideo ? "AI Engineer 演讲" : "本地素材"}</div><span>{onlineVideo ? "原始时间码字幕" : `${current.fileName} / ${formatFileSize(current.size)}`}</span></div>
+            {onlineVideo && current.externalVideoId && <>
+              <YouTubeVideo ref={youtubeRef} videoId={current.externalVideoId} title={current.title}
+                onTimeUpdate={updateOnlineVideoTime} onError={setVideoError}
+                onReady={() => {
+                  youtubeRef.current?.setPlaybackRate(playbackRate);
+                  const resume = resumeAtRef.current;
+                  if (resume?.clipId === current.id) { youtubeRef.current?.seekTo(resume.startAt); resumeAtRef.current = null; }
+                }}
+                onEnded={() => {
+                  const active = current.sentences.find((sentence) => sentence.id === loopSentenceIdRef.current);
+                  if (loopSentence && active) playSentence(active);
+                }}/>
+              <div className="video-source-links">
+                <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(current.externalVideoId)}&t=${Math.floor(videoTime)}s`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>在 YouTube 打开当前片段</a>
+                {current.sourceUrl && <a href={current.sourceUrl} target="_blank" rel="noopener noreferrer">阅读原文</a>}
+              </div>
+            </>}
+            {videoUrl && <LocalVideo
               ref={videoRef}
               className="video-player"
               src={videoUrl}
@@ -650,6 +742,10 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
               onLoadedMetadata={(event) => {
                 setVideoDuration(event.currentTarget.duration || 0);
                 event.currentTarget.playbackRate = playbackRate;
+                if (revealVideoRef.current) {
+                  revealVideoRef.current = false;
+                  event.currentTarget.scrollIntoView({ block: "center", behavior: getMotionScrollBehavior() });
+                }
                 const resumeAt = resumeAtRef.current;
                 if (resumeAt?.clipId === current.id) {
                   event.currentTarget.currentTime = resumeAt.startAt;
@@ -682,6 +778,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
                   const rate = Number(event.target.value);
                   setPlaybackRate(rate);
                   if (videoRef.current) videoRef.current.playbackRate = rate;
+                  youtubeRef.current?.setPlaybackRate(rate);
                 }}><option value={0.75}>0.75x</option><option value={1}>1x</option><option value={1.25}>1.25x</option><option value={1.5}>1.5x</option></select></label>
               </div>
             </div>
@@ -694,17 +791,17 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
             <div><span>当前进度</span><strong>{videoDuration ? `${Math.round(videoTime / videoDuration * 100)}%` : "--"}</strong></div>
           </section>
 
-        </> : <section className="video-first-import card-spotlight">
-          <div className="video-first-icon"><Video size={27}/></div>
-          <p className="video-learning-kicker">共享视频工作台</p>
+        </> : <section className="video-first-import">
+          <div className="video-first-icon"><Video size={26} aria-hidden="true"/></div>
+          <p className="video-learning-kicker">{deviceStorage ? "本机视频工作台" : "共享视频工作台"}</p>
           <h2>导入一段英语播客视频</h2>
-          <p>视频会上传到学习服务，可在其他浏览器打开；字幕可导入文件，也可从视频音轨自动转录。</p>
-          <button type="button" onClick={() => videoInputRef.current?.click()} disabled={saving}>{saving ? <Loader2 className="spin" size={17}/> : <Upload size={17}/>}选择视频文件</button>
-          <small>支持 MP4、M4V、MOV、WebM。自动转录首次使用会下载 faster-whisper 模型。</small>
+          <p>{isHosted ? "视频保存在当前账号的学习服务。导入字幕后，可逐句回放并查词。" : deviceStorage ? nativeTranscription ? "视频保存在这台设备。可离线生成英文字幕，也可导入字幕文件，逐句回放并查词学习。" : "视频保存在这台设备。导入字幕文件后，可逐句回放并查词学习。" : "视频会上传到学习服务，可在其他浏览器打开；字幕可导入文件，也可从视频音轨自动转录。"}</p>
+          <button type="button" onClick={() => videoInputRef.current?.click()} disabled={saving}>{saving ? <Loader2 className="spin" size={17} aria-hidden="true"/> : <Upload size={17} aria-hidden="true"/>}选择视频文件</button>
+          <small>{deviceStorage || isHosted ? "支持 MP4、M4V、MOV、WebM，字幕支持 SRT 和 VTT。" : "支持 MP4、M4V、MOV、WebM。自动转录首次使用会下载 faster-whisper 模型。"}</small>
         </section>}
-      </main>
+      </div>
 
-      <section className={`card-spotlight video-transcript-panel${importPreviewClipId === current?.id ? " has-import-preview" : ""}`} aria-label="视频字幕">
+      <section className={`video-transcript-panel${importPreviewClipId === current?.id ? " has-import-preview" : ""}`} aria-label="视频字幕">
         <header className="video-transcript-heading">
           <div><p>同步学习</p><h2>英文字幕</h2></div>
           {current && <div className="video-transcript-heading-actions">
@@ -713,7 +810,8 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
             </button>}
             <label className="video-subtitle-import" title="导入有时间码的字幕文件">
               <Captions size={16}/><span>{saving ? "保存中" : current.sentences.length ? "替换字幕" : "导入字幕"}</span>
-              <input ref={subtitleInputRef} type="file" accept=".srt,.vtt,application/x-subrip,text/vtt" disabled={saving} onChange={(event) => void importSubtitles(event.target.files?.[0])}/>
+              {/* iOS cannot classify some downloaded SRT files. Validate after selection. */}
+              <input ref={subtitleInputRef} type="file" accept={deviceStorage ? undefined : ".srt,.vtt,application/x-subrip,text/vtt"} disabled={saving} onChange={(event) => void importSubtitles(event.target.files?.[0])}/>
             </label>
           </div>}
         </header>
@@ -744,7 +842,7 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
                 <button type="button" className="video-sentence-time" onClick={() => playSentence(sentence)} aria-label={`从 ${formatVideoTime(sentence.start)} 播放`}>
                   {sentence.id === activeSentenceId ? <Play size={12} fill="currentColor"/> : <span>{formatVideoTime(sentence.start)}</span>}
                 </button>
-                <p>{sentenceWords(sentence, (word, lemma) => {
+                <p lang="en">{sentenceWords(sentence, (word, lemma) => {
                   setActiveSentenceId(sentence.id);
                   loopSentenceIdRef.current = sentence.id;
                   void lookupWord(word, sentence, lemma);
@@ -756,15 +854,16 @@ export function VideoLearningPage({ view, setView, flash }: { view: Extract<View
           </> : <div className="video-transcript-empty">
             <div><Captions size={22}/></div>
             <h3>导入字幕开始逐句学习</h3>
-            <p>没有字幕文件？可以从视频音轨自动转录；也可以导入 .srt 或 .vtt 文件。</p>
+            <p>{isHosted || (deviceStorage && !nativeTranscription) ? "选择视频对应的 SRT 或 VTT 字幕文件。" : nativeTranscription ? "在这台设备上识别英语音轨，或选择 SRT、VTT 字幕文件。" : "没有字幕文件？可以从视频音轨自动转录；也可以导入 .srt 或 .vtt 文件。"}</p>
             <div className="video-transcript-actions">
-              <button type="button" onClick={() => void transcribeCurrentVideo()} disabled={saving || transcription.status === "queued" || transcription.status === "running"}>
+              {!onlineVideo && canTranscribe && <button type="button" onClick={() => void transcribeCurrentVideo()} disabled={saving || transcription.status === "queued" || transcription.status === "running"}>
                 {transcription.status === "queued" || transcription.status === "running" ? <Loader2 className="spin" size={16}/> : <Captions size={16}/>}
-                {transcription.status === "queued" ? "排队中" : transcription.status === "running" ? "正在转录" : transcription.status === "failed" ? "重试自动转录" : "自动生成字幕"}
-              </button>
+                {transcription.status === "queued" ? "准备转录" : transcription.status === "running" ? `正在转录${transcription.progress === undefined ? "" : ` ${transcription.progress}%`}` : transcription.status === "failed" ? "重试自动转录" : "自动生成字幕"}
+              </button>}
+              {nativeTranscription && ["queued", "running"].includes(transcription.status) && <button type="button" className="is-secondary" onClick={() => cancelVideoTranscription(current.id)}>取消转录</button>}
               <button type="button" className="is-secondary" onClick={() => subtitleInputRef.current?.click()} disabled={saving}>选择字幕文件</button>
             </div>
-            <small>{transcription.error || "首次转录会下载 faster-whisper 模型，耗时较长；完成后字幕会保存到共享视频库。"}</small>
+            {canTranscribe && <small role={transcription.error ? "status" : undefined}>{transcription.error || (nativeTranscription ? "模型已随应用安装。转录时请保持应用打开，完成后字幕会保存在本机。" : "首次转录会下载 faster-whisper 模型，耗时较长；完成后字幕会保存到共享视频库。")}</small>}
           </div>}
         </> : <div className="video-transcript-no-video"><Captions size={23}/><span>选择一个本地视频后，字幕和学习内容会显示在这里。</span></div>}
       </section>

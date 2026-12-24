@@ -160,15 +160,15 @@ def test_recognition_enrolls_word_with_unavailable_meaning_and_reports_it(tmp_pa
     monkeypatch.setattr(agent_service, "sensenova_lookup", lambda *_args: (None, "disabled"))
     with deps.connect() as conn:
         conn.execute(
-            "UPDATE word_book_entries SET meaning_zh = NULL WHERE book_id = 'cet4-6' AND text = 'banana'"
+            "UPDATE word_book_entries SET text = 'unlistedqaword', meaning_zh = NULL WHERE book_id = 'cet4-6' AND text = 'banana'"
         )
-        result = wordbook_workflow.recognize_word_book_entries(conn, "cet4-6", ["banana"])
+        result = wordbook_workflow.recognize_word_book_entries(conn, "cet4-6", ["unlistedqaword"])
 
     assert result["recognized_count"] == 1
-    assert result["incomplete_texts"] == ["banana"]
+    assert result["incomplete_texts"] == ["unlistedqaword"]
     with deps.connect() as conn:
         item = conn.execute(
-            "SELECT id, meaning_zh, priority FROM learning_items WHERE text = 'banana'"
+            "SELECT id, meaning_zh, priority FROM learning_items WHERE text = 'unlistedqaword'"
         ).fetchone()
         assert item["meaning_zh"] == "待补充释义"
         assert item["priority"] == "recognize"

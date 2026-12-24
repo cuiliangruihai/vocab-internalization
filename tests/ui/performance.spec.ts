@@ -3,16 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { installWordCardMotionProbe, latencySummary, measureWordCardAnswer, measureWordCardClose } from "./helpers/motion-probe";
 
-test("学习项按页读取且筛选后回到第一页", async ({ page, request }, info) => {
-  const registered = await request.post("/api/auth/register", { data: { email: `paging-${Date.now()}@example.com`, password: "password123" } });
-  const token = (await registered.json()).access_token as string;
-  const headers = { Authorization: `Bearer ${token}` };
+test("学习项按页读取且筛选后回到第一页", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   const added = await request.post("/api/learning/batch", { headers, data: { items: Array.from({ length: 55 }, (_, i) => ({ text: `paging-word-${i}`, meaning_zh: "分页验收" })) } });
   expect(added.status()).toBe(201);
-  await page.route("**/api/**", async route => {
-    const response = await route.fetch({ headers: { ...route.request().headers(), ...headers } });
-    await route.fulfill({ response });
-  });
   await page.goto("/");
   await navigate(page, "学习项");
   await expect(page.locator(".studio-items-row")).toHaveCount(50);
@@ -26,8 +20,9 @@ test("学习项按页读取且筛选后回到第一页", async ({ page, request 
   await evidence(page, info, "items-server-pagination");
 });
 
-test("学习计划只请求计划和学习集，排序可跨页移动", async ({ page, request }, info) => {
-  const created = await request.post("/api/learning/sets", { data: { name: "分页排序验收", entries: Array.from({ length: 45 }, (_, i) => ({ text: `sort-entry-${i}`, meaning_zh: "顺序" })) } });
+test("学习计划只请求计划和学习集，排序可跨页移动", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
+  const created = await request.post("/api/learning/sets", { headers, data: { name: "分页排序验收", entries: Array.from({ length: 45 }, (_, i) => ({ text: `sort-entry-${i}`, meaning_zh: "顺序" })) } });
   expect(created.status()).toBe(201);
   const setId = (await created.json()).id as string;
   const requests: string[] = [];
@@ -48,13 +43,14 @@ test("学习计划只请求计划和学习集，排序可跨页移动", async ({
   await setPanel.getByRole("button", { name: "下一页", exact: true }).click();
   await expect(list.locator(":scope > div")).toHaveCount(5);
   await expect(list.getByText("sort-entry-39", { exact: true })).toBeVisible();
-  const saved = await request.get(`/api/learning/sets/${encodeURIComponent(setId)}/entries?offset=40&limit=40`);
+  const saved = await request.get(`/api/learning/sets/${encodeURIComponent(setId)}/entries?offset=40&limit=40`, { headers });
   expect((await saved.json()).entries[0].text).toBe("sort-entry-39");
   await evidence(page, info, "learning-set-server-pagination");
 });
 
-test("视频直接播放文件地址，字幕更新不重新下载或重置播放位置", async ({ page, request }, info) => {
-  const uploaded = await request.post("/api/learning/video-library", { multipart: { file: {
+test("视频直接播放文件地址，字幕更新不重新下载或重置播放位置", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
+  const uploaded = await request.post("/api/learning/video-library", { headers, multipart: { file: {
     name: "performance-playback.mp4", mimeType: "video/mp4",
     buffer: readFileSync(path.join(__dirname, "fixtures/playback.mp4")),
   } } });
@@ -87,10 +83,8 @@ test("视频直接播放文件地址，字幕更新不重新下载或重置播�
   await evidence(page, info, "video-stream-playback");
 });
 
-test("未安排列表排除今日已安排和已开始的词", async ({ page, request }, info) => {
-  const registered = await request.post("/api/auth/register", { data: { email: `waiting-${Date.now()}@example.com`, password: "password123" } });
-  const token = (await registered.json()).access_token as string;
-  const headers = { Authorization: `Bearer ${token}` };
+test("未安排列表排除今日已安排和已开始的词", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   await request.post("/api/learning/batch", { headers, data: { items: [
     { text: "waiting-one", meaning_zh: "一" },
     { text: "waiting-two", meaning_zh: "二" },
@@ -98,10 +92,6 @@ test("未安排列表排除今日已安排和已开始的词", async ({ page, re
   ] } });
   await request.put("/api/learning/settings", { headers, data: { daily_new_limit: 1 } });
   const initialPlan = await (await request.get("/api/learning/plan", { headers })).json();
-  await page.route("**/api/**", async route => {
-    const response = await route.fetch({ headers: { ...route.request().headers(), ...headers } });
-    await route.fulfill({ response });
-  });
   await page.goto("/");
   await navigate(page, "学习计划");
   await page.getByRole("button", { name: "查看条目", exact: true }).click();
@@ -117,17 +107,12 @@ test("未安排列表排除今日已安排和已开始的词", async ({ page, re
   await evidence(page, info, "waiting-list-consistency");
 });
 
-test("答题后词卡可见延迟", async ({ page, request }, info) => {
+test("答题后词卡可见延迟", async ({ page, request, learner }, info) => {
   test.setTimeout(90000);
   const sampleCount = 20;
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await installWordCardMotionProbe(page);
-  const registered = await request.post("/api/auth/register", {
-    data: { email: `visible-card-${Date.now()}@example.com`, password: "password123" },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const token = (await registered.json()).access_token as string;
-  const headers = { Authorization: `Bearer ${token}` };
+  const { headers } = learner;
   const settings = await request.put("/api/learning/settings", {
     headers,
     data: { daily_new_limit: sampleCount },
@@ -159,7 +144,11 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
   }>;
   expect(tasks).toHaveLength(sampleCount);
   const manifest = await (await request.get("/__qa__/manifest")).json();
-  await page.context().setExtraHTTPHeaders(headers);
+  const itemDetailPaths = new Set(items.map(item => "/api/items/" + item.id));
+  let itemDetailReads = 0;
+  page.on("request", req => {
+    if (req.method() === "GET" && itemDetailPaths.has(new URL(req.url()).pathname)) itemDetailReads++;
+  });
   await page.goto("/");
   const readingMode = page.getByRole("button", { name: /阅读练习/ });
   await expect(readingMode).toBeEnabled();
@@ -217,6 +206,7 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
     },
     sample_values_ms: { first_feedback: feedbackSamples, readable: readableSamples, next_operable: closeSamples },
     qa_database: manifest.paths.DB_PATH,
+    browser_item_detail_reads: itemDetailReads,
     qa_items: items.length,
     qa_tasks: tasks.length,
     saved_completed_items: savedToday.plan_progress.today_items.completed,
@@ -230,4 +220,5 @@ test("答题后词卡可见延迟", async ({ page, request }, info) => {
     contentType: "application/json",
   });
   console.log(`[performance] ${JSON.stringify(report)}`);
+  expect(itemDetailReads, "First visits already carry the word card in the practice queue").toBe(0);
 });

@@ -19,14 +19,9 @@ from desktop.data import DATABASE, FORMAT, create_backup, import_legacy, restore
 @pytest.fixture
 def legacy(tmp_path, monkeypatch):
     source = tmp_path / "legacy"
-    source.mkdir()
-    client = fresh_app(source, monkeypatch)
     work = source / "work"
-    work.mkdir()
-    target = work / DATABASE
-    with sqlite3.connect(deps.DB_PATH) as original, sqlite3.connect(target) as copied:
-        original.backup(copied)
-    monkeypatch.setattr(deps, "DB_PATH", target)
+    work.mkdir(parents=True)
+    client = fresh_app(source, monkeypatch, db_path=work / DATABASE)
     return source, client
 
 

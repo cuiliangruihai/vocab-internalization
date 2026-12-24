@@ -1,11 +1,10 @@
-import { test, expect, navigate, ready, evidence } from "./fixtures";
+import { test, expect, navigate, evidence } from "./fixtures";
 
 for (const width of [320, 1280]) {
   test(`${width}px 可浏览与筛选本地 DJ 音标图表`, async ({ page }, info) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: width >= 1000 ? 800 : 812 });
     await page.goto("/");
-    await ready(page);
 
     await navigate(page, "课程");
     await expect(page.getByRole("heading", { name: "课程", level: 1 })).toBeVisible();

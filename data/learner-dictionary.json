@@ -1,0 +1,964 @@
+{
+  "source": {
+    "name": "应用编写的学习释义与中英例句",
+    "phonetic_convention": "British English; primary sense used by the example",
+    "references": [
+      "https://dictionary.cambridge.org/dictionary/english/a",
+      "https://dictionary.cambridge.org/pronunciation/english/project",
+      "https://dictionary.cambridge.org/pronunciation/english/impermanency",
+      "https://dictionary.cambridge.org/dictionary/english/groundsheet",
+      "https://dictionary.cambridge.org/dictionary/english/waggon",
+      "https://dictionary.cambridge.org/pronunciation/english/consultancy",
+      "https://dictionary.cambridge.org/grammar/british-grammar/affect-or-effect",
+      "https://dictionary.cambridge.org/dictionary/english/practice",
+      "https://dictionary.cambridge.org/dictionary/english/orchard",
+      "https://dictionary.cambridge.org/pronunciation/english/graph",
+      "https://dictionary.cambridge.org/dictionary/english/duplicate"
+    ],
+    "note": "释义与例句为本项目编写，参考链接用于核对语言事实。"
+  },
+  "entries": {
+    "a": {
+      "meaning_zh": "art. 一个；一名；每一（用于可数名词单数前）",
+      "phonetic": "/ə/",
+      "example_sentence": "A child is reading by the window.",
+      "example_translation": "一个孩子正在窗边读书。"
+    },
+    "the": {
+      "meaning_zh": "art. 这（那）个；这（那）些（指双方知道或已经提到的人或物）",
+      "phonetic": "/ðə/",
+      "example_sentence": "Please close the door behind you.",
+      "example_translation": "请把你身后的门关上。"
+    },
+    "access": {
+      "meaning_zh": "n. 进入或使用的机会、权利；通道\nv. 访问；获取",
+      "phonetic": "/ˈækses/",
+      "example_sentence": "Students have free access to the library.",
+      "example_translation": "学生可以免费使用图书馆。"
+    },
+    "project": {
+      "meaning_zh": "n. 项目；课题；工程\nv. 预计；投射；放映（动词重音在第二音节）",
+      "phonetic": "/ˈprɒdʒekt/",
+      "example_sentence": "Our class is working on a science project.",
+      "example_translation": "我们班正在做一个科学课题。"
+    },
+    "intention": {
+      "meaning_zh": "n. 意图；打算；目的",
+      "phonetic": "/ɪnˈtenʃən/",
+      "example_sentence": "I have no intention of leaving early.",
+      "example_translation": "我没有提前离开的打算。"
+    },
+    "equivalence": {
+      "meaning_zh": "n. 等值；相等；等效",
+      "phonetic": "/ɪˈkwɪvələns/",
+      "example_sentence": "The course examines the equivalence of these two methods.",
+      "example_translation": "这门课程研究这两种方法的等效性。"
+    },
+    "negotiate": {
+      "meaning_zh": "v. 谈判；协商；商定",
+      "phonetic": "/nɪˈɡəʊʃieɪt/",
+      "example_sentence": "We need to negotiate a new price.",
+      "example_translation": "我们需要协商一个新价格。"
+    },
+    "disappointing": {
+      "meaning_zh": "adj. 令人失望的",
+      "phonetic": "/ˌdɪsəˈpɔɪntɪŋ/",
+      "example_sentence": "The final result was disappointing.",
+      "example_translation": "最终结果令人失望。"
+    },
+    "alternative": {
+      "meaning_zh": "n. 可供选择的事物；替代方案\nadj. 可供替代的",
+      "phonetic": "/ɔːlˈtɜːnətɪv/",
+      "example_sentence": "Cycling is a cheap alternative to driving.",
+      "example_translation": "骑自行车是开车之外一种省钱的选择。"
+    },
+    "generous": {
+      "meaning_zh": "adj. 慷慨的；大方的；充足的",
+      "phonetic": "/ˈdʒenərəs/",
+      "example_sentence": "It was generous of you to share your lunch.",
+      "example_translation": "你愿意分享午餐，真大方。"
+    },
+    "consistent": {
+      "meaning_zh": "adj. 一贯的；始终如一的；一致的（常与 with 连用）",
+      "phonetic": "/kənˈsɪstənt/",
+      "example_sentence": "Her results are consistent with our earlier findings.",
+      "example_translation": "她的结果与我们先前的发现一致。"
+    },
+    "battery": {
+      "meaning_zh": "n. 电池；电池组",
+      "phonetic": "/ˈbætəri/",
+      "example_sentence": "My phone battery is almost empty.",
+      "example_translation": "我的手机电池快没电了。"
+    },
+    "competent": {
+      "meaning_zh": "adj. 有能力的；能胜任的",
+      "phonetic": "/ˈkɒmpɪtənt/",
+      "example_sentence": "She is competent to manage the team.",
+      "example_translation": "她有能力管理这个团队。"
+    },
+    "preserve": {
+      "meaning_zh": "v. 保护；保存；维持",
+      "phonetic": "/prɪˈzɜːv/",
+      "example_sentence": "We must preserve the old records.",
+      "example_translation": "我们必须保存这些旧记录。"
+    },
+    "possession": {
+      "meaning_zh": "n. 拥有；持有；所有物（所有物常用复数 possessions）",
+      "phonetic": "/pəˈzeʃən/",
+      "example_sentence": "Keep your passport and other possessions safe.",
+      "example_translation": "保管好你的护照和其他物品。"
+    },
+    "wildfire": {
+      "meaning_zh": "n. 野火；（尤指）森林大火",
+      "phonetic": "/ˈwaɪldfaɪə/",
+      "example_sentence": "Dry weather increases the risk of wildfire.",
+      "example_translation": "干燥天气会增加发生野火的风险。"
+    },
+    "compact": {
+      "meaning_zh": "adj. 小巧的；紧凑的\nv. 压紧；压实",
+      "phonetic": "/kəmˈpækt/",
+      "example_sentence": "This compact camera fits in my pocket.",
+      "example_translation": "这台小巧的相机能放进我的口袋。"
+    },
+    "aid": {
+      "meaning_zh": "n. 帮助；援助；辅助物\nv. 帮助；援助",
+      "phonetic": "/eɪd/",
+      "example_sentence": "The village received food aid after the flood.",
+      "example_translation": "洪水过后，这个村庄收到了食品援助。"
+    },
+    "aim": {
+      "meaning_zh": "n. 目标；目的\nv. 力求；旨在；瞄准",
+      "phonetic": "/eɪm/",
+      "example_sentence": "We aim to finish the work by Friday.",
+      "example_translation": "我们力争在星期五之前完成这项工作。"
+    },
+    "air": {
+      "meaning_zh": "n. 空气；神态\nv. 使通风；公开表达",
+      "phonetic": "/eə/",
+      "example_sentence": "Open the window to let in some fresh air.",
+      "example_translation": "打开窗户，让新鲜空气进来。"
+    },
+    "aisle": {
+      "meaning_zh": "n. 过道；通道（如座位之间或货架之间）",
+      "phonetic": "/aɪl/",
+      "example_sentence": "Would you prefer an aisle seat?",
+      "example_translation": "你更想要靠过道的座位吗？"
+    },
+    "alert": {
+      "meaning_zh": "adj. 警觉的；留心的\nn. 警报\nv. 提醒；使警觉",
+      "phonetic": "/əˈlɜːt/",
+      "example_sentence": "Stay alert when you cross this busy road.",
+      "example_translation": "横穿这条繁忙的马路时要保持警觉。"
+    },
+    "alien": {
+      "meaning_zh": "adj. 陌生的；格格不入的；外星的\nn. 外星人；外国人",
+      "phonetic": "/ˈeɪliən/",
+      "example_sentence": "The new environment felt alien to him.",
+      "example_translation": "这个新环境让他感到陌生。"
+    },
+    "alike": {
+      "meaning_zh": "adj. 相像的\nadv. 相似地；同样地",
+      "phonetic": "/əˈlaɪk/",
+      "example_sentence": "The twins look alike, but their interests are different.",
+      "example_translation": "这对双胞胎长得很像，但兴趣不同。"
+    },
+    "alive": {
+      "meaning_zh": "adj. 活着的；充满活力的",
+      "phonetic": "/əˈlaɪv/",
+      "example_sentence": "The plant is still alive after a week without water.",
+      "example_translation": "这株植物一周没浇水，仍然活着。"
+    },
+    "abandon": {
+      "meaning_zh": "v. 放弃；抛弃；离弃",
+      "phonetic": "/əˈbændən/",
+      "example_sentence": "They had to abandon the plan because of the storm.",
+      "example_translation": "由于暴风雨，他们不得不放弃这个计划。"
+    },
+    "abandonment": {
+      "meaning_zh": "n. 放弃；抛弃；遗弃",
+      "phonetic": "/əˈbændənmənt/",
+      "example_sentence": "The building showed signs of years of abandonment.",
+      "example_translation": "这栋建筑显露出被废弃多年的迹象。"
+    },
+    "abbreviation": {
+      "meaning_zh": "n. 缩写；缩略形式",
+      "phonetic": "/əˌbriːviˈeɪʃən/",
+      "example_sentence": "Dr is an abbreviation for doctor.",
+      "example_translation": "Dr 是 doctor 的缩写。"
+    },
+    "abeyance": {
+      "meaning_zh": "n. 暂停；暂缓（常用于 in abeyance）",
+      "phonetic": "/əˈbeɪəns/",
+      "example_sentence": "The proposal is in abeyance until next month.",
+      "example_translation": "这项提案暂缓到下个月再处理。"
+    },
+    "abide": {
+      "meaning_zh": "v. 遵守（abide by）；容忍（常用于否定句）",
+      "phonetic": "/əˈbaɪd/",
+      "example_sentence": "Everyone must abide by the same rules.",
+      "example_translation": "每个人都必须遵守同样的规则。"
+    },
+    "ability": {
+      "meaning_zh": "n. 能力；才能",
+      "phonetic": "/əˈbɪləti/",
+      "example_sentence": "Practice improves your ability to understand spoken English.",
+      "example_translation": "练习能提高你理解英语口语的能力。"
+    },
+    "able": {
+      "meaning_zh": "adj. 能够的（be able to do）；有能力的",
+      "phonetic": "/ˈeɪbəl/",
+      "example_sentence": "Will you be able to join us tomorrow?",
+      "example_translation": "你明天能加入我们吗？"
+    },
+    "abnormal": {
+      "meaning_zh": "adj. 不正常的；异常的",
+      "phonetic": "/æbˈnɔːməl/",
+      "example_sentence": "The machine stopped after making an abnormal noise.",
+      "example_translation": "机器发出异常声响后停了下来。"
+    },
+    "aboard": {
+      "meaning_zh": "adv./prep. 在（船、飞机、火车等）上；上（船、飞机、火车等）",
+      "phonetic": "/əˈbɔːd/",
+      "example_sentence": "All the passengers are now aboard the train.",
+      "example_translation": "所有乘客现在都已上车。"
+    },
+    "abnormally": {
+      "meaning_zh": "adv. 异常地；不正常地",
+      "phonetic": "/æbˈnɔːməli/",
+      "example_sentence": "The room was abnormally warm for November.",
+      "example_translation": "对于十一月来说，这个房间异常温暖。"
+    },
+    "adversely": {
+      "meaning_zh": "adv. 不利地；有害地",
+      "phonetic": "/ˈædvɜːsli/",
+      "example_sentence": "The delay adversely affected our plans.",
+      "example_translation": "这次延误对我们的计划产生了不利影响。"
+    },
+    "affordable": {
+      "meaning_zh": "adj. 价格合理的；负担得起的",
+      "phonetic": "/əˈfɔːdəbəl/",
+      "example_sentence": "We are looking for an affordable place to live.",
+      "example_translation": "我们正在寻找一个住得起的地方。"
+    },
+    "awkwardly": {
+      "meaning_zh": "adv. 笨拙地；尴尬地",
+      "phonetic": "/ˈɔːkwədli/",
+      "example_sentence": "He smiled awkwardly and looked away.",
+      "example_translation": "他尴尬地笑了笑，把目光移开了。"
+    },
+    "axe": {
+      "meaning_zh": "n. 斧头\nv. 取消；削减",
+      "phonetic": "/æks/",
+      "example_sentence": "He used an axe to cut the wood.",
+      "example_translation": "他用斧头劈木头。"
+    },
+    "biodiversity": {
+      "meaning_zh": "n. 生物多样性",
+      "phonetic": "/ˌbaɪəʊdaɪˈvɜːsəti/",
+      "example_sentence": "Protecting forests helps preserve biodiversity.",
+      "example_translation": "保护森林有助于维护生物多样性。"
+    },
+    "called": {
+      "meaning_zh": "v. call 的过去式和过去分词：称作；打电话；召唤",
+      "phonetic": "/kɔːld/",
+      "example_sentence": "She called me after the meeting.",
+      "example_translation": "她在会议结束后给我打了电话。"
+    },
+    "cosy": {
+      "meaning_zh": "adj. 温暖舒适的；惬意的（美式拼写 cozy）",
+      "phonetic": "/ˈkəʊzi/",
+      "example_sentence": "We spent a cosy evening by the fire.",
+      "example_translation": "我们在炉火旁度过了一个舒适的夜晚。"
+    },
+    "customs": {
+      "meaning_zh": "n. 海关；关税\nn. custom 的复数：习俗",
+      "phonetic": "/ˈkʌstəmz/",
+      "example_sentence": "We had to show our bags at customs.",
+      "example_translation": "我们必须在海关出示行李。"
+    },
+    "cyberspace": {
+      "meaning_zh": "n. 网络空间",
+      "phonetic": "/ˈsaɪbəspeɪs/",
+      "example_sentence": "Personal information can spread quickly in cyberspace.",
+      "example_translation": "个人信息可能在网络空间迅速传播。"
+    },
+    "download": {
+      "meaning_zh": "v. 下载（动词重音在后）\nn. 下载；下载的文件（名词重音在前）",
+      "phonetic": "/ˌdaʊnˈləʊd/",
+      "example_sentence": "You can download the lesson and study offline.",
+      "example_translation": "你可以下载这节课，然后离线学习。"
+    },
+    "fluently": {
+      "meaning_zh": "adv. 流利地",
+      "phonetic": "/ˈfluːəntli/",
+      "example_sentence": "She speaks both English and Chinese fluently.",
+      "example_translation": "她英语和汉语都说得很流利。"
+    },
+    "laptop": {
+      "meaning_zh": "n. 笔记本电脑",
+      "phonetic": "/ˈlæptɒp/",
+      "example_sentence": "I carry my laptop in a small backpack.",
+      "example_translation": "我把笔记本电脑放在一个小背包里随身携带。"
+    },
+    "randomly": {
+      "meaning_zh": "adv. 随机地；随意地",
+      "phonetic": "/ˈrændəmli/",
+      "example_sentence": "The computer randomly selects the next question.",
+      "example_translation": "计算机会随机选择下一道题。"
+    },
+    "stressful": {
+      "meaning_zh": "adj. 压力大的；令人紧张的",
+      "phonetic": "/ˈstresfəl/",
+      "example_sentence": "Moving to a new city can be stressful.",
+      "example_translation": "搬到一个新城市可能会让人感到压力很大。"
+    },
+    "well-known": {
+      "meaning_zh": "adj. 著名的；众所周知的",
+      "phonetic": "/ˌwelˈnəʊn/",
+      "example_sentence": "This town is well-known for its old bridge.",
+      "example_translation": "这座小镇以它的古桥而闻名。"
+    },
+    "according to": {
+      "meaning_zh": "prep. 据……所说；按照",
+      "phonetic": "/əˈkɔːdɪŋ tə/",
+      "example_sentence": "According to the timetable, the train leaves at six.",
+      "example_translation": "根据时刻表，火车六点出发。"
+    },
+    "air-conditioning": {
+      "meaning_zh": "n. 空调；空气调节系统",
+      "phonetic": "/ˈeə kənˌdɪʃənɪŋ/",
+      "example_sentence": "The office has air-conditioning in every room.",
+      "example_translation": "办公室每个房间都装有空调。"
+    },
+    "authorities": {
+      "meaning_zh": "n. 当局；主管部门；authority 的复数",
+      "phonetic": "/ɔːˈθɒrətiz/",
+      "example_sentence": "The local authorities closed the damaged bridge.",
+      "example_translation": "当地主管部门关闭了受损的桥梁。"
+    },
+    "baby-sitter": {
+      "meaning_zh": "n. 临时照看孩子的人（也写作 babysitter）",
+      "phonetic": "/ˈbeɪbisɪtə/",
+      "example_sentence": "We hired a baby-sitter for the evening.",
+      "example_translation": "我们雇了一位临时保姆，晚上帮忙照看孩子。"
+    },
+    "coca-cola": {
+      "meaning_zh": "n. 可口可乐（品牌名，通常写作 Coca-Cola）",
+      "phonetic": "/ˌkəʊkə ˈkəʊlə/",
+      "example_sentence": "He ordered a Coca-Cola with his lunch.",
+      "example_translation": "他吃午餐时点了一杯可口可乐。"
+    },
+    "competitiveness": {
+      "meaning_zh": "n. 竞争力；好胜心",
+      "phonetic": "/kəmˈpetɪtɪvnəs/",
+      "example_sentence": "Better training can improve a company's competitiveness.",
+      "example_translation": "更好的培训可以提高公司的竞争力。"
+    },
+    "consultancy": {
+      "meaning_zh": "n. 咨询服务；咨询公司",
+      "phonetic": "/kənˈsʌltənsi/",
+      "example_sentence": "She runs a small business consultancy.",
+      "example_translation": "她经营一家小型商业咨询公司。"
+    },
+    "destined": {
+      "meaning_zh": "adj. 注定的；预定前往……的",
+      "phonetic": "/ˈdestɪnd/",
+      "example_sentence": "The parcel is destined for a village in the north.",
+      "example_translation": "这个包裹将寄往北方的一个村庄。"
+    },
+    "disproportionately": {
+      "meaning_zh": "adv. 不成比例地；过度地",
+      "phonetic": "/ˌdɪsprəˈpɔːʃənətli/",
+      "example_sentence": "Small businesses were disproportionately affected by the rise in costs.",
+      "example_translation": "成本上涨给小企业造成了格外严重的影响。"
+    },
+    "dungarees": {
+      "meaning_zh": "n. 背带工装裤（英式）；粗布工作裤",
+      "phonetic": "/ˌdʌŋɡəˈriːz/",
+      "example_sentence": "She wore dungarees while painting the fence.",
+      "example_translation": "她刷围栏时穿着背带工装裤。"
+    },
+    "explicitly": {
+      "meaning_zh": "adv. 明确地；直截了当地",
+      "phonetic": "/ɪkˈsplɪsɪtli/",
+      "example_sentence": "The instructions explicitly state that the file must be saved.",
+      "example_translation": "说明中明确指出必须保存文件。"
+    },
+    "expressiveness": {
+      "meaning_zh": "n. 表现力；富于表情",
+      "phonetic": "/ɪkˈspresɪvnəs/",
+      "example_sentence": "The singer is admired for the expressiveness of her voice.",
+      "example_translation": "这位歌手因嗓音富有表现力而受到赞赏。"
+    },
+    "extensively": {
+      "meaning_zh": "adv. 广泛地；大量地",
+      "phonetic": "/ɪkˈstensɪvli/",
+      "example_sentence": "The new software was tested extensively before release.",
+      "example_translation": "新软件在发布前经过了大量测试。"
+    },
+    "firework": {
+      "meaning_zh": "n. 烟花；爆竹（常用复数 fireworks）",
+      "phonetic": "/ˈfaɪəwɜːk/",
+      "example_sentence": "A single firework lit up the dark sky.",
+      "example_translation": "一束烟花照亮了夜空。"
+    },
+    "groundsheet": {
+      "meaning_zh": "n. 野营用防潮地布",
+      "phonetic": "/ˈɡraʊndʃiːt/",
+      "example_sentence": "Put a groundsheet under the tent to keep it dry.",
+      "example_translation": "在帐篷下面铺一块防潮地布，保持帐篷干燥。"
+    },
+    "grown-up": {
+      "meaning_zh": "n. 成年人\nadj. 成年的；成熟的",
+      "phonetic": "/ˈɡrəʊnʌp/",
+      "example_sentence": "Ask a grown-up to help you use this tool.",
+      "example_translation": "请一位成年人帮你使用这个工具。"
+    },
+    "ideologically": {
+      "meaning_zh": "adv. 在思想体系上；在意识形态上",
+      "phonetic": "/ˌaɪdiəˈlɒdʒɪkli/",
+      "example_sentence": "The two groups are ideologically opposed.",
+      "example_translation": "这两个团体在意识形态上相互对立。"
+    },
+    "impermanency": {
+      "meaning_zh": "n. 暂时性；非永久性（也可用 impermanence）",
+      "phonetic": "/ɪmˈpɜːmənənsi/",
+      "example_sentence": "The impermanency of the arrangement made planning difficult.",
+      "example_translation": "这项安排的暂时性使规划变得困难。"
+    },
+    "indefinitely": {
+      "meaning_zh": "adv. 无限期地；期限不明地",
+      "phonetic": "/ɪnˈdefɪnətli/",
+      "example_sentence": "The road will remain closed indefinitely.",
+      "example_translation": "这条道路将无限期封闭。"
+    },
+    "instinctively": {
+      "meaning_zh": "adv. 本能地；凭直觉地",
+      "phonetic": "/ɪnˈstɪŋktɪvli/",
+      "example_sentence": "She instinctively reached out to catch the falling glass.",
+      "example_translation": "她本能地伸手去接掉落的玻璃杯。"
+    },
+    "inversely": {
+      "meaning_zh": "adv. 相反地；成反比地",
+      "phonetic": "/ɪnˈvɜːsli/",
+      "example_sentence": "For a fixed distance, travel time is inversely proportional to speed.",
+      "example_translation": "距离固定时，行程时间与速度成反比。"
+    },
+    "justified": {
+      "meaning_zh": "adj. 有正当理由的\nv. justify 的过去式和过去分词：证明……正当",
+      "phonetic": "/ˈdʒʌstɪfaɪd/",
+      "example_sentence": "Her concern about the delay was justified.",
+      "example_translation": "她对延误的担忧是有道理的。"
+    },
+    "living-room": {
+      "meaning_zh": "n. 客厅；起居室（通常写作 living room）",
+      "phonetic": "/ˈlɪvɪŋ ruːm/",
+      "example_sentence": "We read together in the living room after dinner.",
+      "example_translation": "晚饭后，我们一起在客厅读书。"
+    },
+    "miscalculation": {
+      "meaning_zh": "n. 计算错误；判断失误",
+      "phonetic": "/ˌmɪskælkjəˈleɪʃən/",
+      "example_sentence": "A small miscalculation changed the final total.",
+      "example_translation": "一个小小的计算错误改变了最后的总数。"
+    },
+    "misled": {
+      "meaning_zh": "v. mislead 的过去式和过去分词：误导",
+      "phonetic": "/ˌmɪsˈled/",
+      "example_sentence": "The unclear sign misled several drivers.",
+      "example_translation": "这个不清楚的标志误导了几位司机。"
+    },
+    "mismanagement": {
+      "meaning_zh": "n. 管理不善；经营失当",
+      "phonetic": "/ˌmɪsˈmænɪdʒmənt/",
+      "example_sentence": "Poor results were blamed on financial mismanagement.",
+      "example_translation": "业绩不佳被归咎于财务管理不善。"
+    },
+    "narrator": {
+      "meaning_zh": "n. 叙述者；旁白者",
+      "phonetic": "/nəˈreɪtə/",
+      "example_sentence": "The narrator tells the story from a child's point of view.",
+      "example_translation": "叙述者从孩子的视角讲述这个故事。"
+    },
+    "notoriously": {
+      "meaning_zh": "adv. 众所周知地（通常指坏事）",
+      "phonetic": "/nəʊˈtɔːriəsli/",
+      "example_sentence": "The road is notoriously dangerous in winter.",
+      "example_translation": "这条道路在冬天十分危险，这是出了名的。"
+    },
+    "passively": {
+      "meaning_zh": "adv. 被动地；消极地",
+      "phonetic": "/ˈpæsɪvli/",
+      "example_sentence": "Try asking questions instead of listening passively.",
+      "example_translation": "试着提出问题，而不要只是被动地听。"
+    },
+    "pioneering": {
+      "meaning_zh": "adj. 开创性的；先驱性的",
+      "phonetic": "/ˌpaɪəˈnɪərɪŋ/",
+      "example_sentence": "Her pioneering research changed the way doctors treat the disease.",
+      "example_translation": "她的开创性研究改变了医生治疗这种疾病的方式。"
+    },
+    "positively": {
+      "meaning_zh": "adv. 积极地；肯定地",
+      "phonetic": "/ˈpɒzətɪvli/",
+      "example_sentence": "The team responded positively to the new plan.",
+      "example_translation": "团队对新计划作出了积极回应。"
+    },
+    "predominantly": {
+      "meaning_zh": "adv. 主要地；大部分地",
+      "phonetic": "/prɪˈdɒmɪnəntli/",
+      "example_sentence": "The village is predominantly a farming community.",
+      "example_translation": "这个村庄主要是一个农业社区。"
+    },
+    "prescribed": {
+      "meaning_zh": "v. prescribe 的过去式和过去分词：开药；规定\nadj. 规定的",
+      "phonetic": "/prɪˈskraɪbd/",
+      "example_sentence": "The doctor prescribed a different medicine.",
+      "example_translation": "医生开了另一种药。"
+    },
+    "prohibitively": {
+      "meaning_zh": "adv. 高得令人难以承受地（常形容价格或成本）",
+      "phonetic": "/prəˈhɪbɪtɪvli/",
+      "example_sentence": "Rent in the city centre is prohibitively expensive.",
+      "example_translation": "市中心的租金高得让人难以承受。"
+    },
+    "providing": {
+      "meaning_zh": "conj. 如果；只要\nv. provide 的现在分词：提供",
+      "phonetic": "/prəˈvaɪdɪŋ/",
+      "example_sentence": "We can eat outside, providing it does not rain.",
+      "example_translation": "只要不下雨，我们就可以在外面吃饭。"
+    },
+    "routinely": {
+      "meaning_zh": "adv. 常规地；例行地；经常地",
+      "phonetic": "/ruːˈtiːnli/",
+      "example_sentence": "The equipment is routinely checked for damage.",
+      "example_translation": "这些设备会接受例行检查，以确认有无损坏。"
+    },
+    "so-called": {
+      "meaning_zh": "adj. 所谓的；被称为……的",
+      "phonetic": "/ˌsəʊˈkɔːld/",
+      "example_sentence": "The so-called free service still requires a monthly payment.",
+      "example_translation": "这项所谓的免费服务仍然要求按月付费。"
+    },
+    "specialized": {
+      "meaning_zh": "adj. 专门的；专业化的（英式也写作 specialised）",
+      "phonetic": "/ˈspeʃəlaɪzd/",
+      "example_sentence": "This repair requires specialized tools.",
+      "example_translation": "这项维修需要专门的工具。"
+    },
+    "startup": {
+      "meaning_zh": "n. 初创企业；启动（也写作 start-up）",
+      "phonetic": "/ˈstɑːtʌp/",
+      "example_sentence": "The startup develops tools for language learners.",
+      "example_translation": "这家初创企业为语言学习者开发工具。"
+    },
+    "successively": {
+      "meaning_zh": "adv. 连续地；相继地",
+      "phonetic": "/səkˈsesɪvli/",
+      "example_sentence": "Three students read the same paragraph successively.",
+      "example_translation": "三位学生相继朗读了同一段文字。"
+    },
+    "tangled": {
+      "meaning_zh": "adj. 缠结的；纠缠不清的\nv. tangle 的过去式和过去分词",
+      "phonetic": "/ˈtæŋɡəld/",
+      "example_sentence": "The cables became tangled in my bag.",
+      "example_translation": "电线在我的包里缠到了一起。"
+    },
+    "telecommunications": {
+      "meaning_zh": "n. 电信；远程通信",
+      "phonetic": "/ˌtelikəmjuːnɪˈkeɪʃənz/",
+      "example_sentence": "Reliable telecommunications are essential for remote work.",
+      "example_translation": "可靠的电信服务对远程工作至关重要。"
+    },
+    "theatre": {
+      "meaning_zh": "n. 剧院；戏剧；手术室（美式拼写 theater）",
+      "phonetic": "/ˈθɪətə/",
+      "example_sentence": "We went to the theatre to see a new play.",
+      "example_translation": "我们去剧院看了一出新戏。"
+    },
+    "trade-off": {
+      "meaning_zh": "n. 权衡；取舍",
+      "phonetic": "/ˈtreɪdɒf/",
+      "example_sentence": "There is a trade-off between speed and accuracy.",
+      "example_translation": "速度和准确性之间存在取舍。"
+    },
+    "unethical": {
+      "meaning_zh": "adj. 不道德的；违反职业道德的",
+      "phonetic": "/ʌnˈeθɪkəl/",
+      "example_sentence": "Sharing private customer data without permission is unethical.",
+      "example_translation": "未经允许分享客户的私人数据是不道德的。"
+    },
+    "waggon": {
+      "meaning_zh": "n. 四轮货运马车；铁路货车（wagon 的另一种拼写）",
+      "phonetic": "/ˈwæɡən/",
+      "example_sentence": "The farmer loaded sacks of grain onto the waggon.",
+      "example_translation": "农民把一袋袋谷物装上了货运马车。"
+    },
+    "world-wide": {
+      "meaning_zh": "adj./adv. 全世界的；在全世界（通常写作 worldwide）",
+      "phonetic": "/ˌwɜːldˈwaɪd/",
+      "example_sentence": "The company offers world-wide delivery.",
+      "example_translation": "这家公司提供全球配送。"
+    },
+    "accept": {
+      "meaning_zh": "v. 接受；同意接纳",
+      "phonetic": "/əkˈsept/",
+      "example_sentence": "I am happy to accept your invitation.",
+      "example_translation": "我很高兴接受你的邀请。"
+    },
+    "except": {
+      "meaning_zh": "prep. 除……之外；不包括",
+      "phonetic": "/ɪkˈsept/",
+      "example_sentence": "Everyone arrived on time except Ben.",
+      "example_translation": "除了本以外，大家都准时到了。"
+    },
+    "affect": {
+      "meaning_zh": "v. 影响；使产生变化",
+      "phonetic": "/əˈfekt/",
+      "example_sentence": "Lack of sleep can affect your memory.",
+      "example_translation": "睡眠不足会影响记忆力。"
+    },
+    "effect": {
+      "meaning_zh": "n. 影响；效果；结果",
+      "phonetic": "/ɪˈfekt/",
+      "example_sentence": "The new rule had a positive effect on safety.",
+      "example_translation": "这项新规定对安全产生了积极影响。"
+    },
+    "advice": {
+      "meaning_zh": "n. 建议；忠告（不可数，不能说 an advice）",
+      "phonetic": "/ədˈvaɪs/",
+      "example_sentence": "She gave me some useful advice about interviews.",
+      "example_translation": "她给了我一些关于面试的实用建议。"
+    },
+    "advise": {
+      "meaning_zh": "v. 建议；劝告",
+      "phonetic": "/ədˈvaɪz/",
+      "example_sentence": "I advise you to check the address before leaving.",
+      "example_translation": "我建议你出发前核对地址。"
+    },
+    "borrow": {
+      "meaning_zh": "v. 借入；借用（borrow something from someone）",
+      "phonetic": "/ˈbɒrəʊ/",
+      "example_sentence": "Can I borrow a pen from you?",
+      "example_translation": "我可以向你借一支笔吗？"
+    },
+    "lend": {
+      "meaning_zh": "v. 借出；把……借给（lend someone something）",
+      "phonetic": "/lend/",
+      "example_sentence": "Could you lend me your umbrella until tomorrow?",
+      "example_translation": "你能把伞借给我用到明天吗？"
+    },
+    "bring": {
+      "meaning_zh": "v. 带来；拿来（移向说话者或指定地点）",
+      "phonetic": "/brɪŋ/",
+      "example_sentence": "Please bring your notebook to our next lesson.",
+      "example_translation": "下节课请把笔记本带来。"
+    },
+    "take": {
+      "meaning_zh": "v. 拿；带走；花费（时间）",
+      "phonetic": "/teɪk/",
+      "example_sentence": "Please take this letter to the office.",
+      "example_translation": "请把这封信带到办公室。"
+    },
+    "lose": {
+      "meaning_zh": "v. 丢失；失去；输掉",
+      "phonetic": "/luːz/",
+      "example_sentence": "Put your ticket in your bag so you do not lose it.",
+      "example_translation": "把票放进包里，以免弄丢。"
+    },
+    "loose": {
+      "meaning_zh": "adj. 松的；未固定的；宽松的",
+      "phonetic": "/luːs/",
+      "example_sentence": "One screw is loose, so the chair moves when I sit down.",
+      "example_translation": "有一颗螺丝松了，所以我坐下时椅子会晃。"
+    },
+    "quiet": {
+      "meaning_zh": "adj. 安静的；轻声的",
+      "phonetic": "/ˈkwaɪət/",
+      "example_sentence": "Please be quiet while the baby is sleeping.",
+      "example_translation": "宝宝睡觉时请保持安静。"
+    },
+    "quite": {
+      "meaning_zh": "adv. 相当；颇；完全（程度随语境变化）",
+      "phonetic": "/kwaɪt/",
+      "example_sentence": "The room is quite small, but it has plenty of light.",
+      "example_translation": "这个房间相当小，但光线充足。"
+    },
+    "price": {
+      "meaning_zh": "n. 价格；价钱",
+      "phonetic": "/praɪs/",
+      "example_sentence": "The price of this coat includes delivery.",
+      "example_translation": "这件外套的价格包含运费。"
+    },
+    "prize": {
+      "meaning_zh": "n. 奖；奖品；奖金",
+      "phonetic": "/praɪz/",
+      "example_sentence": "Our team won first prize in the science competition.",
+      "example_translation": "我们队在科学竞赛中获得了一等奖。"
+    },
+    "principal": {
+      "meaning_zh": "adj. 主要的；最重要的\nn. 校长；负责人",
+      "phonetic": "/ˈprɪnsəpəl/",
+      "example_sentence": "Our principal goal is to make the road safer.",
+      "example_translation": "我们的主要目标是让这条道路更安全。"
+    },
+    "principle": {
+      "meaning_zh": "n. 原则；准则；基本原理",
+      "phonetic": "/ˈprɪnsəpəl/",
+      "example_sentence": "Fairness is an important principle in our school.",
+      "example_translation": "公平是我们学校的一项重要原则。"
+    },
+    "personal": {
+      "meaning_zh": "adj. 个人的；私人的",
+      "phonetic": "/ˈpɜːsənəl/",
+      "example_sentence": "Please do not share my personal information online.",
+      "example_translation": "请不要在网上分享我的个人信息。"
+    },
+    "personnel": {
+      "meaning_zh": "n. 全体员工；工作人员",
+      "phonetic": "/ˌpɜːsənˈel/",
+      "example_sentence": "Only trained personnel may enter the laboratory.",
+      "example_translation": "只有受过培训的工作人员才能进入实验室。"
+    },
+    "weather": {
+      "meaning_zh": "n. 天气；气象状况",
+      "phonetic": "/ˈweðə/",
+      "example_sentence": "The weather may change before we reach the coast.",
+      "example_translation": "我们到达海岸之前，天气可能会变。"
+    },
+    "whether": {
+      "meaning_zh": "conj. 是否；不管……还是……",
+      "phonetic": "/ˈweðə/",
+      "example_sentence": "I have not decided whether to travel by train or bus.",
+      "example_translation": "我还没有决定坐火车还是乘公共汽车去。"
+    },
+    "later": {
+      "meaning_zh": "adv. 后来；以后\nadj. 较晚的；后来的",
+      "phonetic": "/ˈleɪtə/",
+      "example_sentence": "I will call you later this evening.",
+      "example_translation": "我今晚晚些时候给你打电话。"
+    },
+    "latter": {
+      "meaning_zh": "adj. 后者的；两者中后一个的",
+      "phonetic": "/ˈlætə/",
+      "example_sentence": "We can travel by bus or train; the latter option is faster.",
+      "example_translation": "我们可以乘公共汽车或火车；后一个选择更快。"
+    },
+    "compliment": {
+      "meaning_zh": "n. 赞美；称赞\nv. 赞美；称赞（compliment someone on something）",
+      "phonetic": "/ˈkɒmplɪmənt/",
+      "example_sentence": "He paid me a compliment on my presentation.",
+      "example_translation": "他称赞了我的展示。"
+    },
+    "complement": {
+      "meaning_zh": "v. 补充；使更完整；与……相配\nn. 补充物；相配的事物",
+      "phonetic": "/ˈkɒmplɪmənt/",
+      "example_sentence": "The fresh salad will complement the warm bread.",
+      "example_translation": "这份新鲜沙拉与热面包很相配。"
+    },
+    "economic": {
+      "meaning_zh": "adj. 经济的；与经济有关的",
+      "phonetic": "/ˌiːkəˈnɒmɪk/",
+      "example_sentence": "The report examines economic growth in small towns.",
+      "example_translation": "这份报告研究小城镇的经济增长。"
+    },
+    "economical": {
+      "meaning_zh": "adj. 节约的；省钱的；经济实惠的",
+      "phonetic": "/ˌiːkəˈnɒmɪkəl/",
+      "example_sentence": "This small car is economical to run.",
+      "example_translation": "这辆小车的使用成本很低。"
+    },
+    "sensible": {
+      "meaning_zh": "adj. 明智的；合情理的；切合实际的",
+      "phonetic": "/ˈsensəbəl/",
+      "example_sentence": "It is sensible to check the route before a long journey.",
+      "example_translation": "长途旅行前核对路线是明智的。"
+    },
+    "sensitive": {
+      "meaning_zh": "adj. 敏感的；易受影响的；需谨慎处理的",
+      "phonetic": "/ˈsensətɪv/",
+      "example_sentence": "My skin is sensitive to strong sunlight.",
+      "example_translation": "我的皮肤对强烈的阳光很敏感。"
+    },
+    "practice": {
+      "meaning_zh": "n. 练习；实践；惯例\nv. 练习（美式拼写，英式动词通常写作 practise）",
+      "phonetic": "/ˈpræktɪs/",
+      "example_sentence": "Regular practice helps you remember new words.",
+      "example_translation": "经常练习有助于记住新单词。"
+    },
+    "practise": {
+      "meaning_zh": "v. 练习；训练（英式拼写；名词写作 practice）",
+      "phonetic": "/ˈpræktɪs/",
+      "example_sentence": "We practise speaking English for ten minutes each day.",
+      "example_translation": "我们每天练习说英语十分钟。"
+    },
+    "stationary": {
+      "meaning_zh": "adj. 静止的；不移动的",
+      "phonetic": "/ˈsteɪʃənəri/",
+      "example_sentence": "The train remained stationary for several minutes.",
+      "example_translation": "火车停了几分钟没有移动。"
+    },
+    "stationery": {
+      "meaning_zh": "n. 文具；信纸（不可数）",
+      "phonetic": "/ˈsteɪʃənəri/",
+      "example_sentence": "The shop sells stationery for school and office use.",
+      "example_translation": "这家商店销售学校和办公室用的文具。"
+    },
+    "ensure": {
+      "meaning_zh": "v. 确保；保证（某事发生）",
+      "phonetic": "/ɪnˈʃɔː/",
+      "example_sentence": "Please ensure that every window is closed.",
+      "example_translation": "请确保每扇窗户都已关好。"
+    },
+    "assure": {
+      "meaning_zh": "v. 向……保证；使放心（assure someone that…）",
+      "phonetic": "/əˈʃɔː/",
+      "example_sentence": "I can assure you that your booking is confirmed.",
+      "example_translation": "我可以向你保证，你的预订已经确认。"
+    },
+    "raise": {
+      "meaning_zh": "v. 举起；提高；筹集；抚养（通常带宾语）",
+      "phonetic": "/reɪz/",
+      "example_sentence": "Please raise your hand if you have a question.",
+      "example_translation": "如果有问题，请举手。"
+    },
+    "rise": {
+      "meaning_zh": "v. 上升；升起；增加（通常不带宾语）\nn. 上升；增长",
+      "phonetic": "/raɪz/",
+      "example_sentence": "Warm air will rise above the cooler air.",
+      "example_translation": "暖空气会升到较冷空气的上方。"
+    },
+    "remember": {
+      "meaning_zh": "v. 记得；记住（remember to do 记得去做；remember doing 记得做过）",
+      "phonetic": "/rɪˈmembə/",
+      "example_sentence": "Please remember to save your work before closing the file.",
+      "example_translation": "关闭文件之前，请记得保存你的工作。"
+    },
+    "remind": {
+      "meaning_zh": "v. 提醒；使想起（remind someone to do；remind someone of something）",
+      "phonetic": "/rɪˈmaɪnd/",
+      "example_sentence": "Could you remind me to buy some milk?",
+      "example_translation": "你能提醒我买些牛奶吗？"
+    },
+    "s": {
+      "meaning_zh": "n. 英语字母 S",
+      "phonetic": "/es/",
+      "example_sentence": "The word sun begins with the letter S.",
+      "example_translation": "sun 这个词以字母 S 开头。"
+    },
+    "c": {
+      "meaning_zh": "n. 英语字母 C；C 语言",
+      "phonetic": "/siː/",
+      "example_sentence": "The letter C comes before D in the alphabet.",
+      "example_translation": "字母表中，C 排在 D 前面。"
+    },
+    "b": {
+      "meaning_zh": "n. 英语字母 B",
+      "phonetic": "/biː/",
+      "example_sentence": "Please write a capital B on the first line.",
+      "example_translation": "请在第一行写一个大写字母 B。"
+    },
+    "mac": {
+      "meaning_zh": "n. Mac 电脑；轻便雨衣（英式口语）",
+      "phonetic": "/mæk/",
+      "example_sentence": "I use a Mac to edit my videos.",
+      "example_translation": "我用 Mac 电脑剪辑视频。"
+    },
+    "identification": {
+      "meaning_zh": "n. 身份证明；识别；确认身份",
+      "phonetic": "/aɪˌdentɪfɪˈkeɪʃən/",
+      "example_sentence": "Please bring some identification when you collect the parcel.",
+      "example_translation": "领取包裹时，请带上身份证明。"
+    },
+    "changing": {
+      "meaning_zh": "adj. 变化中的\nv. 改变；变化（change 的现在分词）",
+      "phonetic": "/ˈtʃeɪndʒɪŋ/",
+      "example_sentence": "We need to adapt to changing conditions.",
+      "example_translation": "我们需要适应不断变化的情况。"
+    },
+    "passing": {
+      "meaning_zh": "adj. 短暂的；经过的\nv. 经过；传递（pass 的现在分词）",
+      "phonetic": "/ˈpɑːsɪŋ/",
+      "example_sentence": "I waved to a passing cyclist.",
+      "example_translation": "我向一位路过的骑车人挥了挥手。"
+    },
+    "duplicate": {
+      "meaning_zh": "v. 复制；重复\nn. 副本；复制品（名词读 /ˈdjuːplɪkət/）",
+      "phonetic": "/ˈdjuːplɪkeɪt/",
+      "example_sentence": "Please do not duplicate work that another team has already done.",
+      "example_translation": "请不要重复另一个团队已经完成的工作。"
+    },
+    "database": {
+      "meaning_zh": "n. 数据库；有组织的数据集合",
+      "phonetic": "/ˈdeɪtəbeɪs/",
+      "example_sentence": "The library keeps a database of all its books.",
+      "example_translation": "图书馆用数据库记录全部藏书。"
+    },
+    "capability": {
+      "meaning_zh": "n. 能力；才能；功能",
+      "phonetic": "/ˌkeɪpəˈbɪləti/",
+      "example_sentence": "The new camera has the capability to record clear video at night.",
+      "example_translation": "这台新相机具备在夜间录制清晰视频的能力。"
+    },
+    "calculation": {
+      "meaning_zh": "n. 计算；计算结果；估算",
+      "phonetic": "/ˌkælkjəˈleɪʃən/",
+      "example_sentence": "Please check your calculation before entering the total.",
+      "example_translation": "输入总数之前，请检查你的计算。"
+    },
+    "testing": {
+      "meaning_zh": "n. 测试；检验\nadj. 艰难的；考验人的\nv. 测试（test 的现在分词）",
+      "phonetic": "/ˈtestɪŋ/",
+      "example_sentence": "The new app is ready for testing.",
+      "example_translation": "这款新应用已准备好接受测试。"
+    },
+    "automatically": {
+      "meaning_zh": "adv. 自动地；不假思索地",
+      "phonetic": "/ˌɔːtəˈmætɪkli/",
+      "example_sentence": "The document is saved automatically every minute.",
+      "example_translation": "文档每分钟自动保存一次。"
+    },
+    "graph": {
+      "meaning_zh": "n. 图表；曲线图\nv. 用图表表示",
+      "phonetic": "/ɡrɑːf/",
+      "example_sentence": "The graph shows how the temperature changed during the day.",
+      "example_translation": "这张图表显示了一天内气温的变化。"
+    },
+    "reduced": {
+      "meaning_zh": "adj. 减少的；降低的\nv. 减少；降低（reduce 的过去式和过去分词）",
+      "phonetic": "/rɪˈdjuːst/",
+      "example_sentence": "Students can buy tickets at a reduced price.",
+      "example_translation": "学生可以用优惠价购票。"
+    },
+    "extension": {
+      "meaning_zh": "n. 延伸；扩展；延期；分机号码",
+      "phonetic": "/ɪkˈstenʃən/",
+      "example_sentence": "We asked for an extension to the deadline.",
+      "example_translation": "我们请求延长截止期限。"
+    },
+    "browser": {
+      "meaning_zh": "n. 浏览器；浏览者",
+      "phonetic": "/ˈbraʊzə/",
+      "example_sentence": "Open the link in your browser.",
+      "example_translation": "请在浏览器中打开这个链接。"
+    },
+    "considering": {
+      "meaning_zh": "prep. 考虑到；鉴于\nv. 考虑（consider 的现在分词）",
+      "phonetic": "/kənˈsɪdərɪŋ/",
+      "example_sentence": "Considering the weather, we made good progress.",
+      "example_translation": "考虑到天气情况，我们进展得还不错。"
+    },
+    "listing": {
+      "meaning_zh": "n. 列表；名录；列出的条目\nv. 列出（list 的现在分词）",
+      "phonetic": "/ˈlɪstɪŋ/",
+      "example_sentence": "The website has a listing of local events.",
+      "example_translation": "这个网站列有当地活动的名录。"
+    },
+    "orchard": {
+      "meaning_zh": "n. 果园",
+      "phonetic": "/ˈɔːtʃəd/",
+      "example_sentence": "The farmer planted apple trees in the orchard.",
+      "example_translation": "这位农民在果园里种了苹果树。"
+    }
+  }
+}

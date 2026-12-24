@@ -33,7 +33,7 @@ export function UiCard({
 
   return (
     <div
-      className={`ui-card min-w-0 border border-ui-black rounded-2xl ${
+      className={`ui-card min-w-0 border border-ui-black ${
         shadow === "none" ? "" : `shadow-${shadow}`
       } ${bgMap[color]} ${hover ? "motion-surface " : ""} ${className}`}
     >
@@ -60,14 +60,14 @@ export function UiButton({
   };
 
   const sizeClasses = {
-    sm: "px-3 py-1 text-sm",
-    md: "px-4 py-2 text-base",
-    lg: "px-6 py-3 text-lg",
+    sm: "min-h-[34px] px-3 py-1.5 text-sm",
+    md: "min-h-[40px] px-4 py-2 text-sm",
+    lg: "min-h-[46px] px-6 py-2.5 text-base",
   };
 
   return (
     <button
-      className={`ui-button ui-button--${variant} motion-interactive inline-flex items-center justify-center rounded-lg border font-semibold tracking-normal shadow-soft-sm disabled:opacity-50 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`ui-button ui-button--${variant} motion-interactive inline-flex items-center justify-center border font-semibold tracking-normal shadow-soft-sm disabled:opacity-50 disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     >
       {children}
@@ -78,7 +78,7 @@ export function UiButton({
 export function UiInput({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={`ui-input min-w-0 w-full rounded-xl border border-ui-black bg-white px-4 py-3 font-medium text-ui-black placeholder:text-ui-black/40 outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
+      className={`ui-input min-w-0 w-full min-h-[42px] border border-ui-black bg-white px-3.5 py-2.5 font-medium text-ui-black placeholder:text-ui-black/50 outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
       {...props}
     />
   );
@@ -87,7 +87,7 @@ export function UiInput({ className = "", ...props }: InputHTMLAttributes<HTMLIn
 export function UiTextarea({ className = "", ...props }: InputHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
-      className={`ui-input min-w-0 w-full min-h-[120px] rounded-xl border border-ui-black bg-white px-4 py-3 font-medium text-ui-black placeholder:text-ui-black/40 outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
+      className={`ui-input min-w-0 w-full min-h-[112px] border border-ui-black bg-white px-3.5 py-2.5 font-medium text-ui-black placeholder:text-ui-black/50 outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
       {...props}
     />
   );
@@ -96,7 +96,7 @@ export function UiTextarea({ className = "", ...props }: InputHTMLAttributes<HTM
 export function UiSelect({ className = "", children, ...props }: InputHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={`ui-input min-w-0 w-full rounded-xl border border-ui-black bg-white px-4 py-3 font-medium text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
+      className={`ui-input min-w-0 w-full min-h-[42px] border border-ui-black bg-white px-3.5 py-2.5 font-medium text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm ${className}`}
       {...props}
     >
       {children}
@@ -125,8 +125,8 @@ export function UiBadge({
 
   return (
     <span
-      className={`ui-badge inline-block rounded-full border border-ui-black px-2 py-0.5 font-semibold text-xs tracking-wide shadow-soft-sm ${colorMap[color]} ${className}`}
-      style={{ transform: `rotate(${rotate}deg)` }}
+      className={`ui-badge inline-block border border-ui-black px-2 py-0.5 font-semibold text-xs tracking-wide shadow-soft-sm ${colorMap[color]} ${className}`}
+      style={{ transform: rotate ? `rotate(${rotate}deg)` : undefined }}
     >
       {children}
     </span>
@@ -135,7 +135,7 @@ export function UiBadge({
 
 export function UiLabel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`font-semibold text-xs tracking-wide text-ui-black/70 ${className}`}>
+    <span className={`font-semibold text-[11px] tracking-[0.1em] text-ui-black/70 ${className}`}>
       {children}
     </span>
   );

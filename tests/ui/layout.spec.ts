@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, ready, navigate, evidence } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 for (const width of [320, 375, 618, 1280]) {
   test(`${width}px 内容加载后可读，页面不横向溢出，热力图末端可访问`, async ({ page }, info) => {
     test.setTimeout(60_000);

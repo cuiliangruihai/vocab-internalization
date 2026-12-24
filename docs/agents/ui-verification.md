@@ -1,6 +1,6 @@
 # UI 验收
 
-修改页面、共享控件、主题或动效时读取本文件。整体视觉方向以 `docs/design/visual-direction-interview.md` 为准；样式职责见 `docs/ARCHITECTURE.md`。
+修改页面、共享控件、主题或动效时读取本文件。整体测试分层、快速门禁与产物清理见[测试与质量门禁指南](testing.md)；整体视觉方向以 `docs/design/visual-direction-interview.md` 为准；样式职责见 `docs/ARCHITECTURE.md`。
 
 ## 运行
 
@@ -18,7 +18,7 @@
 
 验收 Zen 中的浏览器扩展时，按 [浏览器扩展验收](browser-extension-verification.md) 操作。
 
-QA 从新建数据库和虚构词条启动，覆盖 0、72、84 分和长列表。自动 Playwright 与手动 QA 每次各自使用 `work/ui-qa/runs/<run-id>/data`；数据库、环境设置、词表、视频、发音、音频和试卷目录全部隔离，不复制用户数据库。运行目录保留到人工清理，已有数据库不会被自动重置。`/__qa__/manifest` 只存在于 QA 服务，用于确认场景和运行路径。
+QA 从新建数据库和虚构词条启动，覆盖 0、72、84 分和长列表。自动 Playwright 与手动 QA 每次各自使用 `work/ui-qa/runs/<run-id>/data`；数据库、环境设置、词表、视频、发音、音频和试卷目录全部隔离，不复制用户数据库。运行目录保留到人工清理（可通过 `npm run test:prune -- --dry-run` 预览并安全清理旧运行，且自动保护活跃租约与用户数据），已有数据库不会被自动重置。`/__qa__/manifest` 只存在于 QA 服务，用于确认场景和运行路径。
 
 ## 检查范围
 

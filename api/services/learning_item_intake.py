@@ -13,6 +13,7 @@ from api.schemas import ItemCreate
 from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services import inflections
+from api.services import offline_dictionary
 from api.services.learning_item_merge import canonicalize_owned_entries, merge_group
 from api.utils import normalize_term, parse_item_phonetic_parts, parse_phonetic_parts, row_to_dict
 
@@ -52,7 +53,8 @@ def _lookup_wordbook_meaning(conn: sqlite3.Connection, text: str, item_type: str
     ).fetchall()
     book_row = next((row for row in rows if not items_service.meaning_is_missing(row["meaning_zh"])), None)
     if not book_row:
-        return None
+        entry = offline_dictionary.lookup(normalized_text)
+        return agent_service.normalize_lookup_result(normalized_text, {**entry, "item_type": item_type}) if entry else None
     data = dict(book_row)
     data["phonetic_parts"] = parse_phonetic_parts(data.get("phonetic_parts"))
     return agent_service.normalize_lookup_result(
@@ -155,6 +157,21 @@ class SQLiteIntakePersistence:
             return inflections.cached_resolution(self._connection, text, sentence, meaning, user_id, intake_context)
         with connect(self.db_path) as conn:
             return inflections.cached_resolution(conn, text, sentence, meaning, user_id, intake_context)
+
+    def cached_word_judgment(self, text: str, user_id: str | None) -> inflections.FormResolution | None:
+        """Reuse a word-level judgment so a new sentence does not cost a provider call."""
+        if self._connection is not None:
+            return inflections.cached_judgment(self._connection, text, user_id)
+        with connect(self.db_path) as conn:
+            return inflections.cached_judgment(conn, text, user_id)
+
+    def save_word_judgment(self, text: str, user_id: str | None, resolution: inflections.FormResolution) -> None:
+        if self._connection is not None:
+            inflections.save_judgment(self._connection, text, user_id, resolution)
+            self._connection.commit()
+            return
+        with connect(self.db_path) as conn:
+            inflections.save_judgment(conn, text, user_id, resolution)
 
     def persist(
         self,
@@ -549,9 +566,14 @@ def intake_learning_item(
             "source_type": source_type, "learning_set": asdict(learning_set) if learning_set else None,
             "payload": payload.model_dump(),
         })
-    form_resolution = form_resolution or inflections.resolve_form(
-        text, payload.item_type, sentence, payload.meaning_zh, judgment_adapter=judgment_adapter, load_env=load_env,
-    )
+    if form_resolution is None and not retry_form_resolution and payload.item_type == "word":
+        form_resolution = adapter.cached_word_judgment(text, user_id)
+    if form_resolution is None:
+        form_resolution = inflections.resolve_form(
+            text, payload.item_type, sentence, payload.meaning_zh, judgment_adapter=judgment_adapter, load_env=load_env,
+        )
+        if payload.item_type == "word":
+            adapter.save_word_judgment(text, user_id, form_resolution)
     base = form_resolution.base if form_resolution.resolved else text
     normalized_payload = payload.model_copy(update={"text": base})
     existing = adapter.find(base, user_id)

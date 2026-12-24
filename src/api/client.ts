@@ -22,9 +22,26 @@ type ApiRequestInit = RequestInit & {
   offlineCourseAccountId?: string | null;
 };
 
+function createRequestAbortController(timeoutMs: number, externalSignal?: AbortSignal | null) {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      window.clearTimeout(timeoutId);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    },
+  };
+}
+
 export async function request<T>(path: string, options: ApiRequestInit = {}): Promise<T> {
   checkDesktopNetwork(path, options.method);
-  const { timeoutMs = REQUEST_TIMEOUT_MS, offlinePracticeTask, offlineCourseTask, offlineCourseSnapshot, offlineCourseAccountId, ...fetchOptions } = options;
+  const { timeoutMs = REQUEST_TIMEOUT_MS, offlinePracticeTask, offlineCourseTask, offlineCourseSnapshot, offlineCourseAccountId, signal: externalSignal, ...fetchOptions } = options;
   const isCoursePracticeSessionRequest = path === "/learning/course-tasks/practice"
     && (fetchOptions.method || "GET").toUpperCase() === "POST";
   const courseCacheAccountId = isCoursePracticeSessionRequest ? getSyncSession()?.user.id ?? null : undefined;
@@ -33,13 +50,12 @@ export async function request<T>(path: string, options: ApiRequestInit = {}): Pr
     : undefined;
   const requestPath = offlinePracticeTask ? await resolvePwaPracticePath(path) : path;
   let response: Response;
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+  const abortControl = createRequestAbortController(timeoutMs, externalSignal);
   try {
     response = await fetch(`${API}${requestPath}`, {
       headers: { "Content-Type": "application/json" },
       ...fetchOptions,
-      signal: controller.signal,
+      signal: abortControl.signal,
     });
   } catch (error) {
     const practicePost = fetchOptions.method?.toUpperCase() === "POST" && Boolean(offlinePracticeTask);
@@ -64,11 +80,12 @@ export async function request<T>(path: string, options: ApiRequestInit = {}): Pr
       ) as T;
     }
     if (error instanceof DOMException && error.name === "AbortError") {
+      if (externalSignal?.aborted) throw error;
       throw new Error("请求超时，请稍后重试");
     }
     throw new Error(window.vocabDesktop ? "本地学习服务暂不可用，请重启应用" : "无法连接后端服务，请确认项目正在运行");
   } finally {
-    window.clearTimeout(timeoutId);
+    abortControl.cleanup();
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -93,23 +110,23 @@ export async function request<T>(path: string, options: ApiRequestInit = {}): Pr
 
 export async function requestBlob(path: string, options: ApiRequestInit = {}): Promise<Blob> {
   checkDesktopNetwork(path, options.method);
-  const controller = new AbortController();
-  const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
-  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+  const { timeoutMs = REQUEST_TIMEOUT_MS, signal: externalSignal, ...fetchOptions } = options;
+  const abortControl = createRequestAbortController(timeoutMs, externalSignal);
   let response: Response;
   try {
     response = await fetch(`${API}${path}`, {
       headers: { "Content-Type": "application/json" },
       ...fetchOptions,
-      signal: controller.signal,
+      signal: abortControl.signal,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
+      if (externalSignal?.aborted) throw error;
       throw new Error("请求超时，请稍后重试");
     }
     throw new Error(window.vocabDesktop ? "本地学习服务暂不可用，请重启应用" : "无法连接后端服务，请确认项目正在运行");
   } finally {
-    window.clearTimeout(timeoutId);
+    abortControl.cleanup();
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

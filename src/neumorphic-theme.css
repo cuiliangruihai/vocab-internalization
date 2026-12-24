@@ -4,26 +4,50 @@
   --neo-surface: #f2ece2;
   --neo-surface-soft: #e9e1d5;
   --neo-ink: #493f37;
-  --neo-muted: #776c62;
+  --neo-muted: #6c6157;
   --neo-line: #d8cdbf;
   --neo-accent: #a8583f;
   --neo-accent-dark: #7e402f;
   --neo-accent-soft: #ead8ca;
+  --neo-on-accent: #fff9f3;
+  --neo-on-accent-muted: rgb(255 249 243 / 0.84);
   --neo-shadow-light: #fffaf2;
   --neo-shadow-dark: #d0c5b7;
   --neo-shadow-raised: 5px 5px 12px var(--neo-shadow-dark), -5px -5px 12px var(--neo-shadow-light);
   --neo-shadow-subtle: 3px 3px 8px var(--neo-shadow-dark), -3px -3px 8px var(--neo-shadow-light);
   --neo-shadow-inset: inset 3px 3px 8px var(--neo-shadow-dark), inset -3px -3px 8px var(--neo-shadow-light);
+
+  /* Map canonical Editorial tokens so all shared components inherit warm linen cleanly */
+  --ed-canvas: var(--neo-canvas);
+  --ed-paper: var(--neo-surface);
+  --ed-paper-tinted: var(--neo-surface-soft);
+  --ed-paper-hover: var(--neo-accent-soft);
+  --ed-paper-shadow: var(--neo-shadow-raised);
+  --ed-ink: var(--neo-ink);
+  --ed-ink-secondary: #5c5147;
+  --ed-muted: var(--neo-muted);
+  --ed-subtle: #786c61;
+  --ed-faint: #b3a799;
+  --ed-rule-strong: var(--neo-accent-dark);
+  --ed-rule: var(--neo-line);
+  --ed-rule-subtle: #e2d8cb;
+  --ed-correct-ink: #246f61;
+  --ed-correct-wash: #dff0ec;
+  --ed-error-ink: #a33b32;
+  --ed-error-wash: #f4dfd9;
+  --ed-error-border: #c1645c;
+
   --studio-canvas: var(--neo-canvas);
   --studio-surface: var(--neo-surface);
   --studio-soft-surface: var(--neo-surface-soft);
   --studio-ink: var(--neo-ink);
   --studio-muted: var(--neo-muted);
   --studio-line: var(--neo-line);
+  --studio-border-ink: var(--neo-accent-dark);
   --studio-green: var(--neo-accent);
   --studio-green-dark: var(--neo-accent-dark);
   --studio-soft-green: var(--neo-accent-soft);
-  --studio-accent-ink: #fffaf2;
+  --studio-accent-ink: var(--neo-on-accent);
   --studio-danger: #a33b32;
   --studio-danger-soft: #f4dfd9;
   --studio-warning: #80521f;
@@ -38,6 +62,16 @@
   --studio-heatmap-2: #c59b85;
   --studio-heatmap-3: #b9765c;
   --studio-heatmap-4: var(--neo-accent);
+
+  --studio-radius-control: 12px;
+  --studio-radius-card: 18px;
+  --studio-radius-feature: 22px;
+  --studio-radius-pill: 999px;
+  --studio-radius-cell: 3px;
+  --studio-shadow-card: var(--neo-shadow-raised);
+  --studio-shadow-subtle: var(--neo-shadow-subtle);
+  --studio-shadow-elevated: 10px 10px 24px var(--neo-shadow-dark), -8px -8px 20px var(--neo-shadow-light);
+
   --ui-canvas-rgb: 238 231 219;
   --ui-ink-rgb: 73 63 55;
   --ui-accent-rgb: 168 88 63;
@@ -68,10 +102,11 @@
 
 :root[data-theme="neumorphic"] [class~="bg-ui-accent"] {
   background-color: var(--neo-accent) !important;
+  color: var(--neo-on-accent) !important;
 }
 
 :root[data-theme="neumorphic"] [class~="bg-ui-black/60"] {
-  background-color: rgb(73 63 55 / .58) !important;
+  background-color: rgb(73 63 55 / 0.56) !important;
 }
 
 :root[data-theme="neumorphic"] [class~="text-ui-black"] {
@@ -94,39 +129,16 @@
   accent-color: var(--neo-accent) !important;
 }
 
-:root[data-theme="neumorphic"] [class~="shadow-soft-sm"],
-:root[data-theme="neumorphic"] [class~="shadow-soft"],
-:root[data-theme="neumorphic"] [class~="shadow-soft-md"],
-:root[data-theme="neumorphic"] [class~="shadow-soft-lg"] {
-  box-shadow: var(--neo-shadow-subtle) !important;
-}
-
 :root[data-theme="neumorphic"] .studio-root {
-  --studio-canvas: var(--neo-canvas);
-  --studio-surface: var(--neo-surface);
-  --studio-ink: var(--neo-ink);
-  --studio-muted: var(--neo-muted);
-  --studio-line: var(--neo-line);
-  --studio-green: var(--neo-accent);
-  --studio-green-dark: var(--neo-accent-dark);
-  --studio-soft-green: var(--neo-accent-soft);
-  --studio-radius-control: 12px;
-  --studio-radius-card: 18px;
-  --studio-radius-feature: 22px;
-  --studio-shadow-card: var(--neo-shadow-raised);
   background: var(--neo-canvas) !important;
   color: var(--neo-ink) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root :is(.bg-white, .studio-sidebar, .studio-topbar, .studio-more-panel, .studio-mobile-nav) {
+:root[data-theme="neumorphic"] .studio-root :is(.studio-sidebar, .studio-topbar, .studio-more-panel, .studio-mobile-nav) {
   background-color: var(--neo-surface) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .bg-ui-muted {
-  background-color: var(--neo-surface-soft) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root :is(.bg-ui-secondary, .studio-learning-plan label:has(input:checked), .studio-mode-card--mixed, .studio-items-row:hover, .studio-nav-item--sidebar.is-active, .studio-nav-item--sidebar:hover) {
+:root[data-theme="neumorphic"] .studio-root :is(.studio-nav-item--sidebar.is-active, .studio-nav-item--sidebar:hover, .studio-mode-card--mixed, .studio-items-row:hover) {
   background-color: var(--neo-accent-soft) !important;
 }
 
@@ -139,22 +151,14 @@
 }
 
 :root[data-theme="neumorphic"] .studio-root :is(
+  .ui-card,
   .studio-lookup-panel,
   .studio-mode-card,
   .studio-explore-panel,
   .studio-learning-overview,
   .studio-learning-metrics,
-  .studio-learning-metric,
-  .stats-hero,
   .studio-exam-library article,
   .studio-items-row,
-  .agent-shell,
-  .detail-main,
-  .side-panel,
-  .wordcard,
-  .review-horizon > div,
-  .weak-item-row,
-  .result-list > div,
   .studio-deck-composition,
   .studio-deck-library-mobile,
   .studio-deck-mobile-card,
@@ -170,142 +174,174 @@
   .practice-panel,
   .practice-answer-option,
   .practice-wordbook-note,
-  .deck-library,
-  .deck-composer,
-  .deck-row,
-  .deck-node,
-  .deck-preview,
-  .deck-create-modal,
   .deck-path-canvas,
   .deck-graph-stage,
   .deck-loose-node,
   .deck-tree-union,
   .deck-tree-intersection,
   .deck-expression-leaf,
-  .stats-insights > div,
-  .stats-grid > div,
   .video-library-panel,
   .video-player-card,
   .video-transcript-panel,
   .video-first-import,
-  .video-learning-stats > div,
-  .video-learning-next,
+  .video-learning-stats,
   .video-transcript-sentence.is-active,
-  .video-sentence-transport button
+  .video-sentence-transport button,
+  .daily-practice-chart
 ) {
   border-color: var(--neo-line) !important;
   background-color: var(--neo-surface) !important;
   box-shadow: var(--neo-shadow-raised) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root :is(.studio-brand-mark, .studio-progress-ring > div) {
+/* Fix P0 contrast on brand mark (light cream glyph on dark terracotta badge) */
+:root[data-theme="neumorphic"] .studio-root :is(.studio-brand-mark, .studio-mobile-brand) {
   background: var(--neo-accent-dark) !important;
+  color: var(--neo-on-accent) !important;
+  box-shadow: var(--neo-shadow-subtle);
 }
 
-:root[data-theme="neumorphic"] .studio-root :is(.studio-today-panel, .studio-learning-progress, .stats-hero-panel) {
+:root[data-theme="neumorphic"] .studio-root .studio-brand-mark .studio-letter-brand,
+:root[data-theme="neumorphic"] .studio-root .studio-mobile-brand .studio-letter-brand {
+  color: var(--neo-on-accent) !important;
+}
+
+/* Fix P0 contrast on terracotta Today hero card: crisp cream primary & secondary ink */
+:root[data-theme="neumorphic"] .studio-root :is(.studio-today-panel, .studio-learning-progress) {
   background: linear-gradient(145deg, #a95b43, #8d4934) !important;
+  border-color: transparent !important;
+  color: var(--neo-on-accent) !important;
   box-shadow: var(--neo-shadow-raised) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .deck-result-node {
-  border-color: var(--neo-accent-dark) !important;
-  background: var(--neo-accent-dark) !important;
-  box-shadow: var(--neo-shadow-raised) !important;
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel :is(
+  h2,
+  strong,
+  .studio-due-number,
+  .studio-today-overline,
+  .studio-today-overline span,
+  .studio-today-completion,
+  .studio-today-completion strong,
+  .studio-today-metrics strong,
+  .studio-home-error
+) {
+  color: var(--neo-on-accent) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .stats-insights {
-  gap: 12px;
-  overflow: visible;
-  background: transparent !important;
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel :is(p, small, .studio-today-metrics span, .studio-today-completion small, .ed-axis) {
+  color: var(--neo-on-accent-muted) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .stats-insights > div {
-  border-radius: 16px;
-  color: var(--neo-ink);
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel .studio-today-metrics {
+  border-top-color: rgb(255 249 243 / 0.22) !important;
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel .ed-fold-bed {
+  background: rgb(255 249 243 / 0.22);
+  border-bottom-color: rgb(255 249 243 / 0.35);
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel .ed-fold-ink {
+  background: var(--neo-on-accent);
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel .ed-fold-rule i {
+  background: rgb(255 249 243 / 0.45);
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-today-panel .ed-fold-rule i[data-major="true"] {
+  background: var(--neo-on-accent);
+}
+
+:root[data-theme="neumorphic"] .studio-root .studio-primary-action {
+  border-color: rgb(255 249 243 / 0.32) !important;
+  background: var(--neo-surface) !important;
+  color: var(--neo-accent-dark) !important;
+  box-shadow: 0 6px 16px rgba(58, 28, 18, 0.22) !important;
+}
+
+/* Fix StatsBoard & LearningPlan warm linen integration */
+:root[data-theme="neumorphic"] .studio-root .lp-collection-section {
+  background: var(--neo-surface) !important;
+  border-color: var(--neo-line) !important;
+  border-radius: var(--studio-radius-card);
+  padding: 0 22px 22px;
+  box-shadow: var(--neo-shadow-raised);
+}
+
+:root[data-theme="neumorphic"] .studio-root .lp-book-select select {
+  background: var(--neo-surface-soft) !important;
+  border: 1px solid var(--neo-line) !important;
+  border-radius: var(--studio-radius-control) !important;
+  padding: 6px 32px 6px 12px !important;
+  box-shadow: var(--neo-shadow-inset) !important;
+  color: var(--neo-ink) !important;
 }
 
 :root[data-theme="neumorphic"] .studio-root .deck-graph-stage {
   background:
-    linear-gradient(rgb(157 76 52 / .05) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(157 76 52 / .05) 1px, transparent 1px),
+    linear-gradient(rgb(157 76 52 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(157 76 52 / 0.05) 1px, transparent 1px),
     var(--neo-surface) !important;
   background-size: 22px 22px !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .deck-node .node-index,
-:root[data-theme="neumorphic"] .studio-root .deck-path-node .node-index {
-  color: var(--neo-accent) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root .studio-primary-action {
-  border-color: var(--neo-line) !important;
-  background: var(--neo-surface) !important;
-  color: var(--neo-accent-dark) !important;
-  box-shadow: var(--neo-shadow-subtle) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root :is(.studio-sidebar-add, .studio-topbar-add, .studio-nav-item--more, .reading-primary, .video-upload-button, .video-first-import > button, .video-learning-next > button, .video-subtitle-import, .video-transcript-empty > button) {
-  border-color: var(--neo-line) !important;
-  background: var(--neo-accent-soft) !important;
-  color: var(--neo-accent-dark) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root :is(.studio-learning-progress-track--quiet span, .video-player-progress > i b) {
-  background: var(--neo-accent) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root :is(.studio-lookup-icon, .studio-explore-mark, .video-library-thumb, .video-next-icon, .video-first-icon) {
+:root[data-theme="neumorphic"] .studio-root :is(
+  .studio-sidebar-add,
+  .studio-topbar-add,
+  .studio-nav-item--more,
+  .reading-primary,
+  .video-upload-button,
+  .video-first-import > button,
+  .video-subtitle-import,
+  .video-transcript-empty > button
+) {
   border-color: var(--neo-line) !important;
   background: var(--neo-accent-soft) !important;
   color: var(--neo-accent-dark) !important;
   box-shadow: var(--neo-shadow-subtle);
 }
 
-:root[data-theme="neumorphic"] .studio-root :is(button, input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+:root[data-theme="neumorphic"] .studio-root :is(.studio-lookup-icon, .studio-explore-mark, .video-library-thumb, .video-first-icon) {
   border-color: var(--neo-line) !important;
+  background: var(--neo-accent-soft) !important;
+  color: var(--neo-accent-dark) !important;
+  box-shadow: var(--neo-shadow-subtle);
 }
 
 :root[data-theme="neumorphic"] .studio-root input:not([type="checkbox"]):not([type="radio"]),
 :root[data-theme="neumorphic"] .studio-root select,
 :root[data-theme="neumorphic"] .studio-root textarea {
   background-color: var(--neo-surface) !important;
+  border-color: var(--neo-line) !important;
   color: var(--neo-ink) !important;
   box-shadow: var(--neo-shadow-inset) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root input::placeholder,
-:root[data-theme="neumorphic"] .studio-root textarea::placeholder {
-  color: var(--neo-muted) !important;
-  opacity: .78;
+:root[data-theme="neumorphic"] .studio-root .studio-lookup-form {
+  background: var(--neo-surface-soft);
+  border-color: var(--neo-line);
+  box-shadow: var(--neo-shadow-inset);
 }
 
-:root[data-theme="neumorphic"] .studio-root .cloze-sentence input:not([type="radio"]):not([type="checkbox"]) {
-  background: transparent !important;
-  box-shadow: none !important;
+:root[data-theme="neumorphic"] .studio-root .studio-lookup-form:focus-within {
+  border-color: var(--neo-accent);
 }
 
+:root[data-theme="neumorphic"] .studio-root .cloze-sentence input:not([type="radio"]):not([type="checkbox"]),
 :root[data-theme="neumorphic"] .studio-root :is(.studio-lookup-form input, .video-transcript-search input) {
+  border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
 :root[data-theme="neumorphic"] .studio-root :is(button, input, select, textarea, [tabindex]):focus-visible {
-  outline-color: var(--neo-accent) !important;
+  outline: 2px solid var(--neo-accent) !important;
+  outline-offset: 2px;
 }
 
-:root[data-theme="neumorphic"] .studio-root button:not(:disabled):hover {
-  border-color: var(--neo-accent) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root .studio-nav-item--sidebar.is-active::after {
-  background: var(--neo-accent) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root .studio-learning-metric {
-  background: var(--neo-accent-soft) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root .video-library-item.is-active {
+:root[data-theme="neumorphic"] .studio-root .video-library-item.is-active,
+:root[data-theme="neumorphic"] .studio-root .video-transcript-sentence.is-active {
   border-color: var(--neo-accent) !important;
   background: var(--neo-accent-soft) !important;
 }
@@ -316,27 +352,21 @@
   color: var(--neo-accent-dark) !important;
 }
 
-:root[data-theme="neumorphic"] .studio-root .video-transcript-sentence.is-active {
-  background: var(--neo-accent-soft) !important;
+:root[data-theme="neumorphic"] .word-card-modal-backdrop {
+  background: rgb(73 63 55 / 0.48) !important;
+  backdrop-filter: blur(4px);
 }
 
 :root[data-theme="neumorphic"] :is(.word-card-modal, .reader-summary > div) {
   border-color: var(--neo-line) !important;
   background: var(--neo-surface) !important;
-  box-shadow: var(--neo-shadow-raised) !important;
+  box-shadow: var(--neo-shadow-elevated) !important;
   color: var(--neo-ink);
 }
 
 :root[data-theme="neumorphic"] .word-card-modal-footer {
   border-color: var(--neo-line) !important;
   background: var(--neo-surface) !important;
-}
-
-:root[data-theme="neumorphic"] .studio-root :is(.wordcard-audio-btn, .path-operator) {
-  border-color: var(--neo-line) !important;
-  background: var(--neo-accent-soft) !important;
-  color: var(--neo-accent-dark) !important;
-  box-shadow: var(--neo-shadow-subtle) !important;
 }
 
 :root[data-theme="neumorphic"] .studio-theme-option {
@@ -350,6 +380,7 @@
   box-shadow: inset 0 0 0 1px var(--neo-accent), var(--neo-shadow-subtle);
 }
 
+/* ─── Shared Theme Picker (Settings page) ─── */
 .studio-theme-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -367,19 +398,19 @@
   min-width: 0;
   padding: 13px;
   border: 1px solid var(--studio-line);
-  border-radius: 16px;
+  border-radius: var(--studio-radius-card);
   background: var(--studio-surface);
   cursor: pointer;
   transition: border-color var(--studio-motion-fast) var(--studio-ease-standard), box-shadow var(--studio-motion-fast) var(--studio-ease-standard), transform var(--studio-motion-fast) var(--studio-ease-standard);
 }
 
 .studio-theme-option:hover {
-  transform: translateY(-1px);
+  border-color: var(--studio-ink);
 }
 
 .studio-theme-option.is-selected {
   border-color: var(--studio-green);
-  box-shadow: inset 0 0 0 1px var(--studio-green), 0 4px 12px rgba(32, 68, 48, .05);
+  box-shadow: inset 0 0 0 1px var(--studio-green);
 }
 
 .studio-theme-option input[type="radio"] {
@@ -398,6 +429,7 @@
 .studio-theme-option-copy strong {
   color: var(--studio-ink);
   font-size: 14px;
+  font-weight: 600;
 }
 
 .studio-theme-option-copy small {
@@ -418,8 +450,8 @@
 }
 
 .studio-theme-preview--classic {
-  background: #f5f7f3;
-  box-shadow: inset 0 0 0 1px #dce6dd;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #d8d8d4;
 }
 
 .studio-theme-preview--neumorphic {
@@ -431,7 +463,7 @@
   grid-column: 1 / -1;
   width: 42%;
   border-radius: 5px;
-  background: #89998c;
+  background: #202020;
 }
 
 .studio-theme-preview-card {
@@ -441,7 +473,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: 5px;
-  background: #fff;
+  background: #f7f7f5;
 }
 
 .studio-theme-preview-card i,
@@ -449,7 +481,7 @@
   display: block;
   height: 3px;
   border-radius: 4px;
-  background: #dce6dd;
+  background: #d8d8d4;
 }
 
 .studio-theme-preview-card b { width: 65%; }
@@ -460,7 +492,7 @@
   align-self: end;
   height: 10px;
   border-radius: 5px;
-  background: #246a53;
+  background: #202020;
 }
 
 .studio-theme-preview--neumorphic .studio-theme-preview-heading { background: #776c62; }

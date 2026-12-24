@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, AudioLines, BookOpen, Volume2 } from "lucide-rea
 import { request } from "../api/client";
 import { CourseTaskAction } from "../components/CourseTasks";
 import { playAudioUrl } from "../lib/audio";
+import { localMediaResource } from "../lib/mediaResource";
 import type { PronunciationAudio, PronunciationLookup, View } from "../types";
 import { phonicsSources, phonicsStages, type PhonicsExample, type PhonicsTutorial } from "./phonics-lessons";
 import { getPhoneticChartAudioUrl, phoneticChartGroups, phoneticChartSymbols, type PhoneticChartGroupId } from "./phonetic-symbols";
@@ -153,6 +154,7 @@ function usePhonicsAudio() {
 
 function usePhonemeAudio() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const releaseResource = useRef<(() => void) | null>(null);
   const requestSequence = useRef(0);
   const [loadingSymbol, setLoadingSymbol] = useState("");
   const [playingSymbol, setPlayingSymbol] = useState("");
@@ -160,6 +162,7 @@ function usePhonemeAudio() {
 
   useEffect(() => () => {
     requestSequence.current += 1;
+    releaseResource.current?.();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.onplaying = null;
@@ -170,6 +173,8 @@ function usePhonemeAudio() {
 
   function stopPhoneme() {
     requestSequence.current += 1;
+    releaseResource.current?.();
+    releaseResource.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -193,7 +198,15 @@ function usePhonemeAudio() {
 
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
-    const audio = new Audio(audioUrl);
+    let resource: Awaited<ReturnType<typeof localMediaResource>>;
+    try { resource = await localMediaResource(audioUrl); }
+    catch {
+      if (requestSequence.current === requestId) setAudioStatus(`${symbol} 的单音素录音暂时无法播放。`);
+      return;
+    }
+    if (requestSequence.current !== requestId) { resource.release(); return; }
+    releaseResource.current = resource.release;
+    const audio = new Audio(resource.url);
     audio.preload = "auto";
     audioRef.current = audio;
     setLoadingSymbol(symbol);
@@ -482,7 +495,7 @@ function PhonicsTutorialList({
 }) {
   return (
     <ol className="course-lesson-list" aria-label={`${tutorials[0]?.mode ?? "自然拼读"}教程`}>
-      {tutorials.map((tutorial) => {
+      {tutorials.map((tutorial, index) => {
         const titleId = `phonics-lesson-title-${tutorial.id}`;
         const summaryId = `phonics-lesson-summary-${tutorial.id}`;
         const accessId = `phonics-lesson-access-${tutorial.id}`;
@@ -495,12 +508,13 @@ function PhonicsTutorialList({
               aria-describedby={`${summaryId} ${accessId}`}
               onClick={() => setView({ name: "courseLesson", courseId: view.courseId, lessonId: tutorial.id })}
             >
+              <span className="course-lesson-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
               <span className="course-lesson-copy">
                 <span id={titleId} className="course-lesson-title">{tutorial.title}</span>
                 <span id={summaryId} className="course-lesson-summary">{tutorial.summary}</span>
                 <span id={accessId} className="course-lesson-relation">{tutorial.canSkip ? "可跳过" : "可直接打开"}</span>
               </span>
-              <ArrowRight size={19} aria-hidden="true" />
+              <ArrowRight className="course-lesson-arrow" size={18} aria-hidden="true" />
             </button>
             <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} compact />
           </li>

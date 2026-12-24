@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-type MotionPhaseEvent = { card: number; label: string; phase: string };
+type MotionPhaseEvent = { card: number; label: string; phase: string; at: number; reducedMotion: boolean };
 
 declare global {
   interface Window { __wordCardPhaseEvents: MotionPhaseEvent[] }
@@ -11,13 +11,15 @@ export async function installPhaseProbe(page: Page) {
     const events: MotionPhaseEvent[] = [];
     const cardIds = new WeakMap<Element, number>();
     const lastPhases = new WeakMap<Element, string>();
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let nextCard = 0;
     function record(element: Element, phase: string | null) {
       if (!element.matches(".word-card-modal") || !phase || lastPhases.get(element) === phase) return;
       let card = cardIds.get(element);
       if (!card) { card = ++nextCard; cardIds.set(element, card); }
       lastPhases.set(element, phase);
-      events.push({ card, label: element.getAttribute("aria-label") ?? "", phase });
+      events.push({ card, label: element.getAttribute("aria-label") ?? "", phase,
+        at: performance.now(), reducedMotion: preference.matches });
     }
     const observer = new MutationObserver((records) => {
       // DOM reads expose the final value for a whole batch. Walk backwards

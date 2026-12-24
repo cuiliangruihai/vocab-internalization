@@ -1,20 +1,9 @@
 import { test, expect, navigate, evidence } from "./fixtures";
-import type { APIRequestContext, Page } from "@playwright/test";
 
 test.describe.configure({ timeout: 90_000 });
 
-async function learner(page: Page, request: APIRequestContext) {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `inflections-${Date.now()}-${Math.random()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const headers = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(headers);
-  return headers;
-}
-
-test("不确定的词形先选择基础形式，确认后归并真实进度并保留原句", async ({ page, request }, info) => {
-  const headers = await learner(page, request);
+test("不确定的词形先选择基础形式，确认后归并真实进度并保留原句", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   const base = await (await request.post("/api/items", { headers, data: { text: "axis", item_type: "word", meaning_zh: "轴" } })).json();
   const form = await (await request.post("/api/items", { headers, data: {
     text: "axes", item_type: "word", meaning_zh: "轴（复数）", example_sentence: "The axes intersect.",
@@ -49,8 +38,8 @@ test("不确定的词形先选择基础形式，确认后归并真实进度并�
   await expect(page.getByRole("button", { name: "查看 axes 单词卡", exact: true })).toHaveCount(0);
 });
 
-test("视频中的屈折形式保持字幕标记，共用基础形式的学习项", async ({ page, request }, info) => {
-  const headers = await learner(page, request);
+test("视频中的屈折形式保持字幕标记，共用基础形式的学习项", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   const uploaded = await request.post("/api/learning/video-library", { headers, multipart: { file: {
     name: "inflection-video.mp4", mimeType: "video/mp4", buffer: Buffer.from("QA fixture"),
   } } });
@@ -80,8 +69,8 @@ test("视频中的屈折形式保持字幕标记，共用基础形式的学习�
   await evidence(page, info, "inflection-video-surface-retained");
 });
 
-test("详情只显示一个词形确认区，保留独立项后重新读取不再提示", async ({ page, request }) => {
-  const headers = await learner(page, request);
+test("详情只显示一个词形确认区，保留独立项后重新读取不再提示", async ({ page, request, learner }) => {
+  const { headers } = learner;
   await page.goto("/");
   await page.getByRole("button", { name: "添加学习项", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("textbox", { name: /英文内容/ }).fill("axes");
@@ -97,8 +86,8 @@ test("详情只显示一个词形确认区，保留独立项后重新读取不�
   expect((await (await request.get(`/api/items/${saved.items[0].id}`, { headers })).json()).inflection_review).toBeNull();
 });
 
-test("视频中的待确认同形词保留名词进度，确认后保存动词语境", async ({ page, request }) => {
-  const headers = await learner(page, request);
+test("视频中的待确认同形词保留名词进度，确认后保存动词语境", async ({ page, request, learner }) => {
+  const { headers } = learner;
   const noun = await (await request.post("/api/items", { headers, data: {
     text: "saw", item_type: "word", meaning_zh: "锯子", example_sentence: "This saw is sharp.",
   } })).json();

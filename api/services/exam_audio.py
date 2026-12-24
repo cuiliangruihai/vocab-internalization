@@ -47,6 +47,45 @@ def audio_cache_dir() -> Path:
     return deps.EXAM_AUDIO_DIR / "cache"
 
 
+def import_local_audio(paper_id: str, user_id: str | None, name: str, payload: bytes, duration_ms: int) -> dict[str, Any]:
+    suffix = Path(name).suffix.lower()
+    formats = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4"}
+    valid = (
+        suffix == ".wav" and payload[:4] == b"RIFF" and payload[8:12] == b"WAVE"
+        or suffix == ".mp3" and (payload.startswith(b"ID3") or len(payload) > 1 and payload[0] == 0xff and payload[1] & 0xe0 == 0xe0)
+        or suffix in {".m4a", ".mp4"} and payload[4:8] == b"ftyp"
+    )
+    if not valid or not 0 < duration_ms <= 18_000_000:
+        raise ValueError("无法读取音频，请选择可播放的 MP3、M4A 或 WAV 文件")
+    if len(payload) > 50 * 1024 * 1024:
+        raise ValueError("音频文件不能超过 50 MB")
+    with deps.connect() as conn:
+        paper = conn.execute("SELECT exam_category FROM exam_papers WHERE id=? AND user_id IS ?", (paper_id, user_id)).fetchone()
+        if not paper:
+            raise LookupError(paper_id)
+        if paper["exam_category"] not in CET_CATEGORIES:
+            raise ValueError("这份试卷不需要四、六级听力录音")
+    asset_id = str(uuid4())
+    directory = audio_cache_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"local-{asset_id}{suffix}"
+    try:
+        target.write_bytes(payload)
+        with deps.connect() as conn:
+            conn.execute(
+                """INSERT INTO exam_audio_assets
+                   (id,paper_id,source_url,original_name,file_path,mime_type,format,duration_ms,file_size,checksum,transcript,segments_json,status)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (asset_id, paper_id, f"local:{asset_id}", Path(name).name, str(target), formats[suffix], suffix[1:], duration_ms,
+                 len(payload), hashlib.sha256(payload).hexdigest(), "[]", "[]", AUDIO_READY),
+            )
+            refresh_audio_status(conn, paper_id)
+            return audio_summary(conn, paper_id)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
 def _request_bytes(url: str, timeout: int = 30) -> bytes:
     request = Request(url, headers={"User-Agent": SOURCE_USER_AGENT})
     with urlopen(request, timeout=timeout) as response:

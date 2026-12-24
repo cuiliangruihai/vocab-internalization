@@ -34,8 +34,8 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
 
   const currentQuestions = paper.questions.filter((question) => question.section_id === sectionId);
   const currentSection = paper.sections.find((section) => section.id === sectionId);
-  const currentAudio = paper.audio_assets?.find((asset) => asset.section_id === sectionId && asset.status === "ready")
-    || paper.audio_assets?.find((asset) => asset.status === "ready");
+  const currentAudio = paper.audio_assets?.slice().reverse().find((asset) => asset.section_id === sectionId && asset.status === "ready")
+    || paper.audio_assets?.slice().reverse().find((asset) => asset.status === "ready");
   const listeningSection = isListeningSection(currentSection);
   const sharedQuestions = currentQuestions.filter((question) => question.question_type === "shared_choice");
   const isSharedChoiceSection = sharedQuestions.length > 0 && sharedQuestions.length === currentQuestions.length;
@@ -120,7 +120,7 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
   }
 
   async function recordMockAudioPlay(scopeKey: string) {
-    const asset = paper.audio_assets?.find((item) => item.status === "ready");
+    const asset = currentAudio;
     if (!asset) return false;
     try {
       const result = await request<{ allowed: boolean }>(`/exam-attempts/${attempt.id}/audio/${asset.id}/plays`, { method: "POST", body: JSON.stringify({ scope_key: scopeKey }) });
@@ -188,71 +188,75 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
   }
 
   function formatTime(value: number | null) {
-    if (value === null) return "练习模式 · 自动保存";
+    if (value === null) return "练习模式，自动保存";
     return `${String(Math.floor(value / 3600)).padStart(2, "0")}:${String(Math.floor((value % 3600) / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
   }
 
   return (
-    <div className="py-5">
-      <div className="border border-ui-black bg-ui-cream p-3 shadow-soft-sm">
+    <div className="exams-attempt">
+      <div className="exams-attempt-topbar">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button onClick={onExit} className="inline-flex items-center gap-2 font-black">
-            <ArrowLeft size={18} />
+          <button type="button" onClick={onExit} className="exams-attempt-exit">
+            <ArrowLeft size={17} aria-hidden="true" />
             退出答题
           </button>
-          <div className="flex items-center gap-3">
-            <span className="border border-ui-black bg-white px-3 py-1 text-sm font-black">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="exams-meta-chip shrink-0 whitespace-nowrap">
               {attempt.mode === "mock" ? "模考" : "练习"}
             </span>
-            <button
+            <UiButton
               type="button"
+              size="sm"
+              variant={learningMode ? "primary" : "outline"}
               aria-pressed={learningMode}
               disabled={listeningSection || isWritingSection}
               onClick={() => setLearningMode((current) => !current)}
               title={listeningSection || isWritingSection ? "听力和写作暂不支持学习模式" : "切换材料学习模式"}
-              className={`border border-ui-black px-3 py-1 text-sm font-black motion-interactive ${learningMode ? "bg-ui-accent text-white" : "bg-white"} disabled:cursor-not-allowed disabled:opacity-40`}
+              className="shrink-0 whitespace-nowrap"
             >
               {learningMode ? "退出学习模式" : "学习模式"}
-            </button>
-            <strong className={remaining !== null && remaining < 300 ? "text-ui-accent" : ""}>
-              <Clock3 className="mr-1 inline" size={17} />
+            </UiButton>
+            <strong className={`exams-attempt-timer shrink-0 whitespace-nowrap ${remaining !== null && remaining < 300 ? "is-urgent" : ""}`}>
+              <Clock3 className="mr-1 inline" size={16} aria-hidden="true" />
               {formatTime(remaining)}
             </strong>
             {currentSection && (
-              <button onClick={submitSection} disabled={locked || saving} className="border border-ui-black bg-white px-3 py-1 text-sm font-black disabled:opacity-50">
+              <UiButton type="button" size="sm" variant="outline" onClick={submitSection} disabled={locked || saving} className="shrink-0 whitespace-nowrap">
                 {locked ? "本节已提交" : "提交本节"}
-              </button>
+              </UiButton>
             )}
-            <UiButton size="sm" onClick={() => submitAll()} disabled={saving || attempt.status !== "in_progress"}>
+            <UiButton size="sm" className="shrink-0 whitespace-nowrap" onClick={() => submitAll()} disabled={saving || attempt.status !== "in_progress"}>
               {saving ? "保存中" : "交卷"}
             </UiButton>
           </div>
         </div>
       </div>
 
-      <aside className="mt-5 w-full border border-ui-black bg-white p-2 shadow-soft-sm">
+      <aside className="exams-section-nav">
         <div className="flex flex-wrap gap-1.5">
           {questionSections.map((section) => {
             const tone = sectionNavTone(section, paper.questions);
             return (
               <button
                 key={section.id}
+                type="button"
                 onClick={() => { void navigateSection(section.id); }}
                 title={section.title}
-                className={`section-nav-item section-nav-${tone} ${section.id === sectionId ? "section-nav-item-active" : ""} inline-flex w-auto min-h-0 flex-none items-center gap-2 border px-2 py-1 text-left text-xs font-black leading-tight motion-interactive`}
+                className={`section-nav-item section-nav-${tone} ${section.id === sectionId ? "section-nav-item-active" : ""} inline-flex w-auto min-h-[34px] flex-none items-center gap-2 border px-2.5 py-1 text-left text-xs font-semibold leading-tight motion-interactive`}
               >
                 <span className="shrink-0 whitespace-nowrap">{section.title}</span>
-                <ChevronRight size={14} strokeWidth={3} className="shrink-0" aria-hidden="true" />
+                <ChevronRight size={14} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />
               </button>
             );
           })}
         </div>
       </aside>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-ui-black bg-ui-secondary px-3 py-2 text-xs font-black" aria-label="统一答题方式">
-        <span className="border border-ui-black bg-white px-2 py-1">答题方式</span>
-        <span>{listeningSection ? "左侧播放听力，右侧选择答案" : isWritingSection ? "左侧查看题目/图表，右侧完成写作" : isSharedChoiceSection ? "左侧选择题号和查看材料，右侧选择答案" : "左侧查看材料，右侧选择或填写答案"}</span>
-        <span className="text-ui-black/60">答案自动保存</span>
+      <div className="exams-mode-banner" aria-label="统一答题方式">
+        <span className="exams-meta-chip">答题方式</span>
+        <span className="sm:hidden">{listeningSection ? "播放听力后在下方选择答案" : isWritingSection ? "查看题目后在下方完成写作" : "在下方选择或填写答案"}</span>
+        <span className="hidden sm:inline">{listeningSection ? "左侧播放听力，右侧选择答案" : isWritingSection ? "左侧查看题目/图表，右侧完成写作" : isSharedChoiceSection ? "左侧选择题号和查看材料，右侧选择答案" : "左侧查看材料，右侧选择或填写答案"}</span>
+        <span className="exams-mode-banner-hint">答案自动保存</span>
       </div>
 
       <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -260,12 +264,12 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
           <div className="mb-4 border-b border-ui-black bg-ui-cream pb-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <UiLabel className="mb-1 block text-ui-accent">{listeningSection ? "听力音频" : isWritingSection ? "写作题目" : isSharedChoiceSection ? "题目" : "材料正文"}</UiLabel>
+                <UiLabel className="mb-1 block">{listeningSection ? "听力音频" : isWritingSection ? "写作题目" : isSharedChoiceSection ? "题目" : "材料正文"}</UiLabel>
               </div>
-              <button type="button" onClick={() => setShowPdf(true)} className="inline-flex items-center gap-2 border border-ui-black bg-white px-3 py-2 text-sm font-black shadow-soft-sm">
-                <FileText size={16} />
+              <UiButton type="button" size="sm" variant="outline" onClick={() => setShowPdf(true)}>
+                <FileText size={15} aria-hidden="true" />
                 查看全部 PDF
-              </button>
+              </UiButton>
             </div>
           </div>
           {listeningSection ? (
@@ -331,7 +335,7 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
 
         <section ref={answerPaneRef} className="min-w-0 sm:pr-1" aria-label="答题区">
           <div className="mb-3 flex items-center justify-between gap-3 border-b border-ui-black/10 pb-2">
-            <UiLabel className="text-ui-accent">右侧作答</UiLabel>
+            <UiLabel className="text-ui-accent"><span className="sm:hidden">作答</span><span className="hidden sm:inline">右侧作答</span></UiLabel>
             <span className="text-xs font-black text-ui-black/50">选择或填写后自动保存</span>
           </div>
           {isWritingSection ? (
@@ -382,26 +386,28 @@ export function ExamAttemptView({ paper, initialAttempt, onExit, onSubmitted, fl
         const hasPrevious = currentIndex > 0;
         const hasNext = currentIndex >= 0 && currentIndex < paper.questions.length - 1;
         return (
-          <nav aria-label="题目导航" className="sticky bottom-3 z-20 mt-5 flex items-center justify-between gap-3 border border-ui-black bg-ui-cream/95 p-3 shadow-soft backdrop-blur">
-            <button
+          <nav aria-label="题目导航" className="exams-attempt-bottom-nav">
+            <UiButton
               type="button"
+              size="sm"
+              variant="outline"
               onClick={() => goToQuestion(-1)}
               disabled={!hasPrevious || saving}
-              className="inline-flex items-center gap-2 border border-ui-black bg-white px-4 py-2 text-sm font-black shadow-soft-sm disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ArrowLeft size={16} strokeWidth={3} />
+              <ArrowLeft size={15} aria-hidden="true" />
               上一题
-            </button>
-            <span className="text-center text-xs font-black text-ui-black/60">第 {currentIndex >= 0 ? currentIndex + 1 : "—"} / {paper.questions.length} 题</span>
-            <button
+            </UiButton>
+            <span className="exams-attempt-counter">第 {currentIndex >= 0 ? currentIndex + 1 : "—"} / {paper.questions.length} 题</span>
+            <UiButton
               type="button"
+              size="sm"
+              variant="outline"
               onClick={() => goToQuestion(1)}
               disabled={!hasNext || saving}
-              className="inline-flex items-center gap-2 border border-ui-black bg-white px-4 py-2 text-sm font-black shadow-soft-sm disabled:cursor-not-allowed disabled:opacity-40"
             >
               下一题
-              <ArrowRight size={16} strokeWidth={3} />
-            </button>
+              <ArrowRight size={15} aria-hidden="true" />
+            </UiButton>
           </nav>
         );
       })()}

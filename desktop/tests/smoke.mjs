@@ -23,6 +23,11 @@ const options = {
   executablePath: packaged ? join(root, "release/desktop/mac-arm64/词汇内化.app/Contents/MacOS/词汇内化") : require("electron"),
   args: packaged ? [] : [join(root, "desktop/main.cjs")], cwd: root, env, timeout: 120_000,
 };
+if (packaged) {
+  const entries = require("@electron/asar").listPackage(join(root, "release/desktop/mac-arm64/词汇内化.app/Contents/Resources/app.asar"));
+  assert.equal(entries.filter(entry => /^\/node_modules\/(?:@capacitor(?:-community)?|pyodide)(?:\/|$)/.test(entry)).length, 0,
+    "Mac package must exclude phone runtimes and their generated native build caches");
+}
 let application;
 try {
   application = await electron.launch(options);
@@ -33,16 +38,54 @@ try {
   assert.equal(await page.evaluate(async () => (await window.vocabDesktop.status()).configCopied), true);
   await page.screenshot({ path: join(run, "first-import.png") });
   await page.getByRole("button", { name: "导入现有学习数据", exact: true }).click();
-  await expect.poll(async () => {
-    try { return await page.evaluate(async () => (await window.vocabDesktop.status()).onboarding); }
-    catch { return true; }
-  }, { timeout: 120_000 }).toBe(false);
+  let importStatus;
+  try {
+    await expect.poll(async () => {
+      try {
+        importStatus = await page.evaluate(async () => window.vocabDesktop.status());
+        return importStatus.onboarding;
+      } catch { return true; }
+    }, { timeout: 120_000 }).toBe(false);
+  } catch (error) {
+    writeFileSync(join(run, "import-status.json"), JSON.stringify(importStatus ?? null, null, 2));
+    await page.screenshot({ path: join(run, "import-failed.png") }).catch(() => {});
+    writeFileSync(join(run, "import-alerts.json"), JSON.stringify(await page.getByRole("alert").allTextContents().catch(() => [])));
+    throw error;
+  }
   const count = async () => page.evaluate(async () => {
     const response = await fetch("/api/items");
     const data = await response.json();
     return Array.isArray(data) ? data.length : data.items.length;
   });
   await expect.poll(count).toBe(2);
+  if (packaged) {
+    const tts = await page.evaluate(async () => {
+      const configured = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent: { enabled: false }, tts: { provider: "gemini", enabled: true } }) });
+      const settings = await configured.json();
+      if (settings.tts?.api_key?.configured) throw new Error("Packaged TTS smoke requires a key-free QA profile");
+      const response = await fetch("/api/settings/tts/preview", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "Have a wonderful day!" }) });
+      return { configured: configured.status, status: response.status, detail: await response.text() };
+    });
+    writeFileSync(join(run, "tts-preview.json"), JSON.stringify(tts, null, 2));
+    assert.equal(tts.configured, 200);
+    assert.equal(tts.status, 409, JSON.stringify(tts));
+    assert.ok(tts.detail.includes("API Key"), JSON.stringify(tts));
+    const offlineWord = await page.evaluate(async () => {
+      const response = await fetch("/api/items", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "journey", meaning_zh: "旅行", item_type: "word", primary_skill: "reading" }),
+      });
+      const item = await response.json();
+      if (!response.ok) throw new Error(`Packaged word intake failed with ${response.status}`);
+      const removed = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+      if (!removed.ok) throw new Error("Packaged QA word cleanup failed");
+      return item;
+    });
+    assert.equal(offlineWord.text, "journey");
+    assert.equal(offlineWord.inflection_review, null, "Packaged offline dictionary must recognize an independent base word");
+  }
   assert.ok(existsSync(join(profile, "work/pronunciation-audio/1234567890abcdef.wav")));
   assert.equal(await page.evaluate(async () => (await fetch("/api/auth/me")).status), 404);
   await page.getByRole("button", { name: "设置", exact: true }).click();

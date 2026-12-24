@@ -194,7 +194,7 @@ def create_qa_app(root: Path, scenario: str = "populated") -> FastAPI:
     async def lifespan(app: FastAPI):
         with isolated_runtime(root) as paths:
             from api.init_db import init_db
-            from api import db, deps
+            from api import db
             from api.routers import sync as sync_router
             from api.services.sync_cloud import SyncCloudConfig
 
@@ -212,7 +212,7 @@ def create_qa_app(root: Path, scenario: str = "populated") -> FastAPI:
             pwa_qa = os.environ.get("UI_QA_PWA_MODE") == "true"
             if pwa_qa:
                 sync_router.load_cloud_config = lambda: settings
-                sync_router._client = lambda: (settings, httpx.Client(transport=httpx.MockTransport(cloud.handler)))
+                sync_router._client = lambda: (settings, httpx.AsyncClient(transport=httpx.MockTransport(cloud.handler)))
 
             replica_path = Path(paths["DB_PATH"]).with_name("replica.sqlite")
             if pwa_qa:

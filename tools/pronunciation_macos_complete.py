@@ -15,17 +15,14 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import shutil
-import sqlite3
 import subprocess
-import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from uuid import uuid4
 
 from api import deps
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording
 from tools.pronunciation_cache_complete import candidate_terms, missing_terms
 
 DEFAULT_VOICE = "Eddy (英语（美国）)"
@@ -73,31 +70,11 @@ def synthesize(term: str, voice: str) -> tuple[str, bytes | None, str]:
 
 
 def save_asset(term: str, audio_bytes: bytes, voice: str) -> str:
-    """Write the audio file and record it in the pronunciation cache."""
-    content_hash = hashlib.sha256(audio_bytes).hexdigest()
-    label = f"macOS 系统语音 · {voice}"
-    audio_key = hashlib.sha256(f"{term}|macos_say|{label}|{content_hash}".encode()).hexdigest()[:16]
-    file_name = f"{audio_key}{AUDIO_SUFFIX}"
-    audio_dir = deps.PRONUNCIATION_AUDIO_DIR
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        temporary = destination.with_suffix(AUDIO_SUFFIX + ".tmp")
-        temporary.write_bytes(audio_bytes)
-        temporary.replace(destination)
-    conn = sqlite3.connect(deps.DB_PATH, timeout=30)
-    try:
-        conn.execute(
-            """INSERT OR IGNORE INTO pronunciation_audio_assets
-               (id, normalized_text, text, provider, accent, speaker, phonetic,
-                license_name, license_url, source_url, audio_key, format, file_path)
-               VALUES (?, ?, ?, 'macos_say', 'en', ?, NULL, NULL, NULL, NULL, ?, 'm4a', ?)""",
-            (str(uuid4()), term, term, label, audio_key, file_name),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    return file_name
+    with deps.connect() as conn:
+        return cache_recording(conn, term, PronunciationRecording(
+            provider="macos_say", audio_bytes=audio_bytes, format="m4a", accent="en",
+            speaker=f"macOS 系统语音 · {voice}",
+        ), deps.PRONUNCIATION_AUDIO_DIR)
 
 
 def main() -> int:

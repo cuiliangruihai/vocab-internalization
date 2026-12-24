@@ -3,10 +3,20 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 # exams 已拆为包；patch 内部协作函数时必须指向调用方子模块的命名空间
 from api.services.exams import jobs as exam_jobs
+from api.tests.helpers import fresh_app
+
+EXAM_WORD_LISTS: tuple[tuple[str, str, str], ...] = (
+    ("CET_WORD_LIST_PATH", "words.txt", "apple\nbanana\n"),
+    ("CET4_WORD_LIST_PATH", "cet4.txt", "apple\nbanana\n"),
+    ("CET6_WORD_LIST_PATH", "cet6.txt", "market\n"),
+    ("KAOYAN_WORD_LIST_PATH", "kaoyan.txt", "apple\nbanana\nmarket\n"),
+    ("IELTS_WORD_LIST_PATH", "ielts.txt", "reading\n"),
+)
 
 
 def sample_exam_markdown() -> str:
@@ -32,26 +42,12 @@ def sample_exam_markdown() -> str:
 
 
 def exam_app(tmp_path, monkeypatch):
-    monkeypatch.setenv("CET_WORD_LIST_PATH", str(tmp_path / "words.txt"))
-    (tmp_path / "words.txt").write_text("apple\nbanana\n", encoding="utf-8")
-    monkeypatch.setenv("CET4_WORD_LIST_PATH", str(tmp_path / "cet4.txt"))
-    (tmp_path / "cet4.txt").write_text("apple\nbanana\n", encoding="utf-8")
-    monkeypatch.setenv("CET6_WORD_LIST_PATH", str(tmp_path / "cet6.txt"))
-    (tmp_path / "cet6.txt").write_text("market\n", encoding="utf-8")
-    monkeypatch.setenv("KAOYAN_WORD_LIST_PATH", str(tmp_path / "kaoyan.txt"))
-    (tmp_path / "kaoyan.txt").write_text("apple\nbanana\nmarket\n", encoding="utf-8")
-    monkeypatch.setenv("IELTS_WORD_LIST_PATH", str(tmp_path / "ielts.txt"))
-    (tmp_path / "ielts.txt").write_text("reading\n", encoding="utf-8")
     from api import deps
-    import api.main as main
     from api.services import exams as exam_service
 
-    monkeypatch.setattr(deps, "DB_PATH", tmp_path / "exam.sqlite")
-    monkeypatch.setattr(deps, "EXAM_DIR", tmp_path / "exams")
-    monkeypatch.setattr(deps, "env_path", lambda: tmp_path / "settings.env")
     monkeypatch.setattr(exam_jobs, "_launch", lambda _job_id: None)
-    main.init_db()
-    return TestClient(main.app), deps, exam_service
+    client = fresh_app(tmp_path, monkeypatch, word_lists=EXAM_WORD_LISTS, db_name="exam.sqlite")
+    return client, deps, exam_service
 
 
 def persist_sample_paper(client: TestClient, deps, exam_service) -> dict:
@@ -69,6 +65,138 @@ def persist_sample_paper(client: TestClient, deps, exam_service) -> dict:
     with deps.connect() as conn:
         exam_service._persist_parsed(conn, paper["id"], parsed)
     return client.get(f"/api/exams/{paper['id']}").json()
+
+
+def test_mobile_text_pdf_import_preserves_original_and_distinct_same_name_papers(tmp_path, monkeypatch):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    payload = (Path(__file__).parents[2] / "mobile/tests/fixtures/exam-mobile.pdf").read_bytes()
+    pages = ["Section II Reading Comprehension\nText 1\n1. Which fruit is red?\n[A] apple\n[B] banana\n[C] lemon\n[D] plum",
+             "Part B\n2. Which animal can fly?\n[A] dog\n[B] bird\n[C] cat\n[D] fish"]
+    papers = []
+    for _ in range(2):
+        response = client.post("/api/exams/import", files={"file": ("exam-mobile.pdf", payload, "application/pdf")},
+                               data={"mobile_pages": json.dumps(pages)})
+        assert response.status_code == 202, response.text
+        papers.append(response.json())
+    assert papers[0]["id"] != papers[1]["id"]
+    paper = client.get(f"/api/exams/{papers[0]['id']}").json()
+    assert paper["status"] == "ready"
+    assert paper["total_pages"] == 2
+    assert [(q["number"], q["source_page"], len(q["options"])) for q in paper["questions"]] == [(1, 1, 4), (2, 2, 4)]
+    assert client.get(paper["original_url"]).content == payload
+    attempt = client.post(f"/api/exams/{paper['id']}/attempts", json={"mode": "practice"}).json()
+    question_id = paper["questions"][0]["id"]
+    assert client.put(f"/api/exam-attempts/{attempt['id']}/answers/{question_id}", json={"answer": "A"}).status_code == 200
+    restored = client.get(f"/api/exam-attempts/{attempt['id']}").json()
+    assert next(a for a in restored["answers"] if a["question_id"] == question_id)["answer"] == "A"
+
+
+@pytest.mark.parametrize("pages", [None, "not json", "[]", '["text", ""]'])
+def test_mobile_pdf_import_rejects_missing_or_incomplete_text_without_creating_a_paper(tmp_path, monkeypatch, pages):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    data = {} if pages is None else {"mobile_pages": pages}
+    payload = (Path(__file__).parents[2] / "mobile/tests/fixtures/exam-mobile.pdf").read_bytes()
+    response = client.post("/api/exams/import", files={"file": ("exam-mobile.pdf", payload, "application/pdf")}, data=data)
+    assert response.status_code == 400
+    assert client.get("/api/exams").json()["papers"] == []
+
+
+def test_mobile_answer_key_is_applied_without_background_threads(tmp_path, monkeypatch):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    payload = (Path(__file__).parents[2] / "mobile/tests/fixtures/exam-mobile.pdf").read_bytes()
+    pages = ["1. Choose one\n[A] apple\n[B] banana\n[C] lemon\n[D] plum",
+             "2. Choose one\n[A] dog\n[B] bird\n[C] cat\n[D] fish"]
+    imported = client.post("/api/exams/import", files={"file": ("exam-mobile.pdf", payload, "application/pdf")},
+                           data={"mobile_pages": json.dumps(pages)})
+    assert imported.status_code == 202
+    paper_id = imported.json()["id"]
+    key = client.post(f"/api/exams/{paper_id}/answer-key", data={"text": "1.A 2.B"})
+    assert key.status_code == 202
+    paper = client.get(f"/api/exams/{paper_id}").json()
+    assert paper["answer_key_status"] == "ready"
+    assert [(q["number"], q["correct_answer"]) for q in paper["questions"]] == [(1, "A"), (2, "B")]
+    assert paper["latest_job"]["status"] == "completed"
+
+
+def test_mobile_scan_requires_review_and_retains_corrected_options(tmp_path, monkeypatch):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    payload = (Path(__file__).parents[2] / "mobile/tests/fixtures/exam-mobile.pdf").read_bytes()
+    pages = ["1. Choose one\n[A] apple\n[B] banana\n[C] lemon"]
+    response = client.post("/api/exams/import", files={"file": ("scan.pdf", payload, "application/pdf")},
+                           data={"mobile_pages": json.dumps(pages), "mobile_ocr": "1"})
+    assert response.status_code == 202
+    paper_id = response.json()["id"]
+    paper = client.get(f"/api/exams/{paper_id}").json()
+    assert paper["status"] == "needs_review"
+    question = paper["questions"][0]
+    assert "scan_review" in question["issue_codes"]
+    assert question["confidence"] < 0.9
+    options = question["options"]
+    options[0]["text"] = "corrected apple"
+    options.append({"key": "D", "text": "plum"})
+    updated = client.patch(f"/api/exams/{paper_id}/questions/{question['id']}",
+                           json={"options": options, "issue_codes": []})
+    assert updated.status_code == 200
+    restored = client.get(f"/api/exams/{paper_id}").json()
+    assert restored["status"] == "ready"
+    assert restored["questions"][0]["options"][0]["text"] == "corrected apple"
+    assert len(restored["questions"][0]["options"]) == 4
+    assert restored["questions"][0]["confidence"] == 1
+
+
+@pytest.mark.parametrize(("name", "category", "year"), [
+    ("2020-kaoyan-scan.pdf", "kaoyan", 2020),
+    ("2022-CET4_12.pdf", "cet4", 2022),
+    ("2021-CET6.pdf", "cet6", 2021),
+    ("ielts-practice.pdf", "ielts", None),
+])
+def test_mobile_import_records_exam_category_and_year(tmp_path, monkeypatch, name, category, year):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    payload = (Path(__file__).parents[2] / "mobile/tests/fixtures/exam-mobile.pdf").read_bytes()
+    pages = ["1. Choose one\n[A] apple\n[B] banana\n[C] lemon\n[D] plum"]
+    response = client.post("/api/exams/import", files={"file": (name, payload, "application/pdf")},
+                           data={"mobile_pages": json.dumps(pages)})
+    assert response.status_code == 202
+    paper = client.get(f"/api/exams/{response.json()['id']}").json()
+    assert (paper["exam_category"], paper["exam_year"]) == (category, year)
+
+
+def test_mobile_cet_can_use_a_local_recording_without_a_background_job(tmp_path, monkeypatch):
+    client, _, _ = exam_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("VOCAB_MOBILE_RUNTIME", "1")
+    fixture_dir = Path(__file__).parents[2] / "mobile/tests/fixtures"
+    pdf = (fixture_dir / "exam-mobile.pdf").read_bytes()
+    pages = ["1. Choose one\n[A] apple\n[B] banana\n[C] lemon\n[D] plum"]
+    response = client.post("/api/exams/import", files={"file": ("CET4-2022.pdf", pdf, "application/pdf")},
+                           data={"mobile_pages": json.dumps(pages)})
+    assert response.status_code == 202
+    paper_id = response.json()["id"]
+    paper = client.get(f"/api/exams/{paper_id}").json()
+    for question in paper["questions"]:
+        if question["issue_codes"]:
+            assert client.patch(f"/api/exams/{paper_id}/questions/{question['id']}", json={"issue_codes": []}).status_code == 200
+    recording = (fixture_dir / "preview.wav").read_bytes()
+    imported = client.post(f"/api/exams/{paper_id}/audio/import", files={"file": ("recording.wav", recording, "audio/wav")},
+                           data={"duration_ms": "800"})
+    assert imported.status_code == 200, imported.text
+    paper = client.get(f"/api/exams/{paper_id}").json()
+    assert paper["audio_status"] == "ready"
+    assert paper["status"] == "ready"
+    asset = paper["audio_assets"][0]
+    assert client.get(asset["audio_url"]).content == recording
+    invalid = client.post(f"/api/exams/{paper_id}/audio/import", files={"file": ("bad.wav", b"not audio", "audio/wav")},
+                          data={"duration_ms": "800"})
+    assert invalid.status_code == 400
+    assert client.get(asset["audio_url"]).content == recording
+    attempt = client.post(f"/api/exams/{paper_id}/attempts", json={"mode": "mock"}).json()
+    url = f"/api/exam-attempts/{attempt['id']}/audio/{asset['id']}/plays"
+    assert client.post(url, json={"scope_key": "full-audio"}).json()["allowed"] is True
+    assert client.post(url, json={"scope_key": "full-audio"}).json()["allowed"] is False
 
 
 def test_parser_builds_standardized_52_question_shape_and_keeps_image_metadata():

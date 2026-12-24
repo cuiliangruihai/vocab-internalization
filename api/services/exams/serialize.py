@@ -6,9 +6,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-from api import config, deps
+from api import deps
 from api.services import exam_audio
-from api.utils import normalize_term, now_iso, row_to_dict
+from api.utils import now_iso
 from tools.pdf_to_markdown import native_document
 
 from .common import _dump, _json, get_paper_row, paper_dir
@@ -375,6 +375,8 @@ def update_question(paper_id: str, question_id: str, user_id: str | None, patch:
         values["answer_source"] = "manual" if patch["correct_answer"] else "none"
     if "issue_codes" in patch:
         values["issue_codes"] = _dump(patch["issue_codes"])
+        if not patch["issue_codes"]:
+            values["confidence"] = 1
     if not values:
         raise ValueError("没有可更新的题目字段")
     with deps.connect() as conn:

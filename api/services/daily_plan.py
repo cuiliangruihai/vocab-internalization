@@ -19,8 +19,8 @@ from api.services.learning_item_intake import (
 from api.services.progression import is_skill_unlocked
 from api.services.learning_unit_selection import LearningUnitSelection
 from api.services.plan_versions import input_version
-from api.services.study_calendar import overdue_study_days, study_day, study_day_range
-from api.utils import normalize_term, now_iso, parse_iso, parse_item_phonetic_parts, row_to_dict
+from api.services.study_calendar import current_time, study_operation, overdue_study_days, study_day
+from api.utils import normalize_term, parse_iso, parse_item_phonetic_parts, row_to_dict
 
 SKILLS = config.SKILLS
 
@@ -147,6 +147,7 @@ def get_settings(
     return settings
 
 
+@study_operation()
 def update_settings(
     conn: sqlite3.Connection,
     payload: LearningSettingsUpdate,
@@ -202,23 +203,36 @@ def _decorate_item(conn: sqlite3.Connection, row: sqlite3.Row | dict[str, Any]) 
     return item
 
 
-def start_learning_item(conn: sqlite3.Connection, item_id: str) -> None:
+@study_operation()
+def start_learning_items_batch(conn: sqlite3.Connection, item_ids: list[str] | set[str]) -> None:
     from api.services.learning_progress import current_time
 
+    unique_ids = list(dict.fromkeys(item_ids))
+    if not unique_ids:
+        return
     started_at = current_time().isoformat()
-    conn.execute(
-        """UPDATE learning_items
-           SET started_at = COALESCE(started_at, ?),
-               status = CASE WHEN status = 'archived' THEN status
-                             WHEN COALESCE((SELECT score FROM item_skill_states
-                                            WHERE item_id = learning_items.id AND skill = 'reading'), 0) >= 80
-                               THEN 'reading_mastered' ELSE 'learning' END,
-               updated_at = ?
-           WHERE id = ?""",
-        (started_at, started_at, item_id),
-    )
+    for start in range(0, len(unique_ids), 500):
+        batch = unique_ids[start:start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        conn.execute(
+            f"""UPDATE learning_items
+                SET started_at = COALESCE(started_at, ?),
+                    status = CASE WHEN status = 'archived' THEN status
+                                  WHEN COALESCE((SELECT score FROM item_skill_states
+                                                 WHERE item_id = learning_items.id AND skill = 'reading'), 0) >= 80
+                                    THEN 'reading_mastered' ELSE 'learning' END,
+                    updated_at = ?
+                WHERE id IN ({placeholders})""",
+            [started_at, started_at, *batch],
+        )
 
 
+@study_operation()
+def start_learning_item(conn: sqlite3.Connection, item_id: str) -> None:
+    start_learning_items_batch(conn, [item_id])
+
+
+@study_operation()
 def waiting_items(
     conn: sqlite3.Connection,
     user_id: str | None,
@@ -229,7 +243,7 @@ def waiting_items(
     items = _unstarted_items(conn, user_id, settings["selected_learning_set_ids"])
     plan_rows = conn.execute(
         """SELECT item_id FROM learning_daily_plan_items
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours') AND plan_kind = 'new' AND is_active = 1""",
+           WHERE user_scope = ? AND plan_date = study_day() AND plan_kind = 'new' AND is_active = 1""",
         (_user_scope(user_id),),
     ).fetchall()
     scheduled = {row["item_id"] for row in plan_rows}
@@ -246,24 +260,28 @@ def _waiting_item_count(
 
     selected_sets = ", ".join("(?)" for _ in learning_set_ids)
     row = conn.execute(
-        f"""WITH selected_sets(set_id) AS (VALUES {selected_sets}),
-             first_items AS (
-               SELECT id, normalized_text, started_at, status, priority,
-                      ROW_NUMBER() OVER (
-                        PARTITION BY normalized_text ORDER BY created_at, rowid
-                      ) AS item_position
-               FROM learning_items WHERE user_id IS ?
-             )
-             SELECT COUNT(*) FROM first_items
-             WHERE item_position = 1 AND started_at IS NULL
-               AND (status IS NULL OR status != 'archived')
-               AND (priority IS NULL OR priority != 'skip')
+        f"""WITH selected_sets(set_id) AS (VALUES {selected_sets})
+             SELECT COUNT(*) FROM learning_items AS li
+             WHERE li.user_id IS ?
+               AND li.started_at IS NULL
+               AND (li.status IS NULL OR li.status != 'archived')
+               AND (li.priority IS NULL OR li.priority != 'skip')
                AND EXISTS (
                  SELECT 1 FROM selected_sets
                  JOIN learning_sets ON learning_sets.id = selected_sets.set_id
                    AND learning_sets.owner_scope IN ('global', ?)
                  JOIN learning_set_entries ON learning_set_entries.learning_set_id = learning_sets.id
-                   AND learning_set_entries.normalized_text = first_items.normalized_text
+                   AND learning_set_entries.normalized_text = li.normalized_text
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM learning_items AS earlier
+                 WHERE earlier.user_id IS li.user_id
+                   AND earlier.normalized_text = li.normalized_text
+                   AND (
+                     (earlier.created_at IS NULL AND li.created_at IS NOT NULL)
+                     OR earlier.created_at < li.created_at
+                     OR (earlier.created_at IS li.created_at AND earlier.rowid < li.rowid)
+                   )
                )""",
         [*learning_set_ids, user_id, learning_sets_service.user_scope(user_id)],
     ).fetchone()
@@ -313,10 +331,57 @@ def _set_plan_item_skills(
     conn.execute(
         """UPDATE learning_daily_plan_items
            SET planned_skills = ?, extra_skills = ?, prompt_count = ?, is_active = ?
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours')
+           WHERE user_scope = ? AND plan_date = study_day()
              AND item_id = ? AND plan_kind = ?""",
         (json.dumps(normalized), json.dumps(normalized_extra), len(normalized), int(bool(normalized)), _user_scope(user_id), item_id, kind),
     )
+
+
+def _strip_extra_skills(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    stripped: list[dict[str, Any]] = []
+    for item in items:
+        extra_skills = set(item["extra_skills"])
+        if extra_skills:
+            stripped.append({
+                **item,
+                "planned_skills": [skill for skill in item["planned_skills"] if skill not in extra_skills],
+            })
+        else:
+            stripped.append(item)
+    return stripped
+
+
+def _all_plan_rows(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    *,
+    include_inactive: bool = False,
+) -> tuple[list[dict[str, Any]], LearningUnitSelection]:
+    active_filter = "" if include_inactive else "AND learning_daily_plan_items.is_active = 1"
+    rows = conn.execute(
+        f"""SELECT learning_daily_plan_items.item_id, learning_daily_plan_items.plan_kind,
+                  learning_daily_plan_items.position,
+                  learning_daily_plan_items.prompt_count,
+                  learning_daily_plan_items.planned_skills,
+                  learning_daily_plan_items.extra_skills,
+                  learning_daily_plan_items.is_active,
+                  learning_daily_plan_items.is_extra,
+                  learning_items.*
+           FROM learning_daily_plan_items
+           JOIN learning_items ON learning_items.id = learning_daily_plan_items.item_id
+           WHERE learning_daily_plan_items.user_scope = ?
+             AND learning_daily_plan_items.plan_date = study_day()
+             AND learning_items.user_id IS ?
+             {active_filter}
+           ORDER BY learning_daily_plan_items.plan_kind ASC,
+                    learning_daily_plan_items.position ASC,
+                    learning_items.created_at ASC""",
+        (_user_scope(user_id), user_id),
+    ).fetchall()
+    raw_items = [dict(row) for row in rows]
+    selection = LearningUnitSelection(conn, raw_items)
+    items = _decorate_items(conn, raw_items, user_id, selection=selection)
+    return items, selection
 
 
 def _plan_rows(
@@ -341,7 +406,7 @@ def _plan_rows(
            FROM learning_daily_plan_items
            JOIN learning_items ON learning_items.id = learning_daily_plan_items.item_id
            WHERE learning_daily_plan_items.user_scope = ?
-             AND learning_daily_plan_items.plan_date = date('now','+4 hours')
+             AND learning_daily_plan_items.plan_date = study_day()
              AND learning_daily_plan_items.plan_kind = ?
              AND learning_items.user_id IS ?
              {active_filter}
@@ -351,14 +416,11 @@ def _plan_rows(
     ).fetchall()
     items = _decorate_items(conn, rows, user_id)
     if exclude_extra:
-        for item in items:
-            extra_skills = set(item["extra_skills"])
-            item["planned_skills"] = [
-                skill for skill in item["planned_skills"] if skill not in extra_skills
-            ]
+        return _strip_extra_skills(items)
     return items
 
 
+@study_operation()
 def scheduled_skills_for_item(
     conn: sqlite3.Connection,
     item_id: str,
@@ -371,7 +433,7 @@ def scheduled_skills_for_item(
         params = (*params, kind)
     row = conn.execute(
         f"""SELECT planned_skills FROM learning_daily_plan_items
-            WHERE user_scope = ? AND plan_date = date('now','+4 hours')
+            WHERE user_scope = ? AND plan_date = study_day()
               AND item_id = ? AND is_active = 1{kind_filter}
             LIMIT 1""",
         params,
@@ -379,6 +441,7 @@ def scheduled_skills_for_item(
     return _decode_planned_skills(row["planned_skills"]) if row else []
 
 
+@study_operation()
 def scheduled_kind_for_item(
     conn: sqlite3.Connection,
     item_id: str,
@@ -386,7 +449,7 @@ def scheduled_kind_for_item(
 ) -> str | None:
     row = conn.execute(
         """SELECT plan_kind FROM learning_daily_plan_items
-            WHERE user_scope = ? AND plan_date = date('now','+4 hours')
+            WHERE user_scope = ? AND plan_date = study_day()
               AND item_id = ? AND is_active = 1
             LIMIT 1""",
         (_user_scope(user_id), item_id),
@@ -396,15 +459,17 @@ def scheduled_kind_for_item(
 
 def _decorate_items(
     conn: sqlite3.Connection,
-    rows: list[sqlite3.Row],
+    rows: list[sqlite3.Row] | list[dict[str, Any]],
     user_id: str | None,
+    *,
+    selection: LearningUnitSelection | None = None,
 ) -> list[dict[str, Any]]:
     """Decorate plan rows using a bounded number of reads for the whole batch."""
-    items = [dict(row) for row in rows]
+    items = [row if isinstance(row, dict) else dict(row) for row in rows]
     if not items:
         return []
 
-    item_ids = [item["id"] for item in items]
+    item_ids = list(dict.fromkeys(item["id"] for item in items))
     states_by_item: dict[str, dict[str, dict[str, Any]]] = {}
     scores_by_item: dict[str, dict[str, int]] = {}
     video_contexts_by_item: dict[str, list[dict[str, Any]]] = {}
@@ -446,7 +511,8 @@ def _decorate_items(
             context["replay_available"] = bool(context["replay_available"])
             video_contexts_by_item.setdefault(item_id, []).append(context)
 
-    selection = LearningUnitSelection(conn, items)
+    if selection is None:
+        selection = LearningUnitSelection(conn, items)
     for item in items:
         item_id = str(item["id"])
         items_service.selected_practice_skills(item)
@@ -483,6 +549,52 @@ def _decorate_items(
     return items
 
 
+def _insert_plan_items_batch(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    entries: list[tuple[str, str, int, bool, list[str], list[str] | None]],
+) -> None:
+    if not entries:
+        return
+    scope = _user_scope(user_id)
+    plan_date = conn.execute("SELECT study_day()").fetchone()[0]
+    rows: list[tuple[Any, ...]] = []
+    for item_id, kind, position, is_extra, skills, extra_skills in entries:
+        planned_skills = _decode_planned_skills(skills)
+        planned_extra_skills = (
+            _decode_planned_skills(extra_skills)
+            if extra_skills is not None
+            else planned_skills if is_extra else []
+        )
+        planned_extra_skills = [skill for skill in planned_extra_skills if skill in planned_skills]
+        rows.append((
+            scope,
+            plan_date,
+            item_id,
+            kind,
+            position,
+            len(planned_skills),
+            json.dumps(planned_skills),
+            json.dumps(planned_extra_skills),
+            int(is_extra),
+        ))
+    for start in range(0, len(rows), 100):
+        batch = rows[start:start + 100]
+        values = ",".join("(?,?,?,?,?,?,?,?,1,?)" for _ in batch)
+        params = [value for row in batch for value in row]
+        conn.execute(
+            f"""INSERT INTO learning_daily_plan_items
+               (user_scope, plan_date, item_id, plan_kind, position, prompt_count, planned_skills, extra_skills, is_active, is_extra)
+               VALUES {values}
+               ON CONFLICT(user_scope, plan_date, item_id, plan_kind)
+               DO UPDATE SET position = excluded.position, prompt_count = excluded.prompt_count,
+                             planned_skills = excluded.planned_skills, extra_skills = excluded.extra_skills,
+                             is_active = 1,
+                             is_extra = excluded.is_extra""",
+            params,
+        )
+
+
 def _insert_plan_item(
     conn: sqlite3.Connection,
     user_id: str | None,
@@ -512,7 +624,7 @@ def _insert_plan_item(
     conn.execute(
         """INSERT INTO learning_daily_plan_items
            (user_scope, plan_date, item_id, plan_kind, position, prompt_count, planned_skills, extra_skills, is_active, is_extra)
-           VALUES (?, date('now','+4 hours'), ?, ?, ?, ?, ?, ?, 1, ?)
+           VALUES (?, study_day(), ?, ?, ?, ?, ?, ?, 1, ?)
            ON CONFLICT(user_scope, plan_date, item_id, plan_kind)
            DO UPDATE SET position = excluded.position, prompt_count = excluded.prompt_count,
                          planned_skills = excluded.planned_skills, extra_skills = excluded.extra_skills,
@@ -537,13 +649,13 @@ def _started_new_items_today(conn: sqlite3.Connection, user_id: str | None) -> s
            FROM learning_daily_plan_items
            JOIN learning_items ON learning_items.id = learning_daily_plan_items.item_id
            WHERE learning_daily_plan_items.user_scope = ?
-             AND learning_daily_plan_items.plan_date = date('now','+4 hours')
+             AND learning_daily_plan_items.plan_date = study_day()
              AND learning_daily_plan_items.plan_kind = 'new'
              AND learning_daily_plan_items.is_extra = 0
              AND learning_daily_plan_items.is_active = 1
              AND learning_items.user_id IS ?
              AND learning_items.started_at IS NOT NULL
-             AND date(learning_items.started_at,'+4 hours') = date('now','+4 hours')""",
+             AND study_day(learning_items.started_at) = study_day()""",
         (_user_scope(user_id), user_id),
     ).fetchall()
     return {row["id"] for row in rows}
@@ -586,27 +698,37 @@ def _fill_new_plan(
             normalize_term(item["text"])
             for item in [*existing, *[item for item in candidates if practice_ready(item)]]
         }
-        selected_entries = learning_sets_service.plan_entries(conn, learning_set_ids, user_id)
-        existing_items_by_term = learning_sets_service.find_user_items_by_terms(
-            conn,
-            user_id,
-            [entry["normalized_text"] for entry in selected_entries],
-        )
+        target_count = max(remaining_units * 4, remaining_units)
         entries_to_materialize: list[dict[str, Any]] = []
-        for entry in selected_entries:
-            term = entry["normalized_text"]
-            if term in selected_terms or not _in_practice_scope(conn, entry["text"]):
-                continue
-            selected_terms.add(term)
-            current_item = existing_items_by_term.get(term)
-            if current_item and (
-                current_item.get("started_at")
-                or current_item.get("status") == "archived"
-                or current_item.get("priority") == "skip"
-            ):
-                continue
-            entries_to_materialize.append(entry)
-            if len(entries_to_materialize) >= max(remaining_units * 4, remaining_units):
+        existing_items_by_term: dict[str, dict[str, Any]] = {}
+        for page in learning_sets_service.iter_unmaterialized_plan_entries(
+            conn,
+            learning_set_ids,
+            user_id,
+            page_size=max(target_count * 3, 120),
+        ):
+            page_existing = learning_sets_service.find_user_items_by_terms(
+                conn,
+                user_id,
+                [entry["normalized_text"] for entry in page],
+            )
+            existing_items_by_term.update(page_existing)
+            for entry in page:
+                term = entry["normalized_text"]
+                if term in selected_terms or not _in_practice_scope(conn, entry["text"]):
+                    continue
+                selected_terms.add(term)
+                current_item = page_existing.get(term)
+                if current_item and (
+                    current_item.get("started_at")
+                    or current_item.get("status") == "archived"
+                    or current_item.get("priority") == "skip"
+                ):
+                    continue
+                entries_to_materialize.append(entry)
+                if len(entries_to_materialize) >= target_count:
+                    break
+            if len(entries_to_materialize) >= target_count:
                 break
 
         # Commit plan-state updates before batched dictionary lookup and the
@@ -654,8 +776,14 @@ def _fill_new_plan(
             additions.append((item["id"], selected_forms))
             remaining_units -= len(selected_forms)
 
-    for position, (item_id, skills) in enumerate(additions, start=len(existing)):
-        _insert_plan_item(conn, user_id, item_id, "new", position, is_extra=is_extra, skills=skills)
+    _insert_plan_items_batch(
+        conn,
+        user_id,
+        [
+            (item_id, "new", position, is_extra, skills, None)
+            for position, (item_id, skills) in enumerate(additions, start=len(existing))
+        ],
+    )
 
 
 def _review_candidates(
@@ -748,7 +876,7 @@ def _fill_review_plan(conn: sqlite3.Connection, user_id: str | None, limit: int)
         return
     selected_ids = {item["id"] for item in existing}
     excluded = new_ids | selected_ids
-    now = now_iso()
+    now = current_time().isoformat()
     for candidate in _review_candidates(conn, user_id, excluded, now):
         if remaining_units <= 0:
             break
@@ -786,7 +914,7 @@ def _today_task_item_states(
             AND learning_daily_plan_items.plan_date = learning_daily_plan_tasks.plan_date
             AND learning_daily_plan_items.item_id = practice_tasks.item_id
            WHERE learning_daily_plan_tasks.user_scope = ?
-             AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')
+             AND learning_daily_plan_tasks.plan_date = study_day()
            GROUP BY practice_tasks.item_id, practice_tasks.skill, learning_daily_plan_items.plan_kind""",
         (_user_scope(user_id),),
     ).fetchall()
@@ -821,23 +949,31 @@ def _rebuild_daily_plan(
     new_count = max(0, int(settings["daily_new_limit"]))
     review_count = max(0, int(settings["daily_review_limit"]))
     customized_new = bool(state["new_is_customized"])
-    previous_new = _plan_rows(conn, user_id, "new", exclude_extra=True)
-    all_previous_new = _plan_rows(conn, user_id, "new", include_inactive=True, exclude_extra=True)
-    selected_terms = {
-        entry["normalized_text"]
-        for entry in learning_sets_service.plan_entries(
+    all_plan_items, _ = _all_plan_rows(conn, user_id, include_inactive=True)
+    all_previous_new = _strip_extra_skills([
+        item for item in all_plan_items if item["plan_kind"] == "new" and not item.get("is_extra")
+    ])
+    previous_new = [item for item in all_previous_new if item.get("is_active")]
+    if previous_new:
+        selected_terms = learning_sets_service.terms_in_sets(
             conn,
             settings["selected_learning_set_ids"],
             user_id,
+            [item["text"] for item in previous_new],
         )
-    }
-    selected_previous_new = [
-        item for item in previous_new if normalize_term(item["text"]) in selected_terms
-    ]
-    previous_reviews = _plan_rows(conn, user_id, "review", exclude_extra=True)
-    all_previous_reviews = _plan_rows(conn, user_id, "review", include_inactive=True, exclude_extra=True)
+        selected_previous_new = [
+            item for item in previous_new if normalize_term(item["text"]) in selected_terms
+        ]
+    else:
+        selected_previous_new = []
+    all_previous_reviews = _strip_extra_skills([
+        item for item in all_plan_items if item["plan_kind"] == "review" and not item.get("is_extra")
+    ])
+    previous_reviews = [item for item in all_previous_reviews if item.get("is_active")]
     previous_extra_reviews = []
-    for item in _plan_rows(conn, user_id, "review", include_inactive=True):
+    for item in all_plan_items:
+        if item["plan_kind"] != "review":
+            continue
         extra_skills = item["planned_skills"] if item.get("is_extra") else item["extra_skills"]
         if extra_skills and item.get("is_active"):
             previous_extra_reviews.append({
@@ -845,6 +981,7 @@ def _rebuild_daily_plan(
                 "planned_skills": extra_skills,
                 "extra_skills": extra_skills,
             })
+    has_active_extra_rows = any(item.get("is_active") and item.get("is_extra") for item in all_plan_items)
     attempted_ids, completed_ids, pending_ids = _today_task_item_states(conn, user_id)
     started_today_ids = _started_new_items_today(conn, user_id)
     active_units = attempted_ids | completed_ids | pending_ids
@@ -874,12 +1011,18 @@ def _rebuild_daily_plan(
 
     conn.execute(
         """UPDATE learning_daily_plan_items SET is_active = 0
-           WHERE user_scope = ? AND plan_date = date('now', '+4 hours')
+           WHERE user_scope = ? AND plan_date = study_day()
              AND plan_kind = 'new' AND is_extra = 0""",
         (scope,),
     )
-    for position, item in enumerate(retained_new):
-        _insert_plan_item(conn, user_id, item["id"], "new", position, skills=item["planned_skills"])
+    _insert_plan_items_batch(
+        conn,
+        user_id,
+        [
+            (item["id"], "new", position, False, item["planned_skills"], None)
+            for position, item in enumerate(retained_new)
+        ],
+    )
 
     should_fill_new = not customized_new or refill_customized_new
     if should_fill_new and _planned_unit_count(retained_new) <= new_count:
@@ -906,7 +1049,7 @@ def _rebuild_daily_plan(
         conn,
         user_id,
         selected_new_ids,
-        now_iso(),
+        current_time().isoformat(),
     )
     due_by_id = {item["id"]: item for item in due_reviews}
     selected_reviews = []
@@ -939,95 +1082,87 @@ def _rebuild_daily_plan(
 
     conn.execute(
         """UPDATE learning_daily_plan_items SET is_active = 0
-           WHERE user_scope = ? AND plan_date = date('now', '+4 hours')
+           WHERE user_scope = ? AND plan_date = study_day()
              AND plan_kind = 'review' AND is_extra = 0""",
         (scope,),
     )
-    for position, item in enumerate(selected_reviews):
-        _insert_plan_item(
-            conn,
-            user_id,
-            item["id"],
-            "review",
-            position,
-            item=item,
-            skills=item["planned_skills"],
-        )
-
-    selected_new_ids = {item["id"] for item in _plan_rows(conn, user_id, "new", exclude_extra=True)}
-    current_regular_reviews = {
-        item["id"]: item for item in _plan_rows(conn, user_id, "review", exclude_extra=True)
-    }
-    current_due_reviews = {
-        item["id"]: item
-        for item in _review_candidates(
-            conn,
-            user_id,
-            selected_new_ids,
-            now_iso(),
-        )
-    }
-
-    conn.execute(
-        """UPDATE learning_daily_plan_items SET is_active = 0
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours')
-             AND plan_kind = 'new' AND is_extra = 1""",
-        (scope,),
+    _insert_plan_items_batch(
+        conn,
+        user_id,
+        [
+            (item["id"], "review", position, False, item["planned_skills"], None)
+            for position, item in enumerate(selected_reviews)
+        ],
     )
-    conn.execute(
-        """UPDATE learning_daily_plan_items SET is_active = 0
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours')
-             AND plan_kind = 'review' AND is_extra = 1""",
-        (scope,),
-    )
-    next_extra_position = max(
-        (
-            int(item["position"])
-            for item in selected_reviews
-            if item.get("position") is not None
-        ),
-        default=-1,
-    ) + 1
-    for item in previous_extra_reviews:
-        candidate = current_due_reviews.get(item["id"])
-        currently_due = set(candidate["available_skills"]) if candidate else set()
-        keep_skills = [
-            skill for skill in item["planned_skills"]
-            if (item["id"], skill, "review") in active_units or skill in currently_due
-        ]
-        if not keep_skills:
-            continue
-        regular_item = current_regular_reviews.get(item["id"])
-        regular_skills = _decode_planned_skills(regular_item.get("planned_skills")) if regular_item else []
-        retained_extra_skills = [skill for skill in keep_skills if skill not in regular_skills]
-        if not retained_extra_skills:
-            continue
-        combined_skills = [*regular_skills, *retained_extra_skills]
-        position = int(regular_item["position"]) if regular_item else next_extra_position
-        if regular_item is None:
-            next_extra_position += 1
-        _insert_plan_item(
-            conn,
-            user_id,
-            item["id"],
-            "review",
-            position,
-            is_extra=regular_item is None,
-            item=candidate or item,
-            skills=combined_skills,
-            extra_skills=retained_extra_skills,
+
+    if has_active_extra_rows:
+        conn.execute(
+            """UPDATE learning_daily_plan_items SET is_active = 0
+               WHERE user_scope = ? AND plan_date = study_day()
+                 AND plan_kind = 'new' AND is_extra = 1""",
+            (scope,),
         )
+        conn.execute(
+            """UPDATE learning_daily_plan_items SET is_active = 0
+               WHERE user_scope = ? AND plan_date = study_day()
+                 AND plan_kind = 'review' AND is_extra = 1""",
+            (scope,),
+        )
+    if previous_extra_reviews:
+        current_regular_reviews = {
+            item["id"]: {**item, "position": position}
+            for position, item in enumerate(selected_reviews)
+        }
+        current_due_reviews = {
+            item["id"]: item
+            for item in _review_candidates(
+                conn,
+                user_id,
+                selected_new_ids,
+                current_time().isoformat(),
+            )
+        }
+        next_extra_position = len(selected_reviews)
+        extra_batch: list[tuple[str, str, int, bool, list[str], list[str] | None]] = []
+        for item in previous_extra_reviews:
+            candidate = current_due_reviews.get(item["id"])
+            currently_due = set(candidate["available_skills"]) if candidate else set()
+            keep_skills = [
+                skill for skill in item["planned_skills"]
+                if (item["id"], skill, "review") in active_units or skill in currently_due
+            ]
+            if not keep_skills:
+                continue
+            regular_item = current_regular_reviews.get(item["id"])
+            regular_skills = _decode_planned_skills(regular_item.get("planned_skills")) if regular_item else []
+            retained_extra_skills = [skill for skill in keep_skills if skill not in regular_skills]
+            if not retained_extra_skills:
+                continue
+            combined_skills = [*regular_skills, *retained_extra_skills]
+            position = int(regular_item["position"]) if regular_item else next_extra_position
+            if regular_item is None:
+                next_extra_position += 1
+            extra_batch.append((
+                item["id"],
+                "review",
+                position,
+                regular_item is None,
+                combined_skills,
+                retained_extra_skills,
+            ))
+        _insert_plan_items_batch(conn, user_id, extra_batch)
 
 
 def _current_plan_version(conn: sqlite3.Connection, user_id: str | None) -> bool:
     state = conn.execute(
-        "SELECT input_version, next_refresh_at FROM learning_daily_plan_state WHERE user_scope = ? AND plan_date = date('now','+4 hours')",
+        "SELECT input_version, next_refresh_at FROM learning_daily_plan_state WHERE user_scope = ? AND plan_date = study_day()",
         (_user_scope(user_id),),
     ).fetchone()
     return bool(state and state["input_version"] == input_version(conn, user_id)
-                and (not state["next_refresh_at"] or state["next_refresh_at"] > now_iso()))
+                and (not state["next_refresh_at"] or state["next_refresh_at"] > current_time().isoformat()))
 
 
+@study_operation()
 def ensure_daily_plan(
     conn: sqlite3.Connection,
     user_id: str | None,
@@ -1047,10 +1182,10 @@ def ensure_daily_plan(
     conn.execute(
         """INSERT OR IGNORE INTO learning_daily_plan_state
            (user_scope, plan_date, new_is_customized)
-           VALUES (?, date('now','+4 hours'), 0)""", (scope,),
+           VALUES (?, study_day(), 0)""", (scope,),
     )
     state = conn.execute(
-        "SELECT new_is_customized FROM learning_daily_plan_state WHERE user_scope = ? AND plan_date = date('now','+4 hours')",
+        "SELECT new_is_customized FROM learning_daily_plan_state WHERE user_scope = ? AND plan_date = study_day()",
         (scope,),
     ).fetchone()
     _rebuild_daily_plan(conn, user_id, settings, state, intake_results,
@@ -1060,16 +1195,17 @@ def ensure_daily_plan(
            JOIN learning_items ON learning_items.id = item_skill_states.item_id
            WHERE learning_items.user_id IS ? AND learning_items.started_at IS NOT NULL
              AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0)
-             AND item_skill_states.next_review_at > ?""", (user_id, now_iso()),
+             AND item_skill_states.next_review_at > ?""", (user_id, current_time().isoformat()),
     ).fetchone()[0]
     conn.execute(
         """UPDATE learning_daily_plan_state SET input_version = ?, next_refresh_at = ?
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours')""",
+           WHERE user_scope = ? AND plan_date = study_day()""",
         (input_version(conn, user_id), next_due, scope),
     )
     return settings
 
 
+@study_operation()
 def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -> dict[str, Any]:
     started = time.perf_counter()
     phase_started = started
@@ -1093,7 +1229,7 @@ def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -
         conn,
         user_id,
         scheduled_new_ids,
-        now_iso(),
+        current_time().isoformat(),
     )
     now = time.perf_counter()
     phase_durations_ms["find_due_candidates"] = (now - phase_started) * 1000
@@ -1101,6 +1237,7 @@ def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -
     phase_started = now
     added_unit_count = 0
     next_position = len(scheduled_review_ids)
+    insert_batch: list[tuple[str, str, int, bool, list[str], list[str] | None]] = []
     for item in candidates:
         skills = item["available_skills"]
         scheduled = scheduled_reviews.get(item["id"])
@@ -1117,20 +1254,18 @@ def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -
             else list(dict.fromkeys([*existing_extra_skills, *missing_skills]))
         )
         position = int(scheduled["position"]) if scheduled else next_position
-        _insert_plan_item(
-            conn,
-            user_id,
+        insert_batch.append((
             item["id"],
             "review",
             position,
-            is_extra=is_extra,
-            item=item,
-            skills=combined_skills,
-            extra_skills=extra_skills,
-        )
+            is_extra,
+            combined_skills,
+            extra_skills,
+        ))
         added_unit_count += len(missing_skills)
         if not scheduled:
             next_position += 1
+    _insert_plan_items_batch(conn, user_id, insert_batch)
     now = time.perf_counter()
     phase_durations_ms["insert_reviews"] = (now - phase_started) * 1000
 
@@ -1146,6 +1281,7 @@ def add_unscheduled_due_reviews(conn: sqlite3.Connection, user_id: str | None) -
     return {"added_review_count": added_unit_count, "plan": plan}
 
 
+@study_operation()
 def update_plan(
     conn: sqlite3.Connection,
     payload: LearningPlanSelection,
@@ -1172,7 +1308,6 @@ def update_plan(
         if practice_ready(item)
     }
     existing_rows = _plan_rows(conn, user_id, "new", include_inactive=True, exclude_extra=True)
-    existing_by_id = {item["id"]: item for item in existing_rows}
     enabled_skills = deps.mixed_practice_skills()
     progressive = deps.progressive_practice_settings()
     for item in existing_rows:
@@ -1217,7 +1352,7 @@ def update_plan(
     scope = _user_scope(user_id)
     conn.execute(
         f"""UPDATE learning_daily_plan_items SET is_active = 0
-            WHERE user_scope = ? AND plan_date = date('now','+4 hours') AND plan_kind = 'new' AND is_extra = 0
+            WHERE user_scope = ? AND plan_date = study_day() AND plan_kind = 'new' AND is_extra = 0
               AND item_id NOT IN ({','.join('?' for _ in selected_ids) if selected_ids else "'__none__'"})""",
         [scope, *selected_ids],
     )
@@ -1234,7 +1369,7 @@ def update_plan(
         )
     conn.execute(
         """INSERT INTO learning_daily_plan_state (user_scope, plan_date, new_is_customized, input_version)
-           VALUES (?, date('now','+4 hours'), 1, ?)
+           VALUES (?, study_day(), 1, ?)
            ON CONFLICT(user_scope, plan_date) DO UPDATE SET new_is_customized = 1, input_version = excluded.input_version""",
         (scope, input_version(conn, user_id)),
     )
@@ -1251,6 +1386,7 @@ def _progress_summary(
 
 
 @config.cache_env_file_reads
+@study_operation()
 def get_plan(
     conn: sqlite3.Connection,
     user_id: str | None,
@@ -1263,9 +1399,12 @@ def get_plan(
     if release_write_lock and started_transaction:
         conn.commit()
         conn.execute("BEGIN")
-    new_items = _plan_rows(conn, user_id, "new")
-    historical_new_items = _plan_rows(conn, user_id, "new", include_inactive=True, exclude_extra=True)
-    review_items = _plan_rows(conn, user_id, "review")
+    all_plan_items, plan_selection = _all_plan_rows(conn, user_id, include_inactive=True)
+    new_items = [item for item in all_plan_items if item["plan_kind"] == "new" and item.get("is_active")]
+    historical_new_items = _strip_extra_skills([
+        item for item in all_plan_items if item["plan_kind"] == "new" and not item.get("is_extra")
+    ])
+    review_items = [item for item in all_plan_items if item["plan_kind"] == "review" and item.get("is_active")]
     unstarted = _unstarted_items(conn, user_id, settings["selected_learning_set_ids"])
     candidates = _new_item_candidates(conn, user_id, settings["selected_learning_set_ids"], unstarted_items=unstarted)
     extra_ids = {
@@ -1279,10 +1418,27 @@ def get_plan(
     candidates_by_id.update({item["id"]: item for item in new_items if not item.get("is_extra")})
     candidates_by_id.update({item["id"]: item for item in candidates if item["id"] not in extra_ids})
     new_candidates = list(candidates_by_id.values())
-    selection = LearningUnitSelection(conn, new_candidates)
+    plan_item_ids = {item["id"] for item in all_plan_items}
+    extra_candidate_items = [item for item in new_candidates if item["id"] not in plan_item_ids]
+    candidate_selection = (
+        LearningUnitSelection(conn, extra_candidate_items)
+        if extra_candidate_items
+        else None
+    )
     for item in new_candidates:
-        item["new_skills"] = selection.forms_for(item, "new")
-    progress = _progress_summary(conn, user_id)
+        sel = plan_selection if item["id"] in plan_item_ids else candidate_selection
+        assert sel is not None
+        item["new_skills"] = sel.forms_for(item, "new")
+    active_planned = [*new_items, *review_items]
+    progress = _stored_today_summary(
+        conn,
+        user_id,
+        0,
+        0,
+        settings=settings,
+        planned_items=active_planned,
+        selection=plan_selection,
+    )["plan_progress"]
     scheduled_new_ids = {item["id"] for item in new_items}
     waiting = [
         {key: item.get(key) for key in ("id", "text", "priority", "needs_definition")}
@@ -1302,20 +1458,10 @@ def get_plan(
     }
 
 
-def _stored_today_summary(
+def _active_plan_items_with_selection(
     conn: sqlite3.Connection,
     user_id: str | None,
-    offset: int,
-    limit: int,
-) -> dict[str, Any] | None:
-    state = conn.execute(
-        """SELECT 1 FROM learning_daily_plan_state
-           WHERE user_scope = ? AND plan_date = date('now','+4 hours')""",
-        (_user_scope(user_id),),
-    ).fetchone()
-    if not state:
-        return None
-
+) -> tuple[list[dict[str, Any]], LearningUnitSelection]:
     plan_rows = conn.execute(
         """SELECT learning_daily_plan_items.item_id,
                   learning_daily_plan_items.plan_kind,
@@ -1326,7 +1472,7 @@ def _stored_today_summary(
            FROM learning_daily_plan_items
            JOIN learning_items ON learning_items.id = learning_daily_plan_items.item_id
            WHERE learning_daily_plan_items.user_scope = ?
-             AND learning_daily_plan_items.plan_date = date('now','+4 hours')
+             AND learning_daily_plan_items.plan_date = study_day()
              AND learning_daily_plan_items.is_active = 1
              AND learning_items.user_id IS ?
            ORDER BY learning_daily_plan_items.plan_kind,
@@ -1342,6 +1488,30 @@ def _stored_today_summary(
         item["extra_skills"] = _decode_planned_skills(item["extra_skills"])
         if not item["planned_skills"]:
             item["planned_skills"] = selection.forms_for(item, item["plan_kind"])
+    return planned_items, selection
+
+
+def _stored_today_summary(
+    conn: sqlite3.Connection,
+    user_id: str | None,
+    offset: int,
+    limit: int,
+    *,
+    settings: dict[str, Any] | None = None,
+    planned_items: list[dict[str, Any]] | None = None,
+    selection: LearningUnitSelection | None = None,
+) -> dict[str, Any] | None:
+    if planned_items is None:
+        state = conn.execute(
+            """SELECT 1 FROM learning_daily_plan_state
+               WHERE user_scope = ? AND plan_date = study_day()""",
+            (_user_scope(user_id),),
+        ).fetchone()
+        if not state:
+            return None
+        planned_items, selection = _active_plan_items_with_selection(conn, user_id)
+    elif selection is None:
+        selection = LearningUnitSelection(conn, planned_items)
 
     from api.services.learning_progress import current_time
 
@@ -1397,7 +1567,7 @@ def _stored_today_summary(
                FROM learning_daily_plan_tasks
                JOIN practice_tasks ON practice_tasks.id = learning_daily_plan_tasks.task_id
                WHERE learning_daily_plan_tasks.user_scope = ?
-                 AND learning_daily_plan_tasks.plan_date = date('now','+4 hours')
+                 AND learning_daily_plan_tasks.plan_date = study_day()
                GROUP BY practice_tasks.item_id, practice_tasks.skill""",
             (scope,),
         )
@@ -1421,7 +1591,7 @@ def _stored_today_summary(
                 JOIN learning_daily_plan_tasks
                   ON learning_daily_plan_tasks.task_id = practice_results.task_id
                 WHERE learning_daily_plan_tasks.user_scope = ?
-                  AND learning_daily_plan_tasks.plan_date = date('now','+4 hours')
+                  AND learning_daily_plan_tasks.plan_date = study_day()
                   AND practice_results.item_id IN ({placeholders})""",
             [scope, *planned_ids],
         ).fetchall()
@@ -1430,11 +1600,11 @@ def _stored_today_summary(
             if (row["item_id"], row["skill"]) in planned_units
         )
     completed_prompts = min(completed_prompts, total_prompts)
-    settings = get_settings(conn, user_id, initialize=False)
+    resolved_settings = settings if settings is not None else get_settings(conn, user_id, initialize=False)
     queued_items = _waiting_item_count(
         conn,
         user_id,
-        settings["selected_learning_set_ids"],
+        resolved_settings["selected_learning_set_ids"],
     )
     status_counts = conn.execute(
         """SELECT
@@ -1443,10 +1613,11 @@ def _stored_today_summary(
            FROM learning_items WHERE user_id IS ?""",
         (user_id,),
     ).fetchone()
+    mastered_items = int(status_counts["mastered_count"] or 0)
     progress = {
         "queued_items": queued_items,
         "started_items": int(status_counts["started_count"] or 0),
-        "mastered_items": int(status_counts["mastered_count"] or 0),
+        "mastered_items": mastered_items,
         "overdue_review_count": overdue_review_count,
         "today_items": {"completed": completed_item_count, "total": len(planned_units)},
         "today_prompts": {"completed": completed_prompts, "total": total_prompts},
@@ -1456,10 +1627,7 @@ def _stored_today_summary(
         "offset": offset,
         "limit": limit,
         "learning_count": _planned_unit_count(new_items),
-        "internalized_count": int(conn.execute(
-            "SELECT COUNT(*) FROM learning_items WHERE status = 'reading_mastered' AND user_id IS ?",
-            (user_id,),
-        ).fetchone()[0]),
+        "internalized_count": mastered_items,
         "weak_skill": weak_skill,
         "skill_counts": skill_counts,
         "new_item_count": _planned_unit_count(new_items),
@@ -1471,12 +1639,13 @@ def _stored_today_summary(
 
 
 @config.cache_env_file_reads
+@study_operation()
 def get_progress(conn: sqlite3.Connection, user_id: str | None) -> dict[str, Any]:
-    ensure_daily_plan(conn, user_id)
+    settings = ensure_daily_plan(conn, user_id)
     if conn.in_transaction:
         conn.commit()
     conn.execute("BEGIN")
-    summary = _stored_today_summary(conn, user_id, 0, 0)
+    summary = _stored_today_summary(conn, user_id, 0, 0, settings=settings)
     return summary["plan_progress"]
 
 
@@ -1536,6 +1705,7 @@ def _stored_overdue_review_count(
     return overdue_count
 
 
+@study_operation()
 def ensure_item_scheduled(
     conn: sqlite3.Connection,
     item_id: str,
@@ -1548,11 +1718,11 @@ def ensure_item_scheduled(
     if not row or not practice_ready(row) or row["status"] == "archived" or row["priority"] == "skip" or not _in_practice_scope(conn, row["text"]):
         return False
     ensure_daily_plan(conn, user_id)
-    scope = _user_scope(user_id)
     planned_skills = scheduled_skills_for_item(conn, item_id, user_id)
     return bool(planned_skills) and (skill is None or skill in planned_skills)
 
 
+@study_operation()
 def schedule_unpracticed_skill(
     conn: sqlite3.Connection,
     item_id: str,
@@ -1590,7 +1760,7 @@ def schedule_unpracticed_skill(
     scope = _user_scope(user_id)
     scheduled = conn.execute(
         """SELECT plan_kind, planned_skills, is_extra FROM learning_daily_plan_items
-           WHERE user_scope = ? AND plan_date = date('now', '+4 hours')
+           WHERE user_scope = ? AND plan_date = study_day()
              AND item_id = ? AND is_active = 1 LIMIT 1""",
         (scope, item_id),
     ).fetchone()
@@ -1606,7 +1776,7 @@ def schedule_unpracticed_skill(
     position = (
         int(conn.execute(
             """SELECT COALESCE(MAX(position), -1) + 1 FROM learning_daily_plan_items
-               WHERE user_scope = ? AND plan_date = date('now','+4 hours') AND plan_kind = ? AND is_active = 1""",
+               WHERE user_scope = ? AND plan_date = study_day() AND plan_kind = ? AND is_active = 1""",
             (scope, kind),
         ).fetchone()[0])
         if scheduled else len(_plan_rows(conn, user_id, kind))
@@ -1624,6 +1794,7 @@ def schedule_unpracticed_skill(
     return True
 
 
+@study_operation()
 def bind_tasks_to_current_plan(
     conn: sqlite3.Connection,
     tasks: list[dict[str, Any]],
@@ -1632,13 +1803,30 @@ def bind_tasks_to_current_plan(
     task_ids = list(dict.fromkeys(task["id"] for task in tasks if task.get("id")))
     if not task_ids:
         return
-    plan_date = conn.execute("SELECT date('now', '+4 hours')").fetchone()[0]
+    scope = _user_scope(user_id)
+    plan_date = conn.execute("SELECT study_day()").fetchone()[0]
+    already_bound: set[str] = set()
+    for start in range(0, len(task_ids), 500):
+        batch = task_ids[start:start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        already_bound.update(
+            row["task_id"]
+            for row in conn.execute(
+                f"""SELECT task_id FROM learning_daily_plan_tasks
+                    WHERE user_scope = ? AND plan_date = ? AND task_id IN ({placeholders})""",
+                [scope, plan_date, *batch],
+            )
+        )
+    missing = [task_id for task_id in task_ids if task_id not in already_bound]
+    if not missing:
+        return
     _bind_tasks_to_plan(
         conn,
-        [(task_id, _user_scope(user_id), plan_date) for task_id in task_ids],
+        [(task_id, scope, plan_date) for task_id in missing],
     )
 
 
+@study_operation()
 def bind_task_to_existing_plan(
     conn: sqlite3.Connection,
     task_id: str,
@@ -1657,16 +1845,25 @@ def _bind_tasks_to_plan(
     conn: sqlite3.Connection,
     task_bindings: list[tuple[str, str, str]],
 ) -> None:
-    conn.executemany(
-        """INSERT INTO learning_daily_plan_tasks (task_id, user_scope, plan_date)
-           VALUES (?, ?, ?)
-           ON CONFLICT(task_id) DO UPDATE SET
-             user_scope = excluded.user_scope,
-             plan_date = excluded.plan_date""",
-        task_bindings,
-    )
+    if not task_bindings:
+        return
+    for start in range(0, len(task_bindings), 200):
+        batch = task_bindings[start:start + 200]
+        values = ",".join("(?,?,?)" for _ in batch)
+        params = [value for row in batch for value in row]
+        conn.execute(
+            f"""INSERT INTO learning_daily_plan_tasks (task_id, user_scope, plan_date)
+                VALUES {values}
+                ON CONFLICT(task_id) DO UPDATE SET
+                  user_scope = excluded.user_scope,
+                  plan_date = excluded.plan_date
+                WHERE learning_daily_plan_tasks.user_scope IS NOT excluded.user_scope
+                   OR learning_daily_plan_tasks.plan_date IS NOT excluded.plan_date""",
+            params,
+        )
 
 
+@study_operation()
 def task_is_currently_scheduled(
     conn: sqlite3.Connection,
     task_id: str,
@@ -1685,7 +1882,7 @@ def task_is_currently_scheduled(
     if not binding:
         return True
     scope = _user_scope(user_id)
-    if binding["user_scope"] != scope or binding["plan_date"] != conn.execute("SELECT date('now','+4 hours')").fetchone()[0]:
+    if binding["user_scope"] != scope or binding["plan_date"] != conn.execute("SELECT study_day()").fetchone()[0]:
         return False
     plan_row = conn.execute(
         """SELECT learning_daily_plan_items.planned_skills,
@@ -1704,6 +1901,7 @@ def task_is_currently_scheduled(
 
 
 @config.cache_env_file_reads
+@study_operation()
 def get_today_practice(
     conn: sqlite3.Connection,
     user_id: str | None = None,
@@ -1715,19 +1913,33 @@ def get_today_practice(
     skill_filter = None if skill in (None, "mixed") else skill
     if not include_tasks:
         if not _current_plan_version(conn, user_id):
-            ensure_daily_plan(conn, user_id)
+            settings = ensure_daily_plan(conn, user_id)
+        else:
+            settings = get_settings(conn, user_id, initialize=False)
         if conn.in_transaction:
             conn.commit()
         conn.execute("BEGIN")
-        summary = _stored_today_summary(conn, user_id, offset, limit)
+        summary = _stored_today_summary(conn, user_id, offset, limit, settings=settings)
         if summary is not None:
             return summary
-    plan = get_plan(conn, user_id, release_write_lock=not include_tasks)
+    settings = ensure_daily_plan(conn, user_id)
+    planned_items, selection = _active_plan_items_with_selection(conn, user_id)
+    new_items = [item for item in planned_items if item["plan_kind"] == "new"]
+    review_items = [item for item in planned_items if item["plan_kind"] == "review"]
+    summary = _stored_today_summary(
+        conn,
+        user_id,
+        offset,
+        limit,
+        settings=settings,
+        planned_items=planned_items,
+        selection=selection,
+    )
+    assert summary is not None
     task_specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]] = []
     filtered_task_specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]] = []
     skill_counts = {name: 0 for name in SKILLS}
-    selection = LearningUnitSelection(conn, [*plan["new_items"], *plan["review_items"]])
-    for kind, items in (("new", plan["new_items"]), ("review", plan["review_items"])):
+    for kind, items in (("new", new_items), ("review", review_items)):
         specs_by_skill: dict[str, list[tuple[dict[str, Any], Skill, dict[str, Any] | None]]] = {
             name: [] for name in SKILLS
         }
@@ -1750,57 +1962,46 @@ def get_today_practice(
     due_count = len(filtered_task_specs)
     tasks = []
     if include_tasks and task_specs:
+        visible_specs = filtered_task_specs[offset: offset + limit]
+        visible_item_ids = {item["id"] for item, _form, _context in visible_specs}
         matches = wordbook_service.word_book_matches(
-            conn, [item["text"] for item, _form, _context in task_specs]
+            conn, [item["text"] for item, _form, _context in visible_specs]
         )
-        all_tasks = practice_service.create_tasks_batch(conn, task_specs, matches)
+        changes_before = conn.total_changes
+        all_tasks = practice_service.create_tasks_batch(
+            conn,
+            task_specs,
+            matches,
+            snapshot_item_ids=visible_item_ids,
+        )
         started_ids = {
             item["id"] for item, _form, _context in task_specs
             if item.get("started_at") is None
         }
-        for item_id in started_ids:
-            start_learning_item(conn, item_id)
+        start_learning_items_batch(conn, started_ids)
         bind_tasks_to_current_plan(conn, all_tasks, user_id)
-        version = input_version(conn, user_id)
-        conn.execute(
-            """UPDATE learning_daily_plan_state SET input_version = ?
-               WHERE user_scope = ? AND plan_date = date('now','+4 hours') AND input_version IS NOT ?""",
-            (version, _user_scope(user_id), version),
-        )
+        if conn.total_changes > changes_before:
+            version = input_version(conn, user_id)
+            conn.execute(
+                """UPDATE learning_daily_plan_state SET input_version = ?
+                   WHERE user_scope = ? AND plan_date = study_day() AND input_version IS NOT ?""",
+                (version, _user_scope(user_id), version),
+            )
         visible_ids = {f"{item['id']}:{form}" for item, form, _context in filtered_task_specs}
         visible_tasks = [task for task in all_tasks if f"{task['item_id']}:{task['skill']}" in visible_ids]
         tasks = visible_tasks[offset: offset + limit]
         practice_service.attach_listening_audio_context(conn, tasks, user_id)
-    selected_states = [
-        (state["skill"], int(state["score"] or 0))
-        for item in [*plan["new_items"], *plan["review_items"]]
-        for state in item.get("skill_states", [])
-        if state["skill"] in item["practice_skills"]
-    ]
-    skill_avg = {
-        skill_name: sum(score for state_skill, score in selected_states if state_skill == skill_name)
-        / max(1, sum(state_skill == skill_name for state_skill, _score in selected_states))
-        for skill_name in SKILLS
-    }
-    weak = min(
-        (name for name, count in skill_counts.items() if count),
-        key=lambda name: skill_avg.get(name, 0),
-        default=None,
-    )
     return {
         "review_count": due_count,
         "offset": offset,
         "limit": limit,
-        "learning_count": _planned_unit_count(plan["new_items"]),
-        "internalized_count": conn.execute(
-            "SELECT COUNT(*) FROM learning_items WHERE status = 'reading_mastered' AND user_id IS ?",
-            (user_id,),
-        ).fetchone()[0],
-        "weak_skill": weak,
+        "learning_count": summary["learning_count"],
+        "internalized_count": summary["internalized_count"],
+        "weak_skill": summary["weak_skill"],
         "skill_counts": skill_counts,
-        "new_item_count": _planned_unit_count(plan["new_items"]),
-        "review_item_count": _planned_unit_count(plan["review_items"]),
-        "overdue_review_count": plan["overdue_review_count"],
-        "plan_progress": plan["progress"],
+        "new_item_count": summary["new_item_count"],
+        "review_item_count": summary["review_item_count"],
+        "overdue_review_count": summary["overdue_review_count"],
+        "plan_progress": summary["plan_progress"],
         "tasks": tasks,
     }

@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { View } from "../types";
+import { isHosted } from "../lib/hostedMode";
 import { DesktopNetworkStatus } from "./desktop/DesktopRuntime";
 import { PwaInstallControl, PwaStatus } from "./pwa/PwaStatus";
 
@@ -50,8 +51,8 @@ const navigationGroups: Array<{ label: string; items: NavigationItem[] }> = [
   {
     label: "工作台",
     items: [
-      { key: "agent", label: "学习助手", icon: Bot },
-      { key: "settings", label: "设置", icon: Settings },
+      ...(!isHosted ? [{ key: "agent" as const, label: "学习助手", icon: Bot }] : []),
+      { key: "settings", label: isHosted ? "练习设置" : "设置", icon: Settings },
     ],
   },
 ];
@@ -116,12 +117,18 @@ export function AppShell({
   const morePanelRef = useRef<HTMLDivElement>(null);
   const active = destinationFor(view);
   const focused = view.name === "practice" || view.name === "coursePractice" || view.name === "semanticDemo";
-  const todayLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
+  const todayLabel = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date()).replace("日", "日 · ");
 
   useEffect(() => setMoreOpen(false), [view.name]);
   useEffect(() => { if (moreOpen) moreCloseRef.current?.focus(); }, [moreOpen]);
   useEffect(() => {
     if (!moreOpen) return;
+    const onMobileBack = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setMoreOpen(false);
+      moreToggleRef.current?.focus();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMoreOpen(false);
@@ -141,7 +148,11 @@ export function AppShell({
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("vocab-mobile-back", onMobileBack, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("vocab-mobile-back", onMobileBack, true);
+    };
   }, [moreOpen]);
 
   function navigate(key: Destination) {
@@ -173,7 +184,7 @@ export function AppShell({
           layoutId={reducedMotion ? undefined : `studio-nav-${location}`}
           transition={{ type: "spring", ...motionTokens.spring.navigation }}
         />}
-        <Icon size={location === "mobile" ? 20 : 19} strokeWidth={1.9} aria-hidden="true" />
+        <Icon size={location === "mobile" ? 20 : 18} strokeWidth={active === item.key ? 2.1 : 1.75} aria-hidden="true" />
         <span>{item.label}</span>
         {item.key === "agent" && window.vocabDesktop && <small className="desktop-online-label">需联网</small>}
       </button>
@@ -206,15 +217,17 @@ export function AppShell({
             aria-label="返回今日任务"><span className="studio-letter-brand" aria-hidden="true">a</span></button>
           <div className="studio-page-context"><span>学习工作台</span><strong>{viewTitle(view)}</strong></div>
           <div className="studio-topbar-right">
-            <PwaInstallControl />
-            <DesktopNetworkStatus />
-            <span className="studio-date">{todayLabel}</span>
+            {isHosted ? <a className="studio-account-link" href="/account">我的账号</a> : <>
+              <PwaInstallControl />
+              <DesktopNetworkStatus />
+              <span className="studio-date">{todayLabel}</span>
+            </>}
             <button type="button" className="studio-topbar-add" aria-label="添加学习项" onPointerEnter={() => preloadView?.({ name: "new" })} onFocus={() => preloadView?.({ name: "new" })} onClick={() => setView({ name: "new" })}>
               <Plus size={18} aria-hidden="true" /><span>添加学习项</span>
             </button>
           </div>
         </header>}
-        <PwaStatus />
+        {!isHosted && <PwaStatus />}
         <main className="studio-content" id="main-content">{children}</main>
       </div>
 
@@ -231,6 +244,12 @@ export function AppShell({
           {mobileItems.map((item) => navigationButton(item, "mobile"))}
           <button ref={moreToggleRef} type="button" className={`studio-nav-item studio-nav-item--mobile${moreOpen || moreItems.some((item) => item.key === active) ? " is-active" : ""}`}
             aria-expanded={moreOpen} aria-controls={moreOpen ? "studio-more-menu" : undefined} onClick={() => setMoreOpen((open) => !open)}>
+            {(moreOpen || moreItems.some((item) => item.key === active)) && <motion.span
+              className="studio-nav-highlight"
+              aria-hidden="true"
+              layoutId={reducedMotion ? undefined : "studio-nav-mobile"}
+              transition={{ type: "spring", ...motionTokens.spring.navigation }}
+            />}
             <Menu size={20} strokeWidth={1.9} aria-hidden="true" /><span>更多</span>
           </button>
         </nav>

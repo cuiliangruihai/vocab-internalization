@@ -10,7 +10,7 @@ from api.schemas import SubmitPractice
 from api.services import daily_plan as daily_plan_service
 from api.services import learning_progress as learning_progress_service
 from api.services import learning_sync as learning_sync_service
-from api.services.study_calendar import next_study_day_at, study_day_range
+from api.services.study_calendar import study_operation, next_study_day_at, study_day_range
 from api.utils import normalize_answer, row_to_dict
 
 
@@ -30,6 +30,7 @@ class PracticeSkillStateNotFoundError(LookupError):
     """The task does not have a corresponding learner skill state."""
 
 
+@study_operation()
 def submit_practice(
     conn: sqlite3.Connection,
     task_id: str,
@@ -333,7 +334,7 @@ def _complete_learning_unit(
     learning_day = plan_binding["plan_date"] if plan_binding else learning_progress_service.study_day(operation_time).isoformat()
     results = conn.execute(
         """SELECT * FROM practice_results
-           WHERE item_id = ? AND date(created_at, '+4 hours') = ?
+           WHERE item_id = ? AND study_day(created_at) = ?
            ORDER BY created_at ASC""",
         (item["id"], learning_day),
     ).fetchall()

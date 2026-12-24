@@ -34,11 +34,14 @@ function loadDashboardData(): Promise<DashboardData> {
 
 export const loadPracticePage = () => import("./Practice").then(({ Practice: component }) => ({ default: component }));
 
-export function Dashboard({ setView }: { setView: (view: View) => void }) {
+export function Dashboard({ setView, embeddedLookup }: {
+  setView?: (view: View) => void;
+  embeddedLookup?: { word: string; meaning?: string };
+}) {
   const present = useIsPresent();
   const [today, setToday] = useState<Today | null>(() => dashboardDataCache?.today ?? null);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(() => dashboardDataCache?.appSettings ?? null);
-  const [lookupText, setLookupText] = useState("");
+  const [lookupText, setLookupText] = useState(embeddedLookup?.word ?? "");
   const [lookupResult, setLookupResult] = useState<LookupResult | null>(null);
   const [lookupCardItem, setLookupCardItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(() => dashboardDataCache === null);
@@ -46,6 +49,8 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   const [homeError, setHomeError] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
+  const [lookupSaving, setLookupSaving] = useState(false);
+  const [lookupSaveError, setLookupSaveError] = useState("");
   const [startingMode, setStartingMode] = useState<PracticeMode | null>(null);
   const homeRefreshSequence = useRef(0);
 
@@ -79,11 +84,12 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   useEffect(() => {
     // AnimatePresence can restore this same instance before its exit finishes.
     // Every return to the page needs a fresh summary, including saved course tasks.
-    if (!present) return;
+    if (!present || embeddedLookup) return;
     void refreshHomeData();
   }, [present]);
 
   async function startPractice(mode: PracticeMode) {
+    if (!setView) return;
     setStartingMode(mode);
     try {
       const path = mode === "mixed" ? "/practice/today" : `/practice/today?skill=${mode}`;
@@ -121,6 +127,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     if (!text || lookupLoading) return;
     setLookupLoading(true);
     setLookupError("");
+    setLookupSaveError("");
     setLookupResult(null);
     setLookupCardItem(null);
     try {
@@ -145,24 +152,43 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
     }
   }
 
+  const startedEmbeddedLookup = useRef(false);
+  useEffect(() => {
+    if (!embeddedLookup || startedEmbeddedLookup.current) return;
+    startedEmbeddedLookup.current = true;
+    window.parent.postMessage("vocab-word-card:ready", "*");
+    void lookupWord();
+  }, [embeddedLookup]);
+
   async function addLookupItem() {
-    if (!lookupResult || lookupResult.exists) return;
-    const item = await request<Item>("/items", {
-      method: "POST",
-      body: JSON.stringify({
-        text: lookupResult.lookup.text,
-        item_type: lookupResult.lookup.item_type,
-        meaning_zh: lookupResult.lookup.meaning_zh,
-        phonetic: lookupResult.lookup.phonetic || null,
-        phonetic_parts: lookupResult.lookup.phonetic_parts || null,
-        example_sentence: lookupResult.lookup.example_sentence || null,
-        example_translation: lookupResult.lookup.example_translation || null,
-        priority: "core",
-        note: "由首页查词添加"
-      })
-    });
-    setLookupResult((current) => current ? { ...current, exists: true, item } : current);
-    setLookupCardItem(item);
+    if (!lookupResult || lookupResult.exists || lookupSaving) return;
+    const preview = lookupCardItem;
+    const lookup = lookupResult;
+    setLookupSaving(true);
+    setLookupSaveError("");
+    try {
+      const item = await request<Item>("/items", {
+        method: "POST",
+        body: JSON.stringify({
+          text: lookup.lookup.text,
+          item_type: lookup.lookup.item_type,
+          meaning_zh: lookup.lookup.meaning_zh,
+          phonetic: lookup.lookup.phonetic || null,
+          phonetic_parts: lookup.lookup.phonetic_parts || null,
+          example_sentence: lookup.lookup.example_sentence || null,
+          example_translation: lookup.lookup.example_translation || null,
+          priority: "core",
+          note: "由首页查词添加"
+        })
+      });
+      setLookupResult(current => current === lookup ? { ...current, exists: true, item } : current);
+      setLookupCardItem(current => current === preview ? item : current);
+      if (!embeddedLookup) await refreshHomeData();
+    } catch (error) {
+      setLookupSaveError(error instanceof Error ? error.message : "保存失败，请重试");
+    } finally {
+      setLookupSaving(false);
+    }
   }
 
   const pendingCourses = today?.course_tasks?.pending_card_count ?? 0;
@@ -173,10 +199,44 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
   const planProgress = today?.plan_progress?.today_prompts;
   const completedPrompts = (planProgress?.completed ?? 0) + (today?.course_tasks?.completed_card_count ?? 0);
   const totalPrompts = (planProgress?.total ?? 0) + (today?.course_tasks?.total_card_count ?? 0);
+  const todayTitle = loading ? "正在整理今日任务" : homeError && !today ? "今日任务暂不可用"
+    : dueCount ? `还有 ${dueCount} 道练习提示` : totalPrompts ? "今日任务已完成" : "还没有安排今日任务";
   const hasTodayData = today !== null && !loading;
   const homeUnavailable = Boolean(homeError && !today);
   const homeActionsDisabled = loading || refreshing || Boolean(homeError) || startingMode !== null;
   const todayActionDisabled = loading || refreshing || startingMode !== null || (Boolean(homeError) && dueCount > 0);
+
+  function closeWordCard() {
+    setLookupCardItem(null);
+    if (embeddedLookup) window.parent.postMessage("vocab-word-card:close", "*");
+  }
+
+  const wordCard = lookupCardItem && <Suspense fallback={null}><LazyWordCardModal
+    item={lookupCardItem}
+    setView={setView}
+    context={embeddedLookup?.meaning ? { meaning: embeddedLookup.meaning } : undefined}
+    onClose={closeWordCard}
+    onItemChange={(nextItem) => {
+      setLookupCardItem(nextItem);
+      setLookupResult((current) => current ? { ...current, exists: Boolean(nextItem.id), item: nextItem.id ? nextItem : current.item } : current);
+    }}
+    onOpenDetails={lookupCardItem.id && setView ? () => setView({ name: "detail", id: lookupCardItem.id }) : undefined}
+    onPlayVideoContext={setView ? (videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds }) : undefined}
+    closeLabel="关闭单词卡"
+    footer={!lookupCardItem.id ? <div className="grid grid-cols-2 gap-3">
+      <UiButton onClick={() => void addLookupItem()} disabled={!lookupResult || lookupSaving}>{lookupSaving ? "正在保存…" : "加入学习"}</UiButton>
+      <UiButton variant="outline" onClick={closeWordCard}>关闭单词卡</UiButton>
+      {lookupSaveError && <p className="col-span-2 text-sm font-bold text-red-700" role="alert">{lookupSaveError}</p>}
+    </div> : undefined}
+  /></Suspense>;
+
+  if (embeddedLookup) {
+    return wordCard || <div className="studio-loading" role={lookupError ? "alert" : "status"}>
+      <p>{lookupError || "正在打开单词卡…"}</p>
+      {lookupError && <UiButton onClick={() => void lookupWord()}>重试</UiButton>}
+    </div>;
+  }
+  if (!setView) return null;
 
   return (
     <section className="studio-home studio-enter-sequence learning-continuity">
@@ -187,7 +247,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
           <div className="studio-today-overline"><span><span className="studio-live-dot" /> 今日学习</span><span>YOUR DAILY SESSION</span></div>
           <div className="studio-today-main">
             <div className="studio-today-copy">
-              <h2 id="studio-today-title" aria-label={loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? `还有 ${dueCount} 道练习提示` : "今日任务已完成"}>{loading ? "正在整理今日任务" : homeUnavailable ? "今日任务暂不可用" : dueCount ? <span className="studio-due-number"><AnimatedNumber value={dueCount} /></span> : "今日任务已完成"}</h2>
+              <h2 id="studio-today-title" aria-label={todayTitle}>{!loading && !homeUnavailable && dueCount ? <span className="studio-due-number"><AnimatedNumber value={dueCount} /></span> : todayTitle}</h2>
               <div className="studio-today-actions">
                 <button type="button" className="studio-primary-action" disabled={todayActionDisabled}
                   onClick={() => hasDailyTasks ? void startPractice("mixed") : setView({ name: "learning" })}>
@@ -221,6 +281,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
           <form className="studio-lookup-form" onSubmit={(event) => { event.preventDefault(); void lookupWord(); }}>
             <label htmlFor="studio-lookup-input" className="sr-only">输入单词或短语</label>
             <input id="studio-lookup-input" value={lookupText} placeholder="例如 approach"
+              autoCapitalize="none" autoCorrect="off" spellCheck={false}
               onChange={(event) => setLookupText(event.target.value)} />
             <button type="submit" aria-label="查询单词或短语" disabled={!lookupText.trim() || lookupLoading}>
               {lookupLoading ? "…" : <ArrowRight size={20} aria-hidden="true" />}
@@ -241,6 +302,10 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
               onClick={() => void startPractice(mode.key)} disabled={homeActionsDisabled || count === 0}>
               <PracticeModeGraphic mode={mode.key} />
               <span className="studio-mode-count" aria-hidden="true">{startingMode === mode.key ? "…" : count}</span>
+              <span className="studio-mode-meta" aria-hidden="true">
+                <strong>{mode.label}</strong>
+                <small>{mode.caption}</small>
+              </span>
             </button>;
           })}
           <button type="button" className="studio-mode-card studio-mode-card--course"
@@ -248,7 +313,10 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
             disabled={homeActionsDisabled} onClick={() => setView({ name: "coursePractice" })}>
             <PracticeModeGraphic mode="course" />
             <span className="studio-mode-count" aria-hidden="true">{pendingCourses}</span>
-            <span className="studio-course-mode-label">课程</span>
+            <span className="studio-mode-meta" aria-hidden="true">
+              <strong className="studio-course-mode-label">课程</strong>
+              <small>分段知识卡</small>
+            </span>
           </button>
         </div>
       </section>
@@ -258,22 +326,7 @@ export function Dashboard({ setView }: { setView: (view: View) => void }) {
         <div><h2>在句子里理解词意</h2></div>
         <button type="button" onClick={() => setView({ name: "semanticDemo" })}>进入训练 <ArrowRight size={18} aria-hidden="true" /></button>
       </section>
-      {lookupCardItem && <Suspense fallback={null}><LazyWordCardModal
-        item={lookupCardItem}
-        setView={setView}
-        onClose={() => setLookupCardItem(null)}
-        onItemChange={(nextItem) => {
-          setLookupCardItem(nextItem);
-          setLookupResult((current) => current ? { ...current, exists: Boolean(nextItem.id), item: nextItem.id ? nextItem : current.item } : current);
-        }}
-        onOpenDetails={lookupCardItem.id ? () => setView({ name: "detail", id: lookupCardItem.id }) : undefined}
-        onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
-        closeLabel="关闭单词卡"
-        footer={!lookupCardItem.id ? <div className="grid grid-cols-2 gap-3">
-          <UiButton onClick={() => void addLookupItem()} disabled={!lookupResult}>加入学习</UiButton>
-          <UiButton variant="outline" onClick={() => setLookupCardItem(null)}>关闭单词卡</UiButton>
-        </div> : undefined}
-      /></Suspense>}
+      {wordCard}
     </section>
   );
 }

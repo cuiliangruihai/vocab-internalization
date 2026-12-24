@@ -3,14 +3,16 @@ from __future__ import annotations
 from typing import Any
 from api import config, deps
 from api.services.reading import STOPWORDS, lemma_candidates
-from api.utils import normalize_term, now_iso, row_to_dict
+from api.utils import normalize_term
 
 from .common import _ENGLISH_WORD_PATTERN, _EXAM_VOCAB_TARGETS, _json
 
 def _vocab_progress_context(conn, user_id: str | None = None) -> tuple[dict[str, set[tuple[str, str, int, int]]], dict[str, set[str]]]:
     """Load the user/book lookup tables once for a group of papers."""
+    cur = conn.cursor()
+    cur.row_factory = None
     item_statuses: dict[str, set[tuple[str, str, int, int]]] = {}
-    for row in conn.execute(
+    for text, status, priority, reading_score, reading_stability in cur.execute(
         """
         SELECT learning_items.text, learning_items.status, learning_items.priority,
                COALESCE(MAX(CASE WHEN item_skill_states.skill = 'reading' THEN item_skill_states.score ELSE 0 END), 0) AS reading_score,
@@ -22,22 +24,23 @@ def _vocab_progress_context(conn, user_id: str | None = None) -> tuple[dict[str,
         """,
         (user_id,),
     ):
-        term = normalize_term(row["text"])
+        term = normalize_term(text)
         if term:
             item_statuses.setdefault(term, set()).add(
                 (
-                    row["status"] or "learning",
-                    row["priority"] or "core",
-                    int(row["reading_score"] or 0),
-                    int(row["reading_stability"] or 0),
+                    status or "learning",
+                    priority or "core",
+                    int(reading_score or 0),
+                    int(reading_stability or 0),
                 )
             )
 
     book_terms: dict[str, set[str]] = {}
-    for row in conn.execute("SELECT book_id,text FROM word_book_entries"):
-        term = normalize_term(row["text"])
+    for book_id, text in cur.execute("SELECT book_id,text FROM word_book_entries"):
+        term = normalize_term(text)
         if term:
-            book_terms.setdefault(row["book_id"], set()).add(term)
+            book_terms.setdefault(book_id, set()).add(term)
+    cur.close()
     return item_statuses, book_terms
 
 
@@ -50,13 +53,22 @@ def _vocab_progress_for_texts(
     """Calculate how much of one paper's unique vocabulary is in study."""
 
     vocabulary: dict[str, set[tuple[str, str, int, int]] | None] = {}
+    lemma_cache: dict[str, list[str]] = {}
+
+    def _lemmas(word: str) -> list[str]:
+        cached = lemma_cache.get(word)
+        if cached is None:
+            cached = lemma_candidates(word)
+            lemma_cache[word] = cached
+        return cached
+
     for text in texts:
         for match in _ENGLISH_WORD_PATTERN.finditer(text):
             surface = match.group(0).lower().replace("’", "'")
             if surface in STOPWORDS:
                 continue
             matched_term = surface if surface in item_statuses else next(
-                (candidate for candidate in lemma_candidates(surface) if candidate in item_statuses),
+                (candidate for candidate in _lemmas(surface) if candidate in item_statuses),
                 None,
             )
             vocabulary.setdefault(matched_term or surface, item_statuses.get(matched_term) if matched_term else None)
@@ -80,18 +92,21 @@ def _vocab_progress_for_texts(
     kaoyan_words = sum(
         1
         for term in vocabulary
-        if term in kaoyan_terms or any(candidate in kaoyan_terms for candidate in lemma_candidates(term))
+        if term in kaoyan_terms or any(candidate in kaoyan_terms for candidate in _lemmas(term))
     )
     target_book_id, target_label = _EXAM_VOCAB_TARGETS.get(
         exam_category or "",
         (config.KAOYAN_WORD_BOOK_ID, "考研"),
     )
-    target_terms = book_terms.get(target_book_id, set())
-    target_words = sum(
-        1
-        for term in vocabulary
-        if term in target_terms or any(candidate in target_terms for candidate in lemma_candidates(term))
-    )
+    if target_book_id == config.KAOYAN_WORD_BOOK_ID:
+        target_words = kaoyan_words
+    else:
+        target_terms = book_terms.get(target_book_id, set())
+        target_words = sum(
+            1
+            for term in vocabulary
+            if term in target_terms or any(candidate in target_terms for candidate in _lemmas(term))
+        )
     return {
         "total_words": total_words,
         "learned_words": learned_words,

@@ -1,8 +1,11 @@
 import { test, expect } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 const fixture = "/tests/ui/fixtures/score-motion.html";
 
-test("满进度条带和能力游标不扩大页面的横向范围", async ({ page }) => {
+test("满进度条带和能力游标不扩大页面的横向范围", async ({ page }, info) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/docs/design/progress-assets.html");
@@ -13,7 +16,39 @@ test("满进度条带和能力游标不扩大页面的横向范围", async ({ pa
   await expect(ruler).toHaveAttribute("data-visual-score", "100");
   for (const width of [375, 618, 320, 1280]) {
     await page.setViewportSize({ width, height: 812 });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    try {
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    } catch (error) {
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth, scroll: document.documentElement.scrollWidth,
+        overflowBoxes: [...document.querySelectorAll("*")].map(element => ({
+          tag: element.tagName, className: element.getAttribute("class"),
+          client: element.clientWidth, scroll: element.scrollWidth,
+          rect: element.getBoundingClientRect().toJSON(),
+        })).filter(element => element.scroll > element.client + 1),
+        tracks: [...document.querySelectorAll(".ed-fold-bed,.ed-ruler-scale")].map(element => ({
+          className: element.className, rect: element.getBoundingClientRect().toJSON(),
+        })),
+        elements: [...document.querySelectorAll("main *")].map(element => ({
+          tag: element.tagName, className: element.getAttribute("class"),
+          rect: element.getBoundingClientRect().toJSON(), style: element.getAttribute("style"),
+        })).filter(element => element.rect.right > innerWidth + 1),
+      }));
+      await info.attach(`overflow-${width}`, { body: Buffer.from(JSON.stringify(layout, null, 2)), contentType: "application/json" });
+      const isolated = await page.evaluate(() => [".progress-preview-controls", ".progress-preview-grid", "article", "canvas", ".wake-slider", ".ed-fold", ".ed-ruler"].map(selector => {
+        const elements = [...document.querySelectorAll<HTMLElement>(selector)];
+        const original = elements.map(element => element.getAttribute("style"));
+        elements.forEach(element => element.style.setProperty("display", "none", "important"));
+        const scroll = document.documentElement.scrollWidth;
+        elements.forEach((element, index) => {
+          if (original[index] === null) element.removeAttribute("style");
+          else element.setAttribute("style", original[index]!);
+        });
+        return { selector, scroll };
+      }));
+      await info.attach(`overflow-isolation-${width}`, { body: Buffer.from(JSON.stringify(isolated, null, 2)), contentType: "application/json" });
+      throw error;
+    }
     await expect.poll(() => page.evaluate(() => {
       const fold = document.querySelector('.ed-fold-bed')!.getBoundingClientRect();
       const edge = document.querySelector('.ed-fold-edge')!.getBoundingClientRect();

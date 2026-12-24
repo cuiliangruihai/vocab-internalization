@@ -1,0 +1,38 @@
+name: learn-english-hosted
+
+services:
+  app:
+    image: "${VOCAB_HOST_IMAGE:-learn-english-hosted:local}"
+    build:
+      context: ../..
+      dockerfile: deploy/hosted/Dockerfile
+      target: "${VOCAB_HOST_TARGET:-production}"
+      args:
+        PYTHON_IMAGE: "${VOCAB_PYTHON_IMAGE:-python:3.12-slim-bookworm}"
+        NODE_IMAGE: "${VOCAB_NODE_IMAGE:-node:22-bookworm-slim}"
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:${VOCAB_HOST_PORT:-18749}:8000"
+    environment:
+      VOCAB_HOST_ROOT: /state
+      VOCAB_BIND_ORIGIN: "1"
+      VOCAB_PUBLIC_ORIGIN: "${VOCAB_PUBLIC_ORIGIN:?set VOCAB_PUBLIC_ORIGIN}"
+      SENSENOVA_AGENT_ENABLED: "false"
+      MIMO_TTS_ENABLED: "false"
+      GEMINI_TTS_ENABLED: "false"
+      ELEVENLABS_TTS_ENABLED: "false"
+      MIMO_ASR_ENABLED: "false"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=1g,mode=1777
+    volumes:
+      - state:/state
+
+volumes:
+  state:
+    name: "${VOCAB_HOST_VOLUME:-learn-english-hosted-state}"

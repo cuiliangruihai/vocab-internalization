@@ -1,6 +1,8 @@
 import { test, expect, ready, evidence, navigate } from "./fixtures";
 import type { PracticeResult } from "../../src/types";
 
+test.describe.configure({ mode: "parallel" });
+
 for (const scenario of [
   { name: "答对增加", boosts: 0, correct: true, from: 0, to: 12, delta: "+12", reduce: false },
   { name: "答错扣分与重复错误", boosts: 1, correct: false, from: 8, to: 0, delta: "−8", reduce: false },
@@ -8,15 +10,10 @@ for (const scenario of [
   { name: "满分未变化", boosts: 24, correct: true, from: 100, to: 100, delta: "±0", reduce: true },
   { name: "减少动态效果保留增量", boosts: 0, correct: true, from: 0, to: 12, delta: "+12", reduce: true },
 ]) {
-  test(`词卡能力刻度${scenario.name}`, async ({ page, request }, info) => {
+  test(`词卡能力刻度${scenario.name}`, async ({ page, request, learner }, info) => {
     await page.setViewportSize({ width: scenario.reduce ? 375 : 904, height: 890 });
     await page.emulateMedia({ reducedMotion: scenario.reduce ? "reduce" : "no-preference" });
-    const registration = await request.post("/api/auth/register", { data: {
-      email: `score-change-${scenario.boosts}-${scenario.correct}-${Date.now()}@example.test`, password: "qa-only-password",
-    } });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+    const { headers: auth } = learner;
     const created = await request.post("/api/items", { headers: auth, data: {
       text: "motivation", item_type: "word", meaning_zh: "动力", priority: "recognize", practice_skills: ["reading"],
       example_sentence: "Her motivation for studying is to help others.", example_translation: "她学习的动力是帮助他人。",
@@ -35,6 +32,28 @@ for (const scenario of [
     await page.getByRole("button", { name: "练习这个词", exact: true }).click();
     await ready(page);
     const response = page.waitForResponse(res => res.url().includes("/submit") && res.request().method() === "POST");
+    if (!scenario.reduce) {
+      await page.evaluate(() => {
+        const state = window as typeof window & { __observedScoreValues?: number[]; __observedScoreRunning?: boolean };
+        state.__observedScoreValues = [];
+        state.__observedScoreRunning = false;
+        const record = () => {
+          const ruler = document.querySelector<HTMLElement>(".word-card-modal .ed-ruler");
+          if (!ruler) return;
+          if (ruler.dataset.scoreMotion === "running") state.__observedScoreRunning = true;
+          const val = Number(ruler.dataset.visualScore);
+          if (!Number.isNaN(val) && state.__observedScoreValues!.at(-1) !== val) {
+            state.__observedScoreValues!.push(val);
+          }
+        };
+        new MutationObserver(record).observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["data-visual-score", "data-score-motion"],
+        });
+      });
+    }
     await page.getByRole("button", { name: scenario.correct ? /动力/ : /不知道/ }).click();
     const result: PracticeResult = await (await response).json();
     expect(result.new_skill_score).toBe(scenario.to);
@@ -45,12 +64,12 @@ for (const scenario of [
     await expect(bar).toHaveAttribute("aria-valuenow", String(scenario.to));
     await expect(bar.locator(".ed-ruler-delta")).toHaveText(`本次 ${scenario.delta}`);
     if (!scenario.reduce) {
-      await expect(bar).toHaveAttribute("data-score-motion", "running");
-      await expect(bar).toHaveAttribute("data-visual-score", String(scenario.from));
-      await page.waitForFunction(({ from, to }) => {
-        const visual = Number(document.querySelector('.word-card-modal .ed-ruler')?.getAttribute("data-visual-score"));
-        return visual > Math.min(from, to) && visual < Math.max(from, to);
-      }, { from: scenario.from, to: scenario.to });
+      await expect.poll(() => page.evaluate(() => (window as typeof window & { __observedScoreRunning?: boolean }).__observedScoreRunning)).toBe(true);
+      await expect.poll(() => page.evaluate(() => (window as typeof window & { __observedScoreValues?: number[] }).__observedScoreValues?.[0])).toBe(scenario.from);
+      await expect.poll(() => page.evaluate(({ from, to }) => {
+        const values = (window as typeof window & { __observedScoreValues?: number[] }).__observedScoreValues ?? [];
+        return values.some(visual => visual > Math.min(from, to) && visual < Math.max(from, to));
+      }, { from: scenario.from, to: scenario.to })).toBe(true);
       await info.attach(`score-${scenario.name}-travelling`, { body: await page.screenshot(), contentType: "image/png" });
     }
     await expect(bar).toHaveAttribute("data-score-motion", "finished");

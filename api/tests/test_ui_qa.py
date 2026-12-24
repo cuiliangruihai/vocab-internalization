@@ -31,3 +31,25 @@ def test_ui_qa_empty_scenario_has_no_learning_records_and_restores_paths(tmp_pat
         assert client.get("/api/stats").json()["summary"]["total_results"] == 0
     assert deps.DB_PATH == previous_db
     assert deps.VIDEO_LIBRARY_DIR == previous_videos
+
+
+def test_ui_qa_pwa_mode_sync_run_uses_async_mock_cloud(tmp_path, monkeypatch):
+    from scripts.ui_qa import create_qa_app
+
+    monkeypatch.setenv("UI_QA_PWA_MODE", "true")
+    with TestClient(create_qa_app(tmp_path, "empty")) as client:
+        me = client.get("/api/sync/me", headers={"Authorization": "Bearer qa-access-token"})
+        assert me.status_code == 200
+        assert me.json()["id"] == "qa-sync-account-a"
+
+        synced = client.post("/api/sync/run", headers={"Authorization": "Bearer qa-access-token"})
+        assert synced.status_code == 200, synced.text
+        payload = synced.json()
+        assert payload["uploaded"] == 0
+        assert payload["applied"] == 0
+        assert payload["bootstrapped"] is True
+
+        status = client.get("/api/sync/status")
+        assert status.status_code == 200
+        assert status.json()["configured"] is True
+        assert status.json()["account_id"] == "qa-sync-account-a"

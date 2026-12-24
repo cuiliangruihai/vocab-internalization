@@ -33,11 +33,51 @@ def local_state(conn: sqlite3.Connection) -> dict[str, Any]:
     if row is None:
         device_id = str(uuid4())
         conn.execute(
-            "INSERT INTO learning_sync_local_state(singleton_id, device_id) VALUES (1, ?)",
+            """INSERT INTO learning_sync_local_state(singleton_id, device_id) VALUES (1, ?)
+               ON CONFLICT(singleton_id) DO NOTHING""",
             (device_id,),
         )
         row = conn.execute("SELECT * FROM learning_sync_local_state WHERE singleton_id = 1").fetchone()
     return dict(row)
+
+
+def _practice_history_event_id(result_id: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"learn-english-practice-history-v1:{result_id}"))
+
+
+def prepare_copied_profile(conn: sqlite3.Connection) -> str:
+    """Preserve copied progress while assigning future events to this device.
+
+    Copied results already exist locally. Their eventual cloud echoes must not
+    become a second practice result, regardless of which device syncs first.
+    Pending events and historical uploads retain their original provenance.
+    """
+    previous = local_state(conn)
+    conn.execute(
+        """INSERT INTO learning_sync_inbox
+           (event_id, device_id, event_type, payload, happened_at, applied_at)
+           SELECT event_id, device_id, event_type, payload, happened_at, CURRENT_TIMESTAMP
+           FROM learning_sync_outbox WHERE 1
+           ON CONFLICT(event_id) DO UPDATE SET applied_at = CURRENT_TIMESTAMP"""
+    )
+    history = conn.execute(
+        """SELECT r.id, r.created_at FROM practice_results r
+           JOIN practice_tasks t ON t.id = r.task_id
+           WHERE r.user_id IS NULL AND t.prompt != ?""", (SYNC_TASK_PROMPT,),
+    ).fetchall()
+    conn.executemany(
+        """INSERT INTO learning_sync_inbox
+           (event_id, device_id, event_type, payload, happened_at, applied_at)
+           VALUES (?, ?, 'practice.history.v1', '{}', ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(event_id) DO UPDATE SET applied_at = CURRENT_TIMESTAMP""",
+        ((_practice_history_event_id(row["id"]), previous["device_id"], row["created_at"]) for row in history),
+    )
+    device_id = str(uuid4())
+    conn.execute(
+        "UPDATE learning_sync_local_state SET device_id = ?, updated_at = CURRENT_TIMESTAMP WHERE singleton_id = 1",
+        (device_id,),
+    )
+    return device_id
 
 
 def _content_reference(book_id: str, normalized_text: str) -> str:
@@ -88,13 +128,15 @@ def enqueue_event(
     event_type: str,
     payload: dict[str, Any],
     happened_at: str,
+    *,
+    origin_device_id: str | None = None,
 ) -> None:
     state = local_state(conn)
     conn.execute(
         """INSERT OR IGNORE INTO learning_sync_outbox
            (event_id, device_id, event_type, payload, happened_at)
            VALUES (?, ?, ?, ?, ?)""",
-        (event_id, state["device_id"], event_type, json.dumps(payload, ensure_ascii=False), happened_at),
+        (event_id, origin_device_id or state["device_id"], event_type, json.dumps(payload, ensure_ascii=False), happened_at),
     )
 
 
@@ -290,7 +332,7 @@ def _snapshot_payload(conn: sqlite3.Connection, item: dict[str, Any], book_id: s
             "updated_at": item.get("updated_at"),
         },
         "states": [
-            {key: row[key] for key in STATE_FIELDS if key in row.keys()}
+            {"skill": row["skill"], **{key: row[key] for key in STATE_FIELDS if key in row.keys()}}
             for row in states if row["skill"] in SKILLS
         ],
     }
@@ -299,7 +341,7 @@ def _snapshot_payload(conn: sqlite3.Connection, item: dict[str, Any], book_id: s
 def bootstrap_local_progress(conn: sqlite3.Connection) -> int:
     """Replace pre-login queued events with snapshots that already include them."""
     catalog_index = _catalog_reference_index(conn)
-    state = local_state(conn)
+    local_state(conn)
     conn.execute("DELETE FROM learning_sync_outbox WHERE synced_at IS NULL")
     created = 0
     items = conn.execute(
@@ -336,7 +378,10 @@ def bootstrap_local_progress(conn: sqlite3.Connection) -> int:
         if reference is None:
             continue
         book_id, item_ref = reference
-        event_id = str(uuid5(NAMESPACE_URL, f"learn-english-practice-history-v1:{row['id']}"))
+        event_id = _practice_history_event_id(row["id"])
+        original = conn.execute(
+            "SELECT device_id, event_type, payload, happened_at FROM learning_sync_inbox WHERE event_id = ? AND applied_at IS NOT NULL", (event_id,),
+        ).fetchone()
         payload = {
             "catalog_id": book_id,
             "item_ref": item_ref,
@@ -346,12 +391,21 @@ def bootstrap_local_progress(conn: sqlite3.Connection) -> int:
             "self_rating": row["self_rating"],
             "interval_qualified": bool(row["interval_qualified"]),
         }
+        happened_at = row["created_at"] or datetime.now().astimezone().isoformat()
+        if original and original["event_type"] == "practice.history.v1":
+            stored_payload = json.loads(original["payload"])
+            if isinstance(stored_payload, dict) and stored_payload.keys() == payload.keys():
+                # The term/catalog may have changed since this result was made.
+                # Retry its immutable original envelope under the same event ID.
+                payload = stored_payload
+                happened_at = original["happened_at"]
         enqueue_event(
             conn,
             event_id,
             "practice.history.v1",
             payload,
-            row["created_at"] or datetime.now().astimezone().isoformat(),
+            happened_at,
+            origin_device_id=original["device_id"] if original else None,
         )
         created += 1
 
@@ -398,10 +452,29 @@ def _find_local_item(conn: sqlite3.Connection, payload: dict[str, Any], cache: d
     if not normalized:
         return None
     conn.create_function("normalize_term", 1, normalize_term, deterministic=True)
-    return conn.execute(
+    item = conn.execute(
         """SELECT * FROM learning_items WHERE user_id IS NULL AND normalize_term(text) = ?
            ORDER BY created_at, id LIMIT 1""",
         (normalized,),
+    ).fetchone()
+    if item is not None:
+        return item
+    decisions = conn.execute(
+        "SELECT item_id,base_text,status FROM item_form_decisions WHERE user_scope=? AND form=?",
+        (LOCAL_COURSE_SCOPE, normalized),
+    ).fetchall()
+    if not decisions or any(row["status"] not in {"reviewed", "model", "confirmed"} for row in decisions):
+        return None
+    targets = {(row["item_id"], row["base_text"]) for row in decisions}
+    if len(targets) != 1:
+        return None
+    item_id, base_text = next(iter(targets))
+    return conn.execute(
+        """SELECT items.* FROM learning_items AS items
+           JOIN learning_item_terms AS terms ON terms.item_id=items.id
+           WHERE items.id=? AND items.user_id IS NULL AND items.normalized_text=?
+             AND terms.user_id IS NULL AND terms.normalized_text=?""",
+        (item_id, base_text, normalized),
     ).fetchone()
 
 
@@ -556,7 +629,8 @@ def _apply_progress_delta(
             updates[field] = max(0, int(row.get(field) or 0) + int(patch.get(f"{field}_delta") or 0))
         event_time = parse_iso(happened_at)
         current_time = parse_iso(row.get("updated_at"))
-        if not current_time or (event_time and event_time >= current_time):
+        skill_has_progress = any(int(row.get(field) or 0) for field in ("score", "review_count", "linked_review_count"))
+        if not skill_has_progress or not current_time or (event_time and event_time >= current_time):
             for field in (
                 "consecutive_successes", "last_result", "last_interval_days", "last_success_at",
                 "last_mistake_type", "next_practice_focus", "last_reviewed_at", "next_review_at",
@@ -703,6 +777,15 @@ def _receive_page(conn: sqlite3.Connection, page: dict[str, Any], own_device_id:
             ),
         )
         if inserted.rowcount == 0:
+            if event.get("event_type") == "practice.history.v1":
+                # Copied profiles have already-applied placeholders. Retain
+                # the cloud envelope without inserting the practice twice.
+                conn.execute(
+                    """UPDATE learning_sync_inbox SET device_id=?, payload=?, happened_at=?
+                       WHERE event_id=? AND event_type='practice.history.v1'""",
+                    (str(event["device_id"]), json.dumps(event["payload"], ensure_ascii=False),
+                     str(event["happened_at"]), event_id),
+                )
             existing = conn.execute(
                 "SELECT applied_at FROM learning_sync_inbox WHERE event_id = ?",
                 (event_id,),
@@ -780,14 +863,14 @@ def bind_account(conn: sqlite3.Connection, account_id: str) -> dict[str, Any]:
     return local_state(conn)
 
 
-def _pull_pages(conn: sqlite3.Connection, cloud, access_token: str, *, max_pages: int = 20) -> tuple[int, int, bool]:
+def _pull_pages(conn: sqlite3.Connection, *, max_pages: int = 20):
     state = local_state(conn)
     cursor = str(state.get("cursor") or "0")
     received_total = 0
     applied_total = 0
     has_more = False
     for _ in range(max_pages):
-        page = cloud.pull(cursor, access_token)
+        page = yield ("pull", cursor)
         if not isinstance(page, dict) or not isinstance(page.get("events"), list) or not isinstance(page.get("cursor"), str):
             raise ValueError("Supabase 同步数据格式无效")
         received, applied = _receive_page(conn, page, state["device_id"])
@@ -806,14 +889,30 @@ def _pull_pages(conn: sqlite3.Connection, cloud, access_token: str, *, max_pages
     return received_total, applied_total, has_more
 
 
-def _push_pending(conn: sqlite3.Connection, cloud, access_token: str, *, max_batches: int = 20) -> tuple[int, bool]:
+def _push_pending(conn: sqlite3.Connection, *, max_batches: int = 20):
+    # Repair envelopes queued by older clients from the canonical history
+    # received above. Upload acknowledgement still comes from the cloud.
+    for row in conn.execute(
+        """SELECT o.event_id, o.payload AS queued_payload, i.device_id, i.payload, i.happened_at
+           FROM learning_sync_outbox o JOIN learning_sync_inbox i USING(event_id)
+           WHERE o.synced_at IS NULL AND o.event_type='practice.history.v1'
+             AND i.event_type='practice.history.v1' AND i.payload <> '{}'"""
+    ).fetchall():
+        original = json.loads(row["payload"])
+        queued = json.loads(row["queued_payload"])
+        if isinstance(original, dict) and original.keys() == queued.keys():
+            conn.execute(
+                "UPDATE learning_sync_outbox SET device_id=?, payload=?, happened_at=? WHERE event_id=?",
+                (row["device_id"], row["payload"], row["happened_at"], row["event_id"]),
+            )
+    conn.commit()
     uploaded = 0
     remaining = False
     for _ in range(max_batches):
         events = pending_events(conn)
         if not events:
             break
-        response = cloud.push(events, access_token)
+        response = yield ("push", events)
         acknowledgements = response.get("acknowledged") if isinstance(response, dict) else None
         if not isinstance(acknowledgements, list):
             raise ValueError("Supabase 同步确认格式无效")
@@ -832,20 +931,30 @@ def _push_pending(conn: sqlite3.Connection, cloud, access_token: str, *, max_bat
     return uploaded, remaining
 
 
-def run_sync(conn: sqlite3.Connection, cloud, access_token: str, account_id: str) -> dict[str, Any]:
+def _exchange(conn: sqlite3.Connection, account_id: str):
     """Pull before first snapshot, then exchange durable, idempotent event batches."""
     state = bind_account(conn, account_id)
     conn.commit()
-    received, applied, pull_more = _pull_pages(conn, cloud, access_token)
+    received, applied, pull_more = (yield from _pull_pages(conn))
     applied += _apply_pending_inbox(conn)
     conn.commit()
     state = local_state(conn)
+    if pull_more:
+        # A later page can contain the immutable version of a copied result.
+        # Finish receiving the account before deriving or uploading history.
+        return {
+            "uploaded": 0, "received": received, "applied": applied,
+            "pending_events": conn.execute("SELECT COUNT(*) FROM learning_sync_outbox WHERE synced_at IS NULL").fetchone()[0],
+            "unmatched_events": conn.execute("SELECT COUNT(*) FROM learning_sync_inbox WHERE applied_at IS NULL").fetchone()[0],
+            "has_more": True, "cursor": str(state.get("cursor") or "0"),
+            "bootstrapped": bool(state.get("bootstrapped")), "bootstrapped_now": False,
+        }
     bootstrapped_now = not bool(state.get("bootstrapped"))
     if bootstrapped_now:
         bootstrap_local_progress(conn)
         conn.commit()
-    uploaded, push_more = _push_pending(conn, cloud, access_token)
-    received_after, applied_after, pull_more_after = _pull_pages(conn, cloud, access_token)
+    uploaded, push_more = (yield from _push_pending(conn))
+    received_after, applied_after, pull_more_after = (yield from _pull_pages(conn))
     applied_after += _apply_pending_inbox(conn)
     conn.commit()
     pending = conn.execute("SELECT COUNT(*) FROM learning_sync_outbox WHERE synced_at IS NULL").fetchone()[0]
@@ -862,3 +971,37 @@ def run_sync(conn: sqlite3.Connection, cloud, access_token: str, account_id: str
         "bootstrapped": bool(final_state.get("bootstrapped")),
         "bootstrapped_now": bootstrapped_now,
     }
+
+
+def run_sync(conn: sqlite3.Connection, cloud, access_token: str, account_id: str) -> dict[str, Any]:
+    """Drive the shared exchange with a synchronous transport (CLI/tools)."""
+    exchange = _exchange(conn, account_id)
+    response = None
+    try:
+        while True:
+            try:
+                operation, payload = exchange.send(response)
+            except StopIteration as done:
+                return done.value
+            response = getattr(cloud, operation)(payload, access_token)
+    finally:
+        exchange.close()
+
+
+async def run_sync_async(conn: sqlite3.Connection, cloud, access_token: str, account_id: str) -> dict[str, Any]:
+    """Yield during HTTPS without holding a SQLite write transaction.
+
+    Only exact acknowledged event IDs are marked uploaded. Local answers saved
+    while a request is waiting are picked up by the next outbox batch.
+    """
+    exchange = _exchange(conn, account_id)
+    response = None
+    try:
+        while True:
+            try:
+                operation, payload = exchange.send(response)
+            except StopIteration as done:
+                return done.value
+            response = await getattr(cloud, operation)(payload, access_token)
+    finally:
+        exchange.close()

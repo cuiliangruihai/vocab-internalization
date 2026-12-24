@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from threading import Barrier
 
 from api import deps
-from api.services import daily_plan
+from api.services import study_calendar, daily_plan
 from api.tests.helpers import fresh_app
 
 
@@ -165,7 +165,7 @@ def test_review_candidate_lookup_uses_batched_queries(tmp_path, monkeypatch):
     statements = []
     with deps.connect() as conn:
         conn.set_trace_callback(statements.append)
-        candidates = daily_plan._review_candidates(conn, None, set(), daily_plan.now_iso())
+        candidates = daily_plan._review_candidates(conn, None, set(), study_calendar.current_time().isoformat())
 
     selects = [statement for statement in statements if statement.lstrip().upper().startswith("SELECT")]
     assert len(candidates) == 80

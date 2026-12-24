@@ -1,24 +1,23 @@
 import { test as base, expect, evidence } from "./fixtures";
 
-const test = base.extend<{ speakingMode: void }>({ speakingMode: [async ({ request }, use) => {
-  const original = await (await request.get("/api/settings")).json();
+const test = base.extend<{}, { speakingMode: void }>({ speakingMode: [async ({ playwright }, use) => {
+  const api = await playwright.request.newContext({
+    baseURL: `http://127.0.0.1:${process.env.UI_QA_API_PORT ?? 5514}`,
+  });
+  const original = await (await api.get("/api/settings")).json();
   const settings = { ...original, agent: { ...original.agent, api_key: null }, tts: { ...original.tts, api_key: null } };
-  expect((await request.put("/api/settings", { data: {
+  expect((await api.put("/api/settings", { data: {
     ...settings, practice: { ...settings.practice, mixed_skills: ["reading", "speaking"] },
   } })).ok()).toBeTruthy();
   try { await use(); } finally {
-    expect((await request.put("/api/settings", { data: settings })).ok()).toBeTruthy();
+    expect((await api.put("/api/settings", { data: settings })).ok()).toBeTruthy();
+    await api.dispose();
   }
-}, { auto: true }] });
+}, { scope: "worker", auto: true }] });
 
 for (const action of ["close", "unknown"] as const) {
-  test(`口语${action === "close" ? "未自评关闭词卡" : "自评不会"}后保持 0/1 并继续练习`, async ({ page, request }, info) => {
-    const registration = await request.post("/api/auth/register", { data: {
-      email: `speaking-completion-${action}-${Date.now()}@example.test`, password: "qa-only-password",
-    } });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+  test(`口语${action === "close" ? "未自评关闭词卡" : "自评不会"}后保持 0/1 并继续练习`, async ({ page, request, learner }, info) => {
+    const { headers: auth } = learner;
     const created = await request.post("/api/items", { headers: auth, data: {
       text: "guitar", item_type: "word", meaning_zh: "吉他", priority: "core", practice_skills: ["speaking"],
     } });
@@ -53,13 +52,8 @@ for (const action of ["close", "unknown"] as const) {
   });
 }
 
-test("口语提交尚未返回时关闭词卡，等待保存成功才结束", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `speaking-pending-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("口语提交尚未返回时关闭词卡，等待保存成功才结束", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: {
     text: "guitar", item_type: "word", meaning_zh: "吉他", priority: "core", practice_skills: ["speaking"],
   } });

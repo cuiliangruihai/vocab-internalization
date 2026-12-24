@@ -1,6 +1,7 @@
+import { isHosted, learnerStorage } from "../lib/hostedMode";
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Bot, Pause, RotateCcw } from "lucide-react";
-import { UiBadge, UiButton, UiCard, UiInput, UiLabel, UiSelect, UiTextarea } from "../components/primitives";
+import { BookOpen, Bot, ChevronRight, Pause, RotateCcw, Search, Shuffle, Sparkles } from "lucide-react";
+import { UiButton, UiInput, UiSelect, UiTextarea } from "../components/primitives";
 import { BackButton } from "../components/ui";
 import { WordCardModal, createWordCardPreview } from "../components/WordCardModal";
 import { request } from "../api/client";
@@ -8,15 +9,13 @@ import { parseWordListInput } from "../lib/wordInput";
 import type { Item, View, WordBook, WordBookEntry, WordBookEnrichmentStatus } from "../types";
 import "./wordbook-recognition.css";
 
-
-
 export const WORD_BOOK_STORAGE_KEY = "selected-word-book";
 
 export const DEFAULT_WORD_BOOK_ID = "cet4-6";
 const READING_MASTERY_THRESHOLD = 80;
 
 export function storedWordBookId() {
-  return window.localStorage.getItem(WORD_BOOK_STORAGE_KEY) || DEFAULT_WORD_BOOK_ID;
+  return learnerStorage.getItem(WORD_BOOK_STORAGE_KEY) || DEFAULT_WORD_BOOK_ID;
 }
 
 type QuickReviewQueue = "todo" | "reviewed" | "all";
@@ -26,7 +25,7 @@ function quickReviewQueueStorageKey(bookId: string) {
 }
 
 function storedQuickReviewQueue(bookId: string): QuickReviewQueue {
-  const value = window.localStorage.getItem(quickReviewQueueStorageKey(bookId));
+  const value = learnerStorage.getItem(quickReviewQueueStorageKey(bookId));
   return value === "reviewed" || value === "all" ? value : "todo";
 }
 
@@ -101,12 +100,12 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
   }, [bookId]);
 
   function changeWordBook(nextBookId: string) {
-    window.localStorage.setItem(WORD_BOOK_STORAGE_KEY, nextBookId);
+    learnerStorage.setItem(WORD_BOOK_STORAGE_KEY, nextBookId);
     setBookId(nextBookId);
     setSearch("");
     setPage(1);
     setQueue("todo");
-    window.localStorage.setItem(quickReviewQueueStorageKey(nextBookId), "todo");
+    learnerStorage.setItem(quickReviewQueueStorageKey(nextBookId), "todo");
     setSelected(new Set());
     setRevealedMeanings(new Set());
     setEnrichment(null);
@@ -114,6 +113,7 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
   }
 
   useEffect(() => {
+    if (isHosted) return;
     let active = true;
     const poll = async () => {
       const status = await request<WordBookEnrichmentStatus>(`/wordbook/enrich/status?book_id=${encodeURIComponent(bookId)}`);
@@ -121,7 +121,7 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
       if (active && status.status === "running" && !silentRefreshInFlight.current) {
         silentRefreshInFlight.current = true;
         try {
-        await loadEntries(page, search, false, false, bookId, queue);
+          await loadEntries(page, search, false, false, bookId, queue);
         } finally {
           silentRefreshInFlight.current = false;
         }
@@ -136,7 +136,7 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
     if (enrichment?.status === "running" || enrichment?.status === "pausing") return;
     setEnrichment(await request<WordBookEnrichmentStatus>("/wordbook/enrich", {
       method: "POST",
-      body: JSON.stringify({ batch_size: 20, book_id: bookId })
+      body: JSON.stringify({ batch_size: 20, book_id: bookId }),
     }));
   }
 
@@ -351,7 +351,7 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
   }
 
   function changeQueue(nextQueue: QuickReviewQueue) {
-    window.localStorage.setItem(quickReviewQueueStorageKey(bookId), nextQueue);
+    learnerStorage.setItem(quickReviewQueueStorageKey(bookId), nextQueue);
     setQueue(nextQueue);
     setPage(1);
     setSelected(new Set());
@@ -360,152 +360,226 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
 
   const selectable = queue === "all" ? [] : entries.map((entry) => entry.text);
   const allSelected = selectable.length > 0 && selectable.every((text) => selected.has(text));
+  const parsedRecognizedCount = parseWordListInput(recognizedWords).length;
+  const enrichmentSummaryText = enrichment && enrichment.total > 0
+    ? enrichment.status === "running"
+      ? `补全中 ${enrichment.completed_total}/${enrichment.total}`
+      : enrichment.status === "pausing"
+        ? "暂停中"
+        : enrichment.pending_total === 0
+          ? "已补全"
+          : `${enrichment.completed_total}/${enrichment.total}`
+    : null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <section className="wordbook-page studio-enter-sequence">
+      <div className="wordbook-top-bar">
         <BackButton onClick={() => setView({ name: "dashboard" })} />
-        <UiBadge color="secondary">{total.toLocaleString()} 个词条</UiBadge>
+        {wordBook && (
+          <span className="wordbook-book-meta">
+            {wordBook.name} · 共 {wordBook.total_words.toLocaleString()} 词
+          </span>
+        )}
       </div>
-      <UiCard className="mb-6 p-6" color="white">
-        <UiLabel className="mb-1 block text-ui-accent">词书选择</UiLabel>
-        <h1 className="text-3xl font-black uppercase tracking-tight">全部词汇</h1>
-        <p className="mt-2 font-bold text-ui-black/60">浏览词书，快速同步阅读识别进度；这里只处理阅读识别，不修改其他能力。</p>
-        <div className="mt-5 flex flex-wrap items-end gap-3">
-          <label className="w-full max-w-xs">
-            <span className="mb-1 block text-xs font-black uppercase tracking-widest text-ui-black/70">当前词书</span>
+
+      <header className="wordbook-header">
+        <div className="wordbook-header-copy">
+          <p className="wordbook-eyebrow">词书</p>
+          <h1>全部词汇</h1>
+          <p className="wordbook-subtitle">浏览词书，快速同步阅读识别进度；仅更新阅读识别，不修改其他能力。</p>
+        </div>
+        <div className="wordbook-header-count" aria-live="polite">
+          <strong>{total.toLocaleString()}</strong>
+          <span>当前列表词条</span>
+        </div>
+      </header>
+
+      <div className="wordbook-controls">
+        <div className="wordbook-search-row">
+          <div className="wordbook-book-select">
             <UiSelect aria-label="选择词书" value={bookId} onChange={(event) => changeWordBook(event.target.value)}>
               {wordBooks.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
             </UiSelect>
-          </label>
-          <UiInput
-            value={search}
-            placeholder="搜索单词"
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") { setPage(1); loadEntries(1, search); } }}
-            className="min-w-[240px] flex-1"
-          />
-          <UiButton variant="outline" onClick={() => { setPage(1); loadEntries(1, search); }}>
-            搜索
-          </UiButton>
-          <UiButton
-            variant={enrichment?.status === "running" || enrichment?.status === "pausing" ? "outline" : "secondary"}
-            onClick={enrichment?.status === "running" ? pauseWordBookEnrichment : enrichWordBook}
-            disabled={enrichment?.status === "pausing" || enrichment?.pending_total === 0}
-          >
-            {enrichment?.status === "running" || enrichment?.status === "pausing" ? <Pause size={18} /> : <Bot size={18} />}
-            {enrichment?.status === "running"
-              ? `暂停补全 · 累计 ${enrichment.completed_total}/${enrichment.total || "..."}`
-              : enrichment?.status === "pausing"
-                ? "正在暂停..."
-                : enrichment?.pending_total
-                  ? "继续补全词书信息"
-                  : "词书信息已补全"}
-          </UiButton>
-        </div>
-        {wordBook && <p className="mt-3 text-sm font-black text-ui-black/60">{wordBook.name} · 共 {wordBook.total_words.toLocaleString()} 个词条</p>}
-        {enrichment && enrichment.total > 0 && (
-          <div className="mt-4 border border-ui-black bg-ui-muted/30 p-3 text-sm font-black">
-            {enrichment.status === "completed"
-              ? `累计已补全 ${enrichment.completed_total} / ${enrichment.total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
-              : enrichment.status === "failed"
-                ? `补全失败：${enrichment.last_error || "请稍后重试"}`
-                : enrichment.status === "running" || enrichment.status === "pausing"
-                  ? `本次已补 ${enrichment.completed} 个；累计已补全 ${enrichment.completed_total} / ${enrichment.total || "..."}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
-                  : enrichment.status === "paused"
-                    ? `已暂停；累计已补全 ${enrichment.completed_total} / ${enrichment.total}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
-                    : `累计已补全 ${enrichment.completed_total} / ${enrichment.total}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`}
           </div>
-        )}
-        <details className="mt-4 border-t border-ui-black/10 pt-3">
-          <summary className="cursor-pointer text-sm font-black">随机纳入词条</summary>
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="w-28">
-              <span className="mb-1 block text-xs font-bold text-ui-black/60">数量（最多 200）</span>
-              <UiInput
-                aria-label="随机纳入数量"
-                type="number"
-                min={1}
-                max={200}
-                step={1}
-                value={randomCount}
-                onChange={(event) => setRandomCount(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") void addRandomWords(); }}
-              />
-            </label>
-            <UiButton size="sm" onClick={() => { void addRandomWords(); }} disabled={randomAdding}>
-              {randomAdding ? "纳入中..." : "随机纳入"}
-            </UiButton>
-          </div>
-          {randomMessage && <p className="mt-2 text-sm font-bold text-ui-accent" role="status" aria-live="polite">{randomMessage}</p>}
-          {randomError && <p className="mt-2 text-sm font-bold text-rose-700" role="alert">{randomError}</p>}
-        </details>
-      </UiCard>
-
-      <UiCard className="mb-6 p-5" color="secondary">
-        <div className="mb-4 border-b border-ui-black/15 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="text-lg font-black">快速标记阅读掌握</strong>
-            <span className="text-sm font-bold text-ui-black/60">只提升阅读识别 · 不调用模型 · 不重复创建</span>
-          </div>
-          <p className="mt-1 text-sm font-bold text-ui-black/60">粘贴你已能通过阅读识别的单词；只更新阅读分，标记后至少达到 80 分，已有更高分会保留。</p>
-          <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-end">
-            <UiTextarea
-              value={recognizedWords}
-              placeholder="例如：abandon abnormal absence"
-              onChange={(event) => setRecognizedWords(event.target.value)}
-              className="min-h-[96px] flex-1"
-              aria-label="粘贴已认识的单词"
+          <div className="wordbook-search-field">
+            <UiInput
+              aria-label="搜索单词"
+              value={search}
+              placeholder="搜索单词"
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") { setPage(1); void loadEntries(1, search); } }}
             />
-            <UiButton onClick={() => { void recognizePastedWords(); }} disabled={recognizing}>
-              {recognizing ? "处理中..." : "标记为阅读掌握（≥80 分）"}
+            <UiButton variant="outline" size="md" onClick={() => { setPage(1); void loadEntries(1, search); }}>
+              <Search size={15} aria-hidden="true" />
+              搜索
             </UiButton>
           </div>
-          <p className="mt-2 text-xs font-black text-ui-black/50">已识别 {parseWordListInput(recognizedWords).length} 个词</p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <strong className="text-lg font-black">本页快速阅读自评</strong>
-            <p className="mt-1 text-sm font-bold text-ui-black/60">待处理词默认全选。勾选表示已能阅读识别；标记后阅读分至少为 80，点词看意思会取消该词勾选。完成本页判断会把未选中的词暂记为不认识。</p>
-          </div>
-          {queue === "todo" && <div className="flex flex-wrap gap-2">
-            <UiButton onClick={() => void markSelectedAsReadingMastered()} disabled={!selected.size || saving}>
-              {saving ? "处理中..." : `标记选中 ${selected.size} 个为阅读掌握（≥80）`}
-            </UiButton>
-            <UiButton variant="outline" onClick={() => void completeCurrentPage()} disabled={!entries.length || saving}>
-              {saving ? "处理中..." : "完成本页判断"}
-            </UiButton>
-          </div>}
-          {queue === "reviewed" && <UiButton onClick={() => void restoreSelectedWords()} disabled={!selected.size || saving}>
-            <RotateCcw size={18} />{saving ? "恢复中..." : `恢复选中的 ${selected.size} 个词`}
-          </UiButton>}
-        </div>
-      </UiCard>
 
-      <UiCard className="overflow-hidden p-0" color="white">
-        <div className="flex flex-col gap-3 border-b border-ui-black px-5 py-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap gap-2">
+        <div className="wordbook-drawers">
+          <details className="wordbook-drawer">
+            <summary>
+              <ChevronRight size={14} className="wordbook-drawer-chevron" aria-hidden="true" />
+              <Sparkles size={14} aria-hidden="true" />
+              <span>快速标记阅读掌握</span>
+              {parsedRecognizedCount > 0 && <em className="wordbook-drawer-badge">已识别 {parsedRecognizedCount} 词</em>}
+            </summary>
+            <div className="wordbook-drawer-body">
+              <p className="wordbook-drawer-hint">粘贴你已能通过阅读识别的单词；只提升阅读识别（至少 80 分），不调用模型、不重复创建。</p>
+              <div className="wordbook-paste-row">
+                <UiTextarea
+                  value={recognizedWords}
+                  placeholder="例如：abandon abnormal absence"
+                  onChange={(event) => setRecognizedWords(event.target.value)}
+                  className="wordbook-paste-input"
+                  aria-label="粘贴已认识的单词"
+                />
+                <div className="wordbook-paste-actions">
+                  <UiButton onClick={() => { void recognizePastedWords(); }} disabled={recognizing}>
+                    {recognizing ? "处理中..." : "标记为阅读掌握（≥80 分）"}
+                  </UiButton>
+                  <span className="wordbook-drawer-meta">已识别 {parsedRecognizedCount} 个词</span>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details className="wordbook-drawer">
+            <summary>
+              <ChevronRight size={14} className="wordbook-drawer-chevron" aria-hidden="true" />
+              <Shuffle size={14} aria-hidden="true" />
+              <span>随机纳入</span>
+            </summary>
+            <div className="wordbook-drawer-body">
+              <div className="wordbook-random-row">
+                <label className="wordbook-random-field">
+                  <span>数量（最多 200）</span>
+                  <UiInput
+                    aria-label="随机纳入数量"
+                    type="number"
+                    min={1}
+                    max={200}
+                    step={1}
+                    value={randomCount}
+                    onChange={(event) => setRandomCount(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Enter") void addRandomWords(); }}
+                  />
+                </label>
+                <UiButton size="sm" onClick={() => { void addRandomWords(); }} disabled={randomAdding}>
+                  {randomAdding ? "纳入中..." : "随机纳入"}
+                </UiButton>
+              </div>
+              {randomMessage && <p className="wordbook-drawer-status" role="status" aria-live="polite">{randomMessage}</p>}
+              {randomError && <p className="wordbook-drawer-error" role="alert">{randomError}</p>}
+            </div>
+          </details>
+
+          {!isHosted && (
+            <details className="wordbook-drawer">
+              <summary>
+                <ChevronRight size={14} className="wordbook-drawer-chevron" aria-hidden="true" />
+                {enrichment?.status === "running" || enrichment?.status === "pausing"
+                  ? <Pause size={14} aria-hidden="true" />
+                  : <Bot size={14} aria-hidden="true" />}
+                <span>词书补全</span>
+                {enrichmentSummaryText && <em className="wordbook-drawer-badge">{enrichmentSummaryText}</em>}
+              </summary>
+              <div className="wordbook-drawer-body">
+                {enrichment && enrichment.total > 0 && (
+                  <p className="wordbook-drawer-hint">
+                    {enrichment.status === "completed"
+                      ? `累计已补全 ${enrichment.completed_total} / ${enrichment.total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
+                      : enrichment.status === "failed"
+                        ? `补全失败：${enrichment.last_error || "请稍后重试"}`
+                        : enrichment.status === "running" || enrichment.status === "pausing"
+                          ? `本次已补 ${enrichment.completed} 个；累计已补全 ${enrichment.completed_total} / ${enrichment.total || "..."}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
+                          : enrichment.status === "paused"
+                            ? `已暂停；累计已补全 ${enrichment.completed_total} / ${enrichment.total}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`
+                            : `累计已补全 ${enrichment.completed_total} / ${enrichment.total}，待补 ${enrichment.pending_total}${enrichment.failed_total ? `，失败 ${enrichment.failed_total} 个` : ""}`}
+                  </p>
+                )}
+                <div className="wordbook-enrich-actions">
+                  <UiButton
+                    size="sm"
+                    variant={enrichment?.status === "running" || enrichment?.status === "pausing" ? "outline" : "secondary"}
+                    onClick={enrichment?.status === "running" ? pauseWordBookEnrichment : enrichWordBook}
+                    disabled={enrichment?.status === "pausing" || enrichment?.pending_total === 0}
+                  >
+                    {enrichment?.status === "running" || enrichment?.status === "pausing" ? <Pause size={15} aria-hidden="true" /> : <Bot size={15} aria-hidden="true" />}
+                    {enrichment?.status === "running"
+                      ? `暂停补全 · 累计 ${enrichment.completed_total}/${enrichment.total || "..."}`
+                      : enrichment?.status === "pausing"
+                        ? "正在暂停..."
+                        : enrichment?.pending_total
+                          ? "继续补全词书信息"
+                          : "词书信息已补全"}
+                  </UiButton>
+                </div>
+              </div>
+            </details>
+          )}
+        </div>
+      </div>
+
+      <div className="wordbook-sheet">
+        <div className="wordbook-sheet-header">
+          <div className="wordbook-queue-tabs" role="group" aria-label="词汇筛选队列">
             {([["todo", "待处理"], ["reviewed", "已检查、暂不认识"], ["all", "全部"]] as Array<[QuickReviewQueue, string]>).map(([value, label]) => (
               <button
                 key={value}
                 type="button"
                 aria-pressed={queue === value}
                 onClick={() => changeQueue(value)}
-                className={`border border-ui-black px-3 py-2 text-sm font-black shadow-soft-sm ${queue === value ? "bg-ui-accent text-white" : "bg-white"}`}
+                className={`wordbook-queue-tab${queue === value ? " is-active" : ""}`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3">
-            {queue !== "all" && <label className="flex items-center gap-2 text-sm font-black">
-              <input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(selectable))} />
-              全选本页
-            </label>}
-            <span className="text-sm font-bold text-ui-black/60">第 {page} / {pages} 页</span>
+          <div className="wordbook-sheet-meta">
+            {queue !== "all" && (
+              <label className="wordbook-select-all">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={() => setSelected(allSelected ? new Set() : new Set(selectable))}
+                />
+                <span>全选本页</span>
+              </label>
+            )}
+            <span className="wordbook-page-indicator">第 {page} / {pages} 页</span>
           </div>
         </div>
-        {loading ? <p className="p-6 font-bold">加载中...</p> : (
+
+        {queue !== "all" && (
+          <div className="wordbook-batch-bar">
+            <p className="wordbook-batch-hint">
+              {queue === "todo"
+                ? "待处理词默认全选；点击单词查看释义会自动取消勾选，未选中的词可暂记为不认识。"
+                : "勾选想要重新评估的词，恢复后将重新进入待处理队列。"}
+            </p>
+            <div className="wordbook-batch-actions">
+              {queue === "todo" && (
+                <>
+                  <UiButton size="sm" onClick={() => void markSelectedAsReadingMastered()} disabled={!selected.size || saving}>
+                    {saving ? "处理中..." : `标记选中 ${selected.size} 个为阅读掌握（≥80）`}
+                  </UiButton>
+                  <UiButton size="sm" variant="outline" onClick={() => void completeCurrentPage()} disabled={!entries.length || saving}>
+                    {saving ? "处理中..." : "完成本页判断"}
+                  </UiButton>
+                </>
+              )}
+              {queue === "reviewed" && (
+                <UiButton size="sm" onClick={() => void restoreSelectedWords()} disabled={!selected.size || saving}>
+                  <RotateCcw size={15} aria-hidden="true" />
+                  {saving ? "恢复中..." : `恢复选中的 ${selected.size} 个词`}
+                </UiButton>
+              )}
+            </div>
+          </div>
+        )}
+
+        {loading ? <p className="wordbook-recognition-empty-state" role="status">加载中...</p> : (
           <div className="wordbook-recognition-grid">
             {entries.length ? entries.map((entry) => {
               const isSelected = selected.has(entry.text);
@@ -516,7 +590,8 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
                   className={`wordbook-recognition-entry${isSelected ? " is-selected" : ""}`}
                   title={[entry.item_id ? "已纳入学习" : "未纳入学习", entry.enrichment_status === "completed" ? "资料已补全" : entry.enrichment_status === "failed" ? "补全失败" : "待补全资料"].join(" · ")}
                 >
-                  {queue !== "all" && <button
+                  {queue !== "all" && (
+                    <button
                       type="button"
                       aria-label={`${isSelected ? "取消选择" : "选择"} ${entry.text}`}
                       aria-pressed={isSelected}
@@ -526,7 +601,8 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
                       <span aria-hidden="true" className={`wordbook-recognition-check-mark${isSelected ? " is-selected" : ""}`}>
                         {isSelected && "✓"}
                       </span>
-                    </button>}
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={`${isMeaningRevealed ? "隐藏" : "查看"} ${entry.text} 的中文意思${isSelected ? "并取消认识勾选" : ""}`}
@@ -534,7 +610,7 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
                     onClick={() => toggleEntryMeaning(entry)}
                     className="wordbook-recognition-word"
                   >
-                    <strong>{entry.text}</strong>
+                    <strong lang="en">{entry.text}</strong>
                     {isMeaningRevealed && <span className="wordbook-recognition-meaning">{entry.meaning_zh || "暂无释义"}</span>}
                   </button>
                   <span className={`wordbook-recognition-status${entry.quick_reviewed ? " is-reviewed" : entry.reading_score >= READING_MASTERY_THRESHOLD ? " is-known" : ""}`}>
@@ -547,25 +623,29 @@ export function WordBookPage({ bookId: initialBookId, setView, flash }: { bookId
                     onClick={() => { void openWordBookEntry(entry); }}
                     className="wordbook-recognition-open-card"
                   >
-                    <BookOpen size={14} aria-hidden="true" />
+                    <BookOpen size={15} aria-hidden="true" />
                   </button>
                 </div>
               );
-            }) : <p className="wordbook-recognition-empty-state" role="status">
-              {queue === "todo"
-                ? "当前没有待判断的词。可以切换到“已检查、暂不认识”或“全部”继续浏览。"
-                : queue === "reviewed"
-                  ? "没有暂不认识的待恢复词。"
-                  : "这本词书暂无词条。"}
-            </p>}
+            }) : (
+              <p className="wordbook-recognition-empty-state" role="status">
+                {queue === "todo"
+                  ? "当前没有待判断的词。可以切换到“已检查、暂不认识”或“全部”继续浏览。"
+                  : queue === "reviewed"
+                    ? "没有暂不认识的待恢复词。"
+                    : "这本词书暂无词条。"}
+              </p>
+            )}
           </div>
         )}
-        <div className="flex items-center justify-between border-t border-ui-black px-5 py-4">
-          <UiButton variant="outline" disabled={page <= 1 || loading} onClick={() => { const next = page - 1; setPage(next); loadEntries(next, search); }}>上一页</UiButton>
-          <span className="text-sm font-bold">共 {total.toLocaleString()} 个词条</span>
-          <UiButton variant="outline" disabled={page >= pages || loading} onClick={() => { const next = page + 1; setPage(next); loadEntries(next, search); }}>下一页</UiButton>
+
+        <div className="wordbook-pagination">
+          <UiButton variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => { const next = page - 1; setPage(next); void loadEntries(next, search); }}>上一页</UiButton>
+          <span className="wordbook-pagination-total">共 {total.toLocaleString()} 个词条</span>
+          <UiButton variant="outline" size="sm" disabled={page >= pages || loading} onClick={() => { const next = page + 1; setPage(next); void loadEntries(next, search); }}>下一页</UiButton>
         </div>
-      </UiCard>
+      </div>
+
       {wordCardItem && <WordCardModal
         item={wordCardItem}
         setView={setView}

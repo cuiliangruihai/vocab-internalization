@@ -20,7 +20,6 @@ Examples::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import re
 import sqlite3
@@ -30,8 +29,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable
-from uuid import uuid4
+from typing import Iterable
 
 import httpx
 
@@ -40,6 +38,7 @@ from tools.learning_data import apply_profile_environment  # noqa: E402
 apply_profile_environment()
 
 from api import deps
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording, needs_recording
 from api.services import pronunciation as pronunciation_service
 from api.utils import normalize_term
 
@@ -95,17 +94,17 @@ def candidate_terms(conn: sqlite3.Connection, sources: Iterable[str]) -> tuple[l
     return terms, skipped
 
 
-def missing_terms(conn: sqlite3.Connection, terms: Iterable[str], audio_dir: Path) -> list[str]:
+def missing_terms(conn: sqlite3.Connection, terms: Iterable[str], audio_dir: Path, *, provider: str | None = None) -> list[str]:
     missing: list[str] = []
     for term in terms:
-        existing = pronunciation_service.saved_pronunciations(
+        pronunciation_service.saved_pronunciations(
             conn,
             term,
             audio_dir,
             legacy_audio_dir=deps.AUDIO_DIR,
             legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
         )
-        if not existing["phonetics"]:
+        if needs_recording(conn, term, audio_dir, provider):
             missing.append(term)
     return missing
 
@@ -159,35 +158,10 @@ def generate_minimax_audio(term: str, settings: dict[str, str]) -> bytes:
 
 
 def save_minimax_asset(conn: sqlite3.Connection, term: str, audio_bytes: bytes, model: str, voice: str) -> None:
-    content_hash = hashlib.sha256(audio_bytes).hexdigest()
-    audio_key = hashlib.sha256(f"{term}|minimax_tts|{model}|{voice}|{content_hash}".encode()).hexdigest()[:16]
-    file_name = f"{audio_key}.wav"
-    audio_dir = deps.PRONUNCIATION_AUDIO_DIR
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        temporary = destination.with_name(f".{file_name}.{uuid4().hex}.tmp")
-        try:
-            temporary.write_bytes(audio_bytes)
-            temporary.replace(destination)
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            raise
-    conn.execute(
-        """INSERT OR IGNORE INTO pronunciation_audio_assets
-           (id, normalized_text, text, provider, accent, speaker, phonetic,
-            license_name, license_url, source_url, audio_key, format, file_path)
-           VALUES (?, ?, ?, 'minimax_tts', ?, ?, NULL, NULL, NULL, NULL, ?, 'wav', ?)""",
-        (
-            str(uuid4()),
-            term,
-            term,
-            f"MiniMax TTS · {model}",
-            f"MiniMax · {voice}",
-            audio_key,
-            file_name,
-        ),
-    )
+    cache_recording(conn, term, PronunciationRecording(
+        provider="minimax_tts", audio_bytes=audio_bytes, format="wav",
+        accent=f"MiniMax TTS · {model}", speaker=f"{model} · {voice}",
+    ), deps.PRONUNCIATION_AUDIO_DIR)
 
 
 def cache_one(term: str, audio_dir: Path, provider: str, minimax: dict[str, str]) -> tuple[str, bool, str]:
@@ -201,12 +175,10 @@ def cache_one(term: str, audio_dir: Path, provider: str, minimax: dict[str, str]
                     audio_bytes = generate_minimax_audio(term, minimax)
                     save_minimax_asset(conn, term, audio_bytes, minimax["model"], minimax["voice"])
                 else:
-                    pronunciation_service.ensure_pronunciation(
+                    pronunciation_service.cache_generated_pronunciation(
                         conn,
                         term,
                         audio_dir,
-                        legacy_audio_dir=deps.AUDIO_DIR,
-                        legacy_state_path=deps.KAIKKI_AUDIO_STATE_PATH,
                         tts_generator=deps.generate_gemini_tts,
                     )
             return term, True, ""
@@ -260,7 +232,7 @@ def main() -> int:
 
     with deps.connect() as conn:
         terms, skipped = candidate_terms(conn, sources)
-        missing = missing_terms(conn, terms, audio_dir)
+        missing = missing_terms(conn, terms, audio_dir, provider=f"{args.provider}_tts")
     if args.limit > 0:
         missing = missing[: args.limit]
 

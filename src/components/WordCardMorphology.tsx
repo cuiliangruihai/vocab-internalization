@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { request } from "../api/client";
+import { subscribeDataMutation } from "../lib/dataEvents";
+import { subscribeSyncSession } from "../lib/syncSession";
 
 type MorphologyPart = { text: string; role: "root" | "base" | "prefix" | "suffix"; gloss: string };
 export type MorphologyRelatedWord = { word: string; meaning: string; item_id: string | null; irregular?: boolean };
@@ -16,6 +18,45 @@ const roleLabels: Record<MorphologyPart["role"], string> = {
   prefix: "前缀",
   suffix: "后缀",
 };
+
+const MAX_MORPHOLOGY_CACHE = 200;
+const morphologyCache = new Map<string, MorphologyLookup>();
+const morphologyInFlight = new Map<string, Promise<MorphologyLookup>>();
+let morphologyGeneration = 0;
+
+function invalidateMorphologyCache() {
+  morphologyGeneration += 1;
+  morphologyCache.clear();
+  morphologyInFlight.clear();
+}
+
+subscribeDataMutation(invalidateMorphologyCache);
+subscribeSyncSession(invalidateMorphologyCache);
+
+function fetchMorphology(word: string): Promise<MorphologyLookup> {
+  const key = word.trim().toLowerCase();
+  const cached = morphologyCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const existing = morphologyInFlight.get(key);
+  if (existing) return existing;
+  const generation = morphologyGeneration;
+  const pending = request<MorphologyLookup>(`/morphology?text=${encodeURIComponent(word)}`)
+    .then((result) => {
+      if (generation === morphologyGeneration) {
+        if (morphologyCache.size >= MAX_MORPHOLOGY_CACHE) {
+          const oldest = morphologyCache.keys().next().value;
+          if (oldest !== undefined) morphologyCache.delete(oldest);
+        }
+        morphologyCache.set(key, result);
+      }
+      return result;
+    })
+    .finally(() => {
+      if (morphologyInFlight.get(key) === pending) morphologyInFlight.delete(key);
+    });
+  morphologyInFlight.set(key, pending);
+  return pending;
+}
 
 export function WordCardMorphology({
   word,
@@ -43,7 +84,7 @@ export function WordCardMorphology({
     onRootOnlyChange(word, false);
     if (itemType !== "word") return () => { cancelled = true; };
 
-    request<MorphologyLookup>(`/morphology?text=${encodeURIComponent(word)}`)
+    fetchMorphology(word)
       .then((result) => {
         if (cancelled) return;
         setLookup(result);

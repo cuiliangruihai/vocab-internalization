@@ -15,17 +15,16 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import sqlite3
 import sys
 from pathlib import Path
-from uuid import uuid4
 
 from tools.learning_data import apply_profile_environment  # noqa: E402
 
 apply_profile_environment()
 
 from api import deps
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording, needs_recording
 from api.utils import normalize_term
 
 SOURCE_DIR = Path("work/minimax-web")
@@ -33,31 +32,10 @@ VOICE_LABEL = "MiniMax Web · 活力学姐"
 
 
 def save_one(conn: sqlite3.Connection, term: str, audio_bytes: bytes, suffix: str) -> str:
-    content_hash = hashlib.sha256(audio_bytes).hexdigest()
-    audio_key = hashlib.sha256(f"{term}|minimax_web|{VOICE_LABEL}|{content_hash}".encode()).hexdigest()[:16]
-    file_name = f"{audio_key}.{suffix}"
-    audio_dir = deps.PRONUNCIATION_AUDIO_DIR
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    destination = audio_dir / file_name
-    if not destination.is_file() or destination.stat().st_size == 0:
-        destination.write_bytes(audio_bytes)
-    conn.execute(
-        """INSERT OR IGNORE INTO pronunciation_audio_assets
-           (id, normalized_text, text, provider, accent, speaker, phonetic,
-            license_name, license_url, source_url, audio_key, format, file_path)
-           VALUES (?, ?, ?, 'minimax_web', ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?)""",
-        (
-            str(uuid4()),
-            term,
-            term,
-            VOICE_LABEL,
-            VOICE_LABEL,
-            audio_key,
-            suffix,
-            file_name,
-        ),
-    )
-    return file_name
+    return cache_recording(conn, term, PronunciationRecording(
+        provider="minimax_web", audio_bytes=audio_bytes, format=suffix,
+        accent=VOICE_LABEL, speaker=VOICE_LABEL,
+    ), deps.PRONUNCIATION_AUDIO_DIR)
 
 
 def main() -> int:
@@ -82,12 +60,7 @@ def main() -> int:
                 print(f"skip too small: {path.name}", file=sys.stderr)
                 skipped += 1
                 continue
-            existing = conn.execute(
-                "SELECT provider FROM pronunciation_audio_assets WHERE normalized_text = ?",
-                (term,),
-            ).fetchall()
-            providers = {row["provider"] for row in existing}
-            if providers & {"wikimedia_commons", "lingua_libre"}:
+            if not needs_recording(conn, term, deps.PRONUNCIATION_AUDIO_DIR, "minimax_web"):
                 skipped += 1
                 continue
             save_one(conn, term, audio_bytes, path.suffix.lstrip(".").lower())

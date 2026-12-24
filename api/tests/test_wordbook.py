@@ -157,7 +157,10 @@ def test_word_book_random_add_creates_learning_items_without_duplicates(tmp_path
     items = client.get("/api/items").json()["items"]
     assert len(items) == 2
     assert all(item["meaning_zh"] != "待补充释义" for item in items)
-    assert all(item["example_sentence"] for item in items)
+    from api.services.offline_dictionary import lookup
+    # Bundled meanings need no generated example; unlisted terms still use
+    # the configured provider, whose complete materials must be preserved.
+    assert all(item["example_sentence"] or lookup(item["text"]) for item in items)
     assert all(set(item["skills"]) == {"reading", "listening", "spelling", "speaking", "usage"} for item in items)
     assert all(item["practice_skills"] == ["reading"] for item in items)
 
@@ -176,6 +179,7 @@ def test_word_book_random_add_keeps_terms_when_lookup_has_no_meaning(tmp_path, m
 
     monkeypatch.setattr(agent_service, "sensenova_lookup", lambda *_args: (None, "disabled"))
     with deps.connect() as conn:
+        conn.execute("UPDATE word_book_entries SET text = 'unlistedqaword', meaning_zh = NULL, phonetic = NULL WHERE book_id = 'cet4-6' AND text = 'apple'")
         texts = [
             row["text"]
             for row in conn.execute(

@@ -3,7 +3,13 @@ module.exports = {
   productName: "词汇内化",
   asar: true,
   directories: { output: "release/desktop", buildResources: "desktop/native" },
-  files: ["desktop/*.cjs", "package.json", "!desktop/electron-builder.cjs"],
+  files: [
+    "desktop/*.cjs", "package.json", "!desktop/electron-builder.cjs",
+    // These runtimes belong to the separately built phone application.
+    "!node_modules/@capacitor{,/**/*}",
+    "!node_modules/@capacitor-community{,/**/*}",
+    "!node_modules/pyodide{,/**/*}",
+  ],
   extraResources: [
     { from: "work/desktop-build/backend/vocab-backend", to: "backend" },
     { from: "work/desktop-build/native", to: "native" },

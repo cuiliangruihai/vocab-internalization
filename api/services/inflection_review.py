@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
+import threading
 
 from api import deps
 from api.schemas import InflectionChoice, ItemCreate
@@ -8,8 +10,36 @@ from api.services import inflections, items
 from api.services.learning_item_intake import LearningSetTarget, VideoIntakeContext, intake_learning_item
 from api.utils import normalize_term
 
+_ITEM_LOCKS_GUARD = threading.Lock()
+_ITEM_LOCKS: dict[tuple[str, str], tuple[threading.Lock, int]] = {}
+
+
+@contextmanager
+def _item_review_lock(scope_key: tuple[str, str]):
+    """Serialize concurrent form-resolution checks for the same item."""
+    with _ITEM_LOCKS_GUARD:
+        lock, refs = _ITEM_LOCKS.get(scope_key, (threading.Lock(), 0))
+        _ITEM_LOCKS[scope_key] = (lock, refs + 1)
+    lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
+        with _ITEM_LOCKS_GUARD:
+            current = _ITEM_LOCKS.get(scope_key)
+            if current is not None and current[0] is lock:
+                if current[1] <= 1:
+                    _ITEM_LOCKS.pop(scope_key, None)
+                else:
+                    _ITEM_LOCKS[scope_key] = (lock, current[1] - 1)
+
 
 def review_item(item_id: str, user_id: str | None, choice: InflectionChoice) -> str:
+    with _item_review_lock((inflections.user_scope(user_id), item_id)):
+        return _review_item_locked(item_id, user_id, choice)
+
+
+def _review_item_locked(item_id: str, user_id: str | None, choice: InflectionChoice) -> str:
     resolution = None
     saved_intake = None
     with deps.connect() as conn:

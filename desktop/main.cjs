@@ -207,7 +207,7 @@ async function start() {
         const response = await fetch(backend.url + url.pathname + url.search, { method: request.method, headers,
           body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body, duplex: "half" });
         const resultHeaders = new Headers(response.headers);
-        resultHeaders.set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; connect-src 'self' https:; frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'");
+        resultHeaders.set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; connect-src 'self' https:; frame-src 'self' blob: https://www.youtube.com https://www.youtube-nocookie.com; object-src 'self' blob:; base-uri 'self'");
         return new Response(response.body, { status: response.status, headers: resultHeaders });
       } catch (error) {
         if (!operation && !closing) console.error("Desktop local request failed:", error.message);

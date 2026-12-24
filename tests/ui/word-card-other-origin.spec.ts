@@ -3,17 +3,22 @@ import { test as base, expect, ready, evidence } from "./fixtures";
 type OriginMotionDialog = HTMLElement & { wordCardOriginMotion: { seek: (progress: number) => void; resume: () => void } };
 
 // These settings belong to the isolated QA server, and are restored after every scenario.
-const test = base.extend<{ originModes: void }>({ originModes: [async ({ request }, use) => {
-  const original = await (await request.get("/api/settings")).json();
+// Run once per worker instead of PUTting /api/settings 24 times across the 12 tests in this file.
+const test = base.extend<{}, { originModes: void }>({ originModes: [async ({ playwright }, use) => {
+  const api = await playwright.request.newContext({
+    baseURL: `http://127.0.0.1:${process.env.UI_QA_API_PORT ?? 5514}`,
+  });
+  const original = await (await api.get("/api/settings")).json();
   const settings = { ...original, agent: { ...original.agent, api_key: null }, tts: { ...original.tts, api_key: null } };
-  const enabled = await request.put("/api/settings", { data: { ...settings,
+  const enabled = await api.put("/api/settings", { data: { ...settings,
     practice: { ...original.practice, mixed_skills: ["reading", "listening", "spelling", "speaking"] },
   } });
   expect(enabled.ok()).toBeTruthy();
   try { await use(); } finally {
-    expect((await request.put("/api/settings", { data: settings })).ok()).toBeTruthy();
+    expect((await api.put("/api/settings", { data: settings })).ok()).toBeTruthy();
+    await api.dispose();
   }
-}, { auto: true }] });
+}, { scope: "worker", auto: true }] });
 
 for (const scenario of [
   { word: "navigation", meaning: "导航", prompt: "该应用提供实时导航。", fragments: ["导航"],
@@ -22,14 +27,9 @@ for (const scenario of [
     sentence: "Learning through context helps vocabulary become useful.", translation: "" },
 ]) {
   for (const width of [904, 375]) {
-    test(`拼写提示沿用整句字体，${scenario.word}，${width}px`, async ({ page, request }, info) => {
+    test(`拼写提示沿用整句字体，${scenario.word}，${width}px`, async ({ page, request, learner }, info) => {
       await page.setViewportSize({ width, height: 890 });
-      const registration = await request.post("/api/auth/register", { data: {
-        email: `meaning-typography-${scenario.word}-${width}-${Date.now()}@example.test`, password: "qa-only-password",
-      } });
-      expect(registration.ok()).toBeTruthy();
-      const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-      await page.context().setExtraHTTPHeaders(auth);
+      const { headers: auth } = learner;
       expect((await request.post("/api/items", { headers: auth, data: {
         text: scenario.word, item_type: "word", meaning_zh: scenario.meaning, priority: "core", practice_skills: ["spelling"],
         example_sentence: scenario.sentence, example_translation: scenario.translation,
@@ -56,15 +56,10 @@ for (const scenario of [
 
 for (const mode of ["listening", "spelling"] as const) {
   for (const reduce of [false, true]) {
-    test(`${mode === "listening" ? "听力释义" : "填空英文与句中中文"}接续到词卡${reduce ? "，减少动态效果直接展示" : "，精确落到对应文字"}`, async ({ page, request }, info) => {
+    test(`${mode === "listening" ? "听力释义" : "填空英文与句中中文"}接续到词卡${reduce ? "，减少动态效果直接展示" : "，精确落到对应文字"}`, async ({ page, request, learner }, info) => {
       await page.setViewportSize({ width: reduce ? 375 : 904, height: 890 });
       await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
-      const registration = await request.post("/api/auth/register", { data: {
-        email: `other-origin-${mode}-${reduce}-${Date.now()}@example.test`, password: "qa-only-password",
-      } });
-      expect(registration.ok()).toBeTruthy();
-      const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-      await page.context().setExtraHTTPHeaders(auth);
+      const { headers: auth } = learner;
       const spelling = mode === "spelling", word = spelling ? "guitar" : "adapt", meaning = spelling ? "吉他" : "适应；改编";
       const created = await request.post("/api/items", { headers: auth, data: {
         text: word, item_type: "word", meaning_zh: meaning, priority: "core", practice_skills: [mode],
@@ -118,7 +113,6 @@ for (const mode of ["listening", "spelling"] as const) {
         await info.attach(`${mode}-origin-midpoint`, { body: await page.screenshot(), contentType: "image/png" });
         await dialog.evaluate(element => (element as OriginMotionDialog).wordCardOriginMotion.resume());
       }
-      await ready(page);
       await expect(dialog).toHaveAttribute("data-motion-phase", "open");
       await evidence(page, info, `${mode}-origin-landed${reduce ? "-reduced" : ""}`);
       const saved = await request.get(`/api/items/${item.id}`, { headers: auth });
@@ -136,15 +130,10 @@ for (const scenario of [
   { word: "adapt", meaning: "适应；改编", fragments: ["适应", "改编"], width: 375, reduce: false, keyboard: true, interrupt: true },
   { word: "navigation", meaning: "导航", fragments: ["导航"], width: 375, reduce: true, keyboard: true, interrupt: false },
 ]) {
-  test(`口语英文与释义接续，${scenario.word}，${scenario.reduce ? "减少动态效果" : scenario.interrupt ? "中途关闭" : "精确落点"}`, async ({ page, request }, info) => {
+  test(`口语英文与释义接续，${scenario.word}，${scenario.reduce ? "减少动态效果" : scenario.interrupt ? "中途关闭" : "精确落点"}`, async ({ page, request, learner }, info) => {
     await page.setViewportSize({ width: scenario.width, height: 890 });
     await page.emulateMedia({ reducedMotion: scenario.reduce ? "reduce" : "no-preference" });
-    const registration = await request.post("/api/auth/register", { data: {
-      email: `speaking-origin-${scenario.word}-${Date.now()}@example.test`, password: "qa-only-password",
-    } });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+    const { headers: auth } = learner;
     const created = await request.post("/api/items", { headers: auth, data: {
       text: scenario.word, item_type: "word", meaning_zh: scenario.meaning, priority: "core", practice_skills: ["speaking"],
     } });
@@ -203,7 +192,6 @@ for (const scenario of [
       if (!scenario.interrupt) await dialog.evaluate(element => (element as OriginMotionDialog).wordCardOriginMotion.resume());
     }
     if (!scenario.interrupt) {
-      await ready(page);
       await expect(dialog).toHaveAttribute("data-motion-phase", "open");
       await evidence(page, info, `speaking-${scenario.word}-landed${scenario.reduce ? "-reduced" : ""}`);
       await page.keyboard.press("1");
@@ -225,14 +213,9 @@ for (const scenario of [
   });
 }
 
-test("拼写答错后先展示词卡，关闭后完整重输自动进入重试", async ({ page, request }, info) => {
+test("拼写答错后先展示词卡，关闭后完整重输自动进入重试", async ({ page, request, learner }, info) => {
   await page.setViewportSize({ width: 751, height: 703 });
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `retype-origin-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+  const { headers: auth } = learner;
   expect((await request.post("/api/items", { headers: auth, data: {
     text: "guitar", item_type: "word", meaning_zh: "吉他", priority: "core", practice_skills: ["spelling"],
     example_sentence: "She plays the guitar every day.", example_translation: "她每天弹吉他。",

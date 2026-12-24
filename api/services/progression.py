@@ -46,7 +46,7 @@ def progressive_clause(settings: dict[str, Any]) -> str:
         return prerequisites
 
     target_clauses = []
-    for target, target_rules in rules_by_target.items():
+    for target in rules_by_target:
         prerequisites = prerequisites_for(target)
         if prerequisites:
             target_clauses.append(f"(item_skill_states.skill = '{target}' AND ({' AND '.join(prerequisites)}))")

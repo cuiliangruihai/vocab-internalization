@@ -68,13 +68,8 @@ test("词表切换使用各自的分母，全局能力统计保持独立，词�
   await evidence(page, info, "learning-progress-selected-book");
 });
 
-test("视频集能切换五项掌握能力，条数按当前集合统计", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `collection-skills-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("视频集能切换五项掌握能力，条数按当前集合统计", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const imported = await request.post("/api/learning/videos/import", { headers: auth, data: {
     video_id: "collection-skills-video", title: "分项能力视频集", items: [
       { text: "kerning", meaning_zh: "字距", sentence: "Adjust the kerning.", start_seconds: 1 },

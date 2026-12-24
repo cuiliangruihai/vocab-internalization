@@ -1,3 +1,4 @@
+import { isHosted } from "./hostedMode";
 export type VideoSentence = {
   id: string;
   text: string;
@@ -28,6 +29,10 @@ export type VideoLearningCandidate = {
 export type LocalVideoSummary = Omit<LocalVideoClip, "video">;
 export type VideoTranscriptionStatus = "idle" | "queued" | "running" | "completed" | "failed";
 export type SharedVideoClip = Omit<LocalVideoSummary, "sentences" | "learnedWords" | "learningSetId"> & {
+  sourceType?: "local" | "ai-engineer";
+  sourceUrl?: string | null;
+  externalVideoId?: string | null;
+  durationSeconds?: number | null;
   sentences: VideoSentence[];
   learnedWords: string[];
   learningSetId?: string;
@@ -91,7 +96,7 @@ const STORE_NAME = "clips";
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (!("indexedDB" in window)) {
+    if (isHosted || !("indexedDB" in window)) {
       reject(new Error("当前浏览器不支持本地视频库"));
       return;
     }
@@ -119,6 +124,7 @@ function clipSummary(clip: LocalVideoClip): LocalVideoSummary {
 }
 
 export async function listLocalVideoClips(): Promise<LocalVideoSummary[]> {
+  if (isHosted) return [];
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE_NAME, "readonly");
@@ -132,6 +138,7 @@ export async function listLocalVideoClips(): Promise<LocalVideoSummary[]> {
 }
 
 export async function getLocalVideoClip(id: string): Promise<LocalVideoClip | undefined> {
+  if (isHosted) return undefined;
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE_NAME, "readonly");

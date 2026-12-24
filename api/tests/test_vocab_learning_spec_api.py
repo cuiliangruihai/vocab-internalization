@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from api.services import study_calendar
 from api import deps
-from api.services import learning_progress
 from api.services.study_calendar import study_day, study_day_start
 from api.tests.helpers import fresh_app
 
@@ -329,9 +329,7 @@ def test_unpracticed_ability_cannot_start_a_second_unit_the_same_day(tmp_path, m
 def test_first_review_boundary_is_four_am_through_practice_api(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     time_zone = ZoneInfo("Asia/Shanghai")
-    actual_now = datetime.now(timezone.utc).astimezone(time_zone)
-    current_study_day = (actual_now - timedelta(hours=4)).date()
-    next_boundary = datetime.combine(current_study_day + timedelta(days=1), time(4, 0), tzinfo=time_zone)
+    next_boundary = datetime(2030, 1, 2, 4, 0, tzinfo=time_zone)
 
     for index, (practice_time, expected_due) in enumerate(
         (
@@ -339,11 +337,12 @@ def test_first_review_boundary_is_four_am_through_practice_api(tmp_path, monkeyp
             (next_boundary, next_boundary + timedelta(days=1)),
         )
     ):
+        monkeypatch.setattr(study_calendar, "utc_now", lambda now=None, value=practice_time: value)
+        before = client.get("/api/learning/plan").json()["progress"]
+        assert before["today_items"]["completed"] == 0
+        assert before["today_prompts"]["completed"] == 0
         item = _create_item(client, f"boundary-{index}")
         task = client.post(f"/api/items/{item['id']}/practice").json()["tasks"][0]
-        with deps.connect() as conn:
-            conn.execute("DELETE FROM learning_daily_plan_tasks WHERE task_id = ?", (task["id"],))
-        monkeypatch.setattr(learning_progress, "current_time", lambda now=None, value=practice_time: value)
 
         result = client.post(
             f"/api/practice/{task['id']}/submit",
@@ -353,4 +352,37 @@ def test_first_review_boundary_is_four_am_through_practice_api(tmp_path, monkeyp
         assert result.status_code == 200
         updated = client.get(f"/api/items/{item['id']}").json()
         reading = next(state for state in updated["skill_states"] if state["skill"] == "reading")
+        assert reading["review_count"] == 1
         assert datetime.fromisoformat(reading["next_review_at"]) == expected_due.astimezone(timezone.utc)
+        plan = client.get("/api/learning/plan").json()["progress"]
+        progress = client.get("/api/learning/progress").json()
+        summary = client.get("/api/practice/today?include_tasks=false").json()["plan_progress"]
+        for result in (plan, progress, summary):
+            assert result["today_items"] == plan["today_items"]
+            assert result["today_prompts"] == plan["today_prompts"]
+            assert result["today_items"]["completed"] == 1
+            assert result["today_prompts"]["completed"] == 1
+
+
+def test_submission_uses_its_starting_learning_day_when_the_clock_crosses_four_am(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    boundary = datetime(2030, 1, 2, 4, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    before = boundary - timedelta(seconds=1)
+    monkeypatch.setattr(study_calendar, "utc_now", lambda: before)
+    item = _create_item(client, "crossing-boundary")
+    task = client.post(f"/api/items/{item['id']}/practice").json()["tasks"][0]
+    other = _create_item(client, "old-day-task")
+    stale_task = client.post(f"/api/items/{other['id']}/practice").json()["tasks"][0]
+
+    times = iter([before])
+    monkeypatch.setattr(study_calendar, "utc_now", lambda: next(times, boundary))
+    submitted = client.post(f"/api/practice/{task['id']}/submit", json={"user_answer": task["correct_answer"]})
+    assert submitted.status_code == 200
+    assert submitted.json()["unit_complete"] is True
+    detail = client.get(f"/api/items/{item['id']}").json()
+    reading = next(state for state in detail["skill_states"] if state["skill"] == "reading")
+    assert reading["review_count"] == 1
+    assert datetime.fromisoformat(reading["next_review_at"]) == boundary.astimezone(timezone.utc)
+    # The next operation must see the new day, rather than inherit the prior snapshot.
+    rejected = client.post(f"/api/practice/{stale_task['id']}/submit", json={"user_answer": stale_task["correct_answer"]})
+    assert rejected.status_code == 409

@@ -33,8 +33,8 @@ export function StudyHero({ onPlan }: { onPlan: () => void }) {
         <LetterAssembly tension={tension} playOnce />
       </div>
       <div className="studio-editorial-tension"><div><label id="letter-tension-label">字形张力</label><output>{tension}%</output></div>
-        <WakeSlider value={tension} onChange={setTension} bars={38} height={42} restHeight={7} gap={3}
-          fillColor="#202020" crestColor="#777777" trackColor="#d2d2d2" ariaLabel="字形张力" />
+        <WakeSlider value={tension} onChange={setTension} bars={38} height={36} restHeight={6} gap={3}
+          fillColor="var(--ed-ink, #202020)" crestColor="var(--ed-muted, #5c5c5c)" trackColor="var(--ed-rule, #d8d8d4)" ariaLabel="字形张力" />
       </div>
     </div>
     <div className="studio-editorial-divider" aria-hidden="true" />

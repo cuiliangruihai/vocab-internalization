@@ -9,6 +9,7 @@ from api import config
 from api import db
 from api import deps
 from api.services import items as items_service
+from api.services.study_calendar import REVIEW_UTC_DATE_BUCKET
 from api.utils import normalize_term
 
 CET_WORD_LIST_PATH = config.DEFAULT_CET_WORD_LIST_PATH
@@ -120,15 +121,24 @@ def seed_word_book(conn, book_id: str, name: str, source_path: Path) -> None:
     )
     if not terms:
         return
-    if existing_count == len(terms):
+    existing = conn.execute(
+        "SELECT id, text, position FROM word_book_entries WHERE book_id = ? ORDER BY position", (book_id,)
+    ).fetchall()
+    if [row["text"] for row in existing] == terms:
         return
-    conn.execute("DELETE FROM word_book_entries WHERE book_id = ?", (book_id,))
+    desired = set(terms)
+    by_term = {row["text"]: row for row in existing}
+    conn.executemany("DELETE FROM word_book_entries WHERE id = ?", [(row["id"],) for row in existing if row["text"] not in desired])
+    conn.executemany(
+        "UPDATE word_book_entries SET position = ? WHERE id = ?",
+        [(index + 1, by_term[term]["id"]) for index, term in enumerate(terms) if term in by_term and by_term[term]["position"] != index + 1],
+    )
     conn.executemany(
         """
         INSERT INTO word_book_entries (id, book_id, text, position)
         VALUES (?, ?, ?, ?)
         """,
-        [(str(uuid4()), book_id, term, index + 1) for index, term in enumerate(terms)],
+        [(str(uuid4()), book_id, term, index + 1) for index, term in enumerate(terms) if term not in by_term],
     )
 
 
@@ -141,6 +151,9 @@ def seed_cet_word_book(conn) -> None:
 def seed_word_books(conn) -> None:
     for book_id, name, source_path, _color in _word_book_definitions():
         seed_word_book(conn, book_id, name, source_path)
+    from api.services.offline_dictionary import fill_wordbook_definitions, update_bundled_learning_materials
+    fill_wordbook_definitions(conn)
+    update_bundled_learning_materials(conn)
 
 
 def seed_system_decks(conn) -> None:
@@ -415,6 +428,10 @@ def init_db() -> None:
               transcription_status TEXT NOT NULL DEFAULT 'idle',
               transcription_error TEXT,
               transcription_model TEXT,
+              source_type TEXT NOT NULL DEFAULT 'local',
+              source_url TEXT,
+              external_video_id TEXT,
+              duration_seconds REAL,
               created_at TEXT NOT NULL,
               updated_at TEXT NOT NULL,
               PRIMARY KEY(owner_scope, id)
@@ -950,6 +967,10 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
                 "transcription_status": "TEXT NOT NULL DEFAULT 'idle'",
                 "transcription_error": "TEXT",
                 "transcription_model": "TEXT",
+                "source_type": "TEXT NOT NULL DEFAULT 'local'",
+                "source_url": "TEXT",
+                "external_video_id": "TEXT",
+                "duration_seconds": "REAL",
             },
         )
         ensure_columns(
@@ -1002,6 +1023,16 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
                    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                )"""
         )
+        history_envelope_migration = "learning-sync-history-envelopes-v1"
+        if not conn.execute("SELECT 1 FROM app_migrations WHERE name=?", (history_envelope_migration,)).fetchone():
+            # Replay once to recover canonical metadata for old copied-history
+            # uploads. Applied inbox IDs keep grades and history idempotent.
+            conn.execute(
+                """UPDATE learning_sync_local_state SET cursor='0'
+                   WHERE EXISTS (SELECT 1 FROM learning_sync_outbox
+                     WHERE synced_at IS NULL AND event_type='practice.history.v1')"""
+            )
+            conn.execute("INSERT INTO app_migrations(name) VALUES (?)", (history_envelope_migration,))
         daily_count_migration = "independent_daily_learning_counts_v1"
         if not conn.execute("SELECT 1 FROM app_migrations WHERE name = ?", (daily_count_migration,)).fetchone():
             conn.execute(
@@ -1217,7 +1248,7 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
         ensure_legacy_learning_sets(conn)
         from api.services.plan_versions import install_plan_versions
         install_plan_versions(conn)
-        conn.executescript("""
+        conn.executescript(f"""
             CREATE INDEX IF NOT EXISTS idx_practice_results_item_created ON practice_results(item_id, created_at, skill);
             CREATE INDEX IF NOT EXISTS idx_practice_results_item_time ON practice_results(item_id, julianday(created_at), skill);
             CREATE INDEX IF NOT EXISTS idx_practice_results_created ON practice_results(created_at, item_id);
@@ -1226,12 +1257,19 @@ CREATE TABLE IF NOT EXISTS reading_enrichment_jobs (
             CREATE INDEX IF NOT EXISTS idx_practice_tasks_item ON practice_tasks(item_id);
             CREATE INDEX IF NOT EXISTS idx_skill_states_due ON item_skill_states(next_review_at, item_id)
               WHERE review_count > 0 OR linked_review_count > 0;
-            CREATE INDEX IF NOT EXISTS idx_skill_states_review_day
-              ON item_skill_states(user_id, date(next_review_at, '+4 hours'), item_id)
+            CREATE INDEX IF NOT EXISTS idx_skill_states_review_utc_date
+              ON item_skill_states(user_id, {REVIEW_UTC_DATE_BUCKET}, item_id)
               WHERE review_count > 0 OR linked_review_count > 0;
+            DROP INDEX IF EXISTS idx_skill_states_review_day;
             CREATE INDEX IF NOT EXISTS idx_mistakes_item ON mistakes(item_id);
             CREATE INDEX IF NOT EXISTS idx_video_library_scope_updated ON video_library_files(owner_scope, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_video_contexts_scope_item ON video_contexts(owner_scope, item_id);
             CREATE INDEX IF NOT EXISTS idx_plan_task_scope_date ON learning_daily_plan_tasks(user_scope, plan_date, task_id);
             CREATE INDEX IF NOT EXISTS idx_learning_items_scope_created ON learning_items(user_id, created_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_learning_items_user_norm_state
+              ON learning_items(user_id, normalized_text, started_at, status, priority);
+            CREATE INDEX IF NOT EXISTS idx_learning_items_user_started
+              ON learning_items(user_id, started_at)
+              WHERE started_at IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_word_book_entries_text ON word_book_entries(text);
         """)

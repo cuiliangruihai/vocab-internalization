@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isHosted } from "../lib/hostedMode";
 import { BookOpenCheck, Bot, Check, PenLine, Trash2, X } from "lucide-react";
 import { UiBadge, UiButton, UiCard, UiLabel, UiSelect } from "../components/primitives";
 import { BackButton, Field, ScoreBar, SelectField } from "../components/ui";
@@ -8,6 +9,7 @@ import { request } from "../api/client";
 import { skillLabels, statusLabels, typeLabels } from "../constants";
 import { fmtDate } from "../lib/format";
 import type { Item, LookupResult, PracticeTask, SkillName, View } from "../types";
+import "./items.css";
 
 const skillOrder: SkillName[] = ["reading", "listening", "spelling", "speaking", "usage"];
 
@@ -27,6 +29,7 @@ export function NewItem({ setView, flash }: { setView: (view: View) => void; fla
     note: ""
   });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   function update(name: string, value: string | number | SkillName[]) {
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -47,7 +50,9 @@ export function NewItem({ setView, flash }: { setView: (view: View) => void; fla
   }
 
   async function save(startPractice: boolean) {
+    if (saving) return;
     setSaving(true);
+    setSaveError("");
     try {
       const item = await request<Item>("/items", { method: "POST", timeoutMs: 70_000, body: JSON.stringify(form) });
       flash("学习项已保存");
@@ -57,50 +62,58 @@ export function NewItem({ setView, flash }: { setView: (view: View) => void; fla
       } else {
         setView({ name: "detail", id: item.id });
       }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "保存失败，请重试");
     } finally {
       setSaving(false);
     }
   }
 
+  const primarySkillOptions = Object.fromEntries(
+    form.practice_skills.map((skill) => [skill, skillLabels[skill]]),
+  );
+
   return (
-    <section className="mx-auto max-w-3xl px-4 py-8">
+    <section className="studio-item-editor-page">
       <BackButton onClick={() => setView({ name: "dashboard" })} />
-      <div className="mb-6">
-        <UiLabel className="mb-1 block text-ui-accent">新建</UiLabel>
-        <h1 className="text-3xl font-black uppercase tracking-tight">添加学习项</h1>
-      </div>
-      <UiCard className="p-6">
+      <header className="studio-item-editor-heading">
+        <UiLabel className="mb-1.5 block">新建</UiLabel>
+        <h1>添加学习项</h1>
+      </header>
+      <UiCard className="p-6" hover={false}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Field label="英文内容" required value={form.text} onChange={(value) => update("text", value)} />
+          <Field label="英文内容" required autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.text} onChange={(value) => update("text", value)} />
           <Field label="中文意思" required value={form.meaning_zh} onChange={(value) => update("meaning_zh", value)} />
           <SelectField label="类型" value={form.item_type} onChange={(value) => update("item_type", value)} options={typeLabels} />
-          <Field label="音标" value={form.phonetic} onChange={(value) => update("phonetic", value)} placeholder="/əˈproʊtʃ/" />
+          <Field label="音标" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.phonetic} onChange={(value) => update("phonetic", value)} placeholder="/əˈproʊtʃ/" />
           <Field label="例句" value={form.example_sentence} onChange={(value) => update("example_sentence", value)} wide />
           <Field label="例句翻译" value={form.example_translation} onChange={(value) => update("example_translation", value)} wide />
           <SelectField label="优先级" value={form.priority} onChange={(value) => update("priority", value)} options={{ core: "核心掌握", recognize: "认识即可" }} />
-          <label className="flex flex-col gap-1 text-sm font-black">
-            主练形式
-            <select value={form.primary_skill} onChange={(event) => update("primary_skill", event.target.value as SkillName)} className="border border-ui-black bg-white px-3 py-2 text-base font-bold">
-              {form.practice_skills.map((skill) => <option key={skill} value={skill}>{skillLabels[skill]}</option>)}
-            </select>
-          </label>
-          <fieldset className="border border-ui-black/20 p-3 md:col-span-2">
-            <legend className="px-1 text-sm font-black">练习形式（同一单词共用一个掌握分）</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {skillOrder.map((skill) => <label key={skill} className="flex items-center gap-2 text-sm font-bold">
-                <input type="checkbox" checked={form.practice_skills.includes(skill)} onChange={(event) => togglePracticeSkill(skill, event.target.checked)} />{skillLabels[skill]}
+          <SelectField
+            label="主练形式"
+            value={form.primary_skill}
+            onChange={(value) => update("primary_skill", value as SkillName)}
+            options={primarySkillOptions}
+          />
+          <fieldset className="studio-item-skills-fieldset md:col-span-2">
+            <legend>练习形式（各能力分别计分）</legend>
+            <div className="studio-item-skills-grid">
+              {skillOrder.map((skill) => <label key={skill} className="studio-item-skill-check">
+                <input type="checkbox" checked={form.practice_skills.includes(skill)} onChange={(event) => togglePracticeSkill(skill, event.target.checked)} />
+                <span>{skillLabels[skill]}</span>
               </label>)}
             </div>
           </fieldset>
           <Field label="备注" value={form.note} onChange={(value) => update("note", value)} wide textarea />
         </div>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <UiButton disabled={saving || !form.text || !form.meaning_zh} onClick={() => save(false)}>
-            <Check size={18} />
+        {saveError && <p className="mt-4 text-sm font-medium text-red-700" role="alert">{saveError}</p>}
+        <div className="studio-item-detail-actions">
+          <UiButton disabled={saving || !form.text.trim() || !form.meaning_zh.trim()} onClick={() => void save(false)}>
+            <Check size={17} aria-hidden="true" />
             保存
           </UiButton>
-          <UiButton variant="outline" disabled={saving || !form.text || !form.meaning_zh} onClick={() => save(true)}>
-            <PenLine size={18} />
+          <UiButton variant="outline" disabled={saving || !form.text.trim() || !form.meaning_zh.trim()} onClick={() => void save(true)}>
+            <PenLine size={17} aria-hidden="true" />
             保存并练习
           </UiButton>
         </div>
@@ -159,14 +172,14 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
   }
 
   return (
-    <section className="studio-items-page mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <BackButton onClick={() => setView({ name: "dashboard" })} />
-          <UiLabel className="mb-1 block text-ui-accent">浏览</UiLabel>
-          <h1 className="text-3xl font-black uppercase tracking-tight">学习项列表</h1>
+    <section className="studio-items-page">
+      <header className="studio-items-header">
+        <div className="studio-items-heading-copy">
+          <UiLabel className="mb-1.5 block">LEXICON INDEX</UiLabel>
+          <h1>学习项列表</h1>
+          {!loading && !listError && <p className="studio-items-heading-meta">共 {total} 条记录</p>}
         </div>
-        <div className="studio-items-filters flex gap-3">
+        <div className="studio-items-filters">
           <UiSelect aria-label="按状态或优先级筛选" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(0); }}>
             <option value="">全部</option>
             <option value="new">未开始</option>
@@ -183,64 +196,77 @@ export function ItemsList({ setView, flash }: { setView: (view: View) => void; f
             <option value="mistakes">错误最多</option>
           </UiSelect>
         </div>
-      </div>
+      </header>
 
       {listError && <div className="studio-items-message" role="alert">{listError}<button type="button" onClick={() => setReloadKey((key) => key + 1)}>重试</button></div>}
-      <UiCard className="studio-items-list overflow-hidden p-0">
-        {!loading && !listError && <div className="studio-items-table-wrap overflow-x-auto">
-          <table className="studio-items-table w-full min-w-[900px] border-collapse">
+      <UiCard className="studio-items-list p-0" hover={false}>
+        {!loading && !listError && <div className="studio-items-table-wrap">
+          <table className="studio-items-table">
             <thead>
-              <tr className="border-b border-ui-black bg-ui-secondary">
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">英文内容</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">中文意思</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">类型</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">优先级</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">状态</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">各能力分</th>
-                <th className="px-4 py-3 text-left text-xs font-black uppercase tracking-widest">下次复习</th>
-                <th className="px-4 py-3" />
+              <tr>
+                <th>英文内容</th>
+                <th>中文意思</th>
+                <th>类型</th>
+                <th>优先级</th>
+                <th>状态</th>
+                <th>各能力分</th>
+                <th>下次复习</th>
+                <th aria-label="操作" />
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr key={item.id} onClick={() => { void openItemCard(item); }} className="studio-items-row cursor-pointer border-b border-ui-black/10">
-                  <td className="studio-items-word px-4 py-3 font-black"><button type="button" onClick={(event) => { event.stopPropagation(); void openItemCard(item); }} aria-label={`查看 ${item.text} 单词卡`}>{item.text}</button></td>
-                  <td className="studio-items-meaning px-4 py-3 text-sm font-bold text-ui-black/80">{item.meaning_zh}</td>
-                  <td className="studio-items-type px-4 py-3 text-sm font-bold">{typeLabels[item.item_type]}</td>
-                  <td className="studio-items-priority px-4 py-3 text-sm font-bold">{item.priority === "core" ? "核心" : "认识"}</td>
-                  <td className="studio-items-status px-4 py-3 text-sm font-bold">{statusLabels[item.status]}</td>
-                  <td className="px-4 py-3 text-sm font-black">
-                    <div className="flex flex-wrap gap-2">
-                      {(item.practice_skills ?? [item.primary_skill ?? "reading"]).map((skill) => (
-                        <span key={skill} className="whitespace-nowrap">{skillLabels[skill]} {item.skills?.[skill] ?? 0}</span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="studio-items-review px-4 py-3 text-sm font-bold">{fmtDate(item.next_review_at)}</td>
-                  <td className="studio-items-delete px-4 py-3">
-                    <button
-                      title={`删除 ${item.text}`}
-                      className="flex h-10 w-10 items-center justify-center border border-ui-black bg-white text-ui-accent shadow-soft-sm motion-interactive   active:shadow-none"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        remove(item.id);
-                      }}
-                    >
-                      <Trash2 size={17} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((item) => {
+                const statusVariant = item.status === "reading_mastered"
+                  ? " studio-items-status-tag--mastered"
+                  : item.status === "learning"
+                    ? " studio-items-status-tag--learning"
+                    : "";
+                return (
+                  <tr key={item.id} onClick={() => { void openItemCard(item); }} className="studio-items-row">
+                    <td className="studio-items-word">
+                      <button type="button" lang="en" onClick={(event) => { event.stopPropagation(); void openItemCard(item); }} aria-label={`查看 ${item.text} 单词卡`}>{item.text}</button>
+                    </td>
+                    <td className="studio-items-meaning">{item.meaning_zh}</td>
+                    <td className="studio-items-type">{typeLabels[item.item_type]}</td>
+                    <td className="studio-items-priority">{item.priority === "core" ? "核心" : "认识"}</td>
+                    <td className="studio-items-status">
+                      <span className={`studio-items-status-tag${statusVariant}`}>{statusLabels[item.status]}</span>
+                    </td>
+                    <td className="studio-items-skills">
+                      <div className="studio-items-skills-list">
+                        {(item.practice_skills ?? [item.primary_skill ?? "reading"]).map((skill) => (
+                          <span key={skill} className="whitespace-nowrap">{skillLabels[skill]} {item.skills?.[skill] ?? 0}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="studio-items-review">{fmtDate(item.next_review_at)}</td>
+                    <td className="studio-items-delete">
+                      <button
+                        type="button"
+                        aria-label={`删除 ${item.text}`}
+                        title={`删除 ${item.text}`}
+                        className="studio-items-delete-button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void remove(item.id);
+                        }}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>}
-        {loading && <div className="p-8 text-center font-bold text-ui-black/60" role="status">正在加载学习项…</div>}
-        {!loading && !listError && !items.length && <div className="p-8 text-center font-bold text-ui-black/60">还没有学习项</div>}
+        {loading && <div className="studio-items-state" role="status">正在加载学习项…</div>}
+        {!loading && !listError && !items.length && <div className="studio-items-state">还没有学习项</div>}
       </UiCard>
-      {!loading && !listError && total > 0 && <nav aria-label="学习项分页" className="mt-4 flex items-center justify-between gap-3 text-sm font-bold">
-        <UiButton variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</UiButton>
+      {!loading && !listError && total > 0 && <nav aria-label="学习项分页" className="studio-items-pagination">
+        <UiButton variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</UiButton>
         <span>{page + 1} / {Math.max(1, Math.ceil(total / pageSize))} 页 · 共 {total} 项</span>
-        <UiButton variant="outline" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>下一页</UiButton>
+        <UiButton variant="outline" size="sm" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>下一页</UiButton>
       </nav>}
       {wordCardItem && <WordCardModal
         item={wordCardItem}
@@ -355,17 +381,22 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
     }
   }
 
-  if (!item) return <section className="page">加载中...</section>;
+  if (!item) return <section className="studio-item-detail-page"><p className="studio-items-state" role="status">加载中…</p></section>;
+
+  const editPracticeSkills = (Array.isArray(form.practice_skills) ? form.practice_skills : ["reading"]) as SkillName[];
+  const editPrimarySkillOptions = Object.fromEntries(
+    editPracticeSkills.map((skill) => [skill, skillLabels[skill]]),
+  );
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8">
+    <section className="studio-item-detail-page">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <UiCard className="p-6 lg:col-span-2">
+        <UiCard className="p-6 lg:col-span-2" hover={false}>
           <BackButton onClick={() => setView({ name: "dashboard" })} />
-          <div className="mb-6 flex items-start justify-between gap-4">
-            <div>
-              <UiLabel className="mb-1 block text-ui-accent">{typeLabels[item.item_type]} · {item.priority === "core" ? "核心掌握" : "认识即可"}</UiLabel>
-              <h1 className="text-3xl font-black uppercase tracking-tight">{item.text}</h1>
+          <div className="mb-6 flex items-start justify-between gap-4 border-b border-ui-black/15 pb-5">
+            <div className="min-w-0">
+              <UiLabel className="mb-1.5 block">{typeLabels[item.item_type]} · {item.priority === "core" ? "核心掌握" : "认识即可"}</UiLabel>
+              <h1 className="studio-item-detail-word" lang="en">{item.text}</h1>
               {item.phonetic_parts && item.phonetic_parts.length > 0 ? (
                 <div className="syllables-inline mt-2">
                   <div className="syllable-text">
@@ -380,7 +411,7 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
                   </div>
                 </div>
               ) : item.phonetic ? (
-                <p className="mt-2 text-lg font-bold text-ui-black/70">{item.phonetic}</p>
+                <p className="studio-item-detail-phonetic" lang="en">{item.phonetic}</p>
               ) : null}
             </div>
             <UiBadge color="white">{statusLabels[item.status]}</UiBadge>
@@ -393,24 +424,25 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
           }} />
           {editing ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="英文内容" required value={String(form.text ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, text: value }))} />
+              <Field label="英文内容" required autoCapitalize="none" autoCorrect="off" spellCheck={false} value={String(form.text ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, text: value }))} />
               <Field label="中文意思" required value={String(form.meaning_zh ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, meaning_zh: value }))} />
               <SelectField label="类型" value={String(form.item_type ?? "word")} onChange={(value) => setForm((prev) => ({ ...prev, item_type: value }))} options={typeLabels} />
-              <Field label="音标" value={String(form.phonetic ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, phonetic: value }))} />
+              <Field label="音标" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={String(form.phonetic ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, phonetic: value }))} />
               <Field label="例句" value={String(form.example_sentence ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, example_sentence: value }))} wide />
               <Field label="例句翻译" value={String(form.example_translation ?? "")} onChange={(value) => setForm((prev) => ({ ...prev, example_translation: value }))} wide />
               <SelectField label="优先级" value={String(form.priority ?? "core")} onChange={(value) => setForm((prev) => ({ ...prev, priority: value }))} options={{ core: "核心掌握", recognize: "认识即可" }} />
-              <label className="flex flex-col gap-1 text-sm font-black">
-                主练形式
-                <select value={String(form.primary_skill ?? "reading")} onChange={(event) => setForm((prev) => ({ ...prev, primary_skill: event.target.value as SkillName }))} className="border border-ui-black bg-white px-3 py-2 text-base font-bold">
-                  {(Array.isArray(form.practice_skills) ? form.practice_skills : ["reading"]).map((skill) => <option key={skill} value={skill}>{skillLabels[skill as SkillName]}</option>)}
-                </select>
-              </label>
-              <fieldset className="border border-ui-black/20 p-3 md:col-span-2">
-                <legend className="px-1 text-sm font-black">练习形式</legend>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  {skillOrder.map((skill) => <label key={skill} className="flex items-center gap-2 text-sm font-bold">
-                    <input type="checkbox" checked={Array.isArray(form.practice_skills) && form.practice_skills.includes(skill)} onChange={(event) => toggleEditPracticeSkill(skill, event.target.checked)} />{skillLabels[skill]}
+              <SelectField
+                label="主练形式"
+                value={String(form.primary_skill ?? "reading")}
+                onChange={(value) => setForm((prev) => ({ ...prev, primary_skill: value as SkillName }))}
+                options={editPrimarySkillOptions}
+              />
+              <fieldset className="studio-item-skills-fieldset md:col-span-2">
+                <legend>练习形式</legend>
+                <div className="studio-item-skills-grid">
+                  {skillOrder.map((skill) => <label key={skill} className="studio-item-skill-check">
+                    <input type="checkbox" checked={editPracticeSkills.includes(skill)} onChange={(event) => toggleEditPracticeSkill(skill, event.target.checked)} />
+                    <span>{skillLabels[skill]}</span>
                   </label>)}
                 </div>
               </fieldset>
@@ -418,23 +450,24 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
             </div>
           ) : (
             <>
-              <div className="mb-6 text-2xl font-black">{item.meaning_zh}</div>
+              <div className="studio-item-detail-meaning">{item.meaning_zh}</div>
               {item.example_sentence && (
-                <div className="mb-6 border-l border-ui-accent bg-white p-4 shadow-soft-sm">
-                  <p className="mb-1 text-lg font-bold">{item.example_sentence}</p>
-                  <span className="text-sm font-bold text-ui-black/70">{item.example_translation}</span>
+                <div className="studio-item-detail-example">
+                  <p lang="en">{item.example_sentence}</p>
+                  <span>{item.example_translation}</span>
                 </div>
               )}
-              {Boolean(item.video_contexts?.length) && <section className="mb-6 space-y-3" aria-label="视频语境">
-                <h2 className="font-black">视频语境</h2>
-                {item.video_contexts?.map((videoContext) => <div key={videoContext.video_id} className="flex flex-wrap items-start justify-between gap-3 border border-ui-black/15 bg-white p-4">
+              {Boolean(item.video_contexts?.length) && <section className="studio-item-detail-contexts" aria-label="视频语境">
+                <h2>视频语境</h2>
+                {item.video_contexts?.map((videoContext) => <div key={videoContext.video_id} className="studio-item-detail-context-row">
                   <div className="min-w-0 flex-1">
-                    <p className="mb-1 text-xs font-black text-ui-black/55">{videoContext.video_title} · {Math.floor(videoContext.start_seconds / 60)}:{String(Math.floor(videoContext.start_seconds % 60)).padStart(2, "0")}</p>
-                    <p className="font-bold">{videoContext.sentence}</p>
-                    {!videoContext.replay_available && <p className="mt-1 text-xs font-bold text-amber-800">本地视频已删除，字幕例句仍保留。</p>}
+                    <p className="mb-1 text-xs font-semibold tabular-nums text-ui-black/60">{videoContext.video_title} · {Math.floor(videoContext.start_seconds / 60)}:{String(Math.floor(videoContext.start_seconds % 60)).padStart(2, "0")}</p>
+                    <p className="font-medium" lang="en">{videoContext.sentence}</p>
+                    {!videoContext.replay_available && <p className="mt-1 text-xs text-ui-black/60">本地视频已删除，字幕例句仍保留。</p>}
                   </div>
                   <UiButton
                     variant="outline"
+                    size="sm"
                     disabled={!videoContext.replay_available}
                     onClick={() => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
                   >
@@ -442,34 +475,34 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
                   </UiButton>
                 </div>)}
               </section>}
-              {item.note && <p className="mb-6 font-bold text-ui-black/80">{item.note}</p>}
+              {item.note && <p className="mb-6 text-sm leading-relaxed text-ui-black/80">{item.note}</p>}
               {item.word_book && (
-                <div className="mb-6 flex items-center gap-3 border border-ui-black bg-ui-secondary/20 p-4">
-                  <BookOpenCheck size={18} />
+                <div className="studio-item-detail-wordbook">
+                  <BookOpenCheck size={18} aria-hidden="true" />
                   <div>
-                    <strong className="block">{item.word_book.name}</strong>
-                    <span className="text-sm font-bold text-ui-black/70">{item.word_book.is_active ? "当前词书学习中" : "已命中内置词表"}</span>
+                    <strong className="block text-sm font-semibold">{item.word_book.name}</strong>
+                    <span className="text-xs text-ui-black/70">{item.word_book.is_active ? "当前词书学习中" : "已命中内置词表"}</span>
                   </div>
                 </div>
               )}
             </>
           )}
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="studio-item-detail-actions">
             {editing ? (
               <>
                 <UiButton onClick={saveEdit} disabled={!form.text || !form.meaning_zh}>
-                  <Check size={18} />
+                  <Check size={17} aria-hidden="true" />
                   保存修改
                 </UiButton>
                 <UiButton variant="outline" onClick={() => { setForm(itemToForm(item)); setEditing(false); }}>
-                  <X size={18} />
+                  <X size={17} aria-hidden="true" />
                   取消
                 </UiButton>
               </>
             ) : (
               <>
                 <UiButton onClick={() => void practice()} disabled={startingPractice}>
-                  <PenLine size={18} />
+                  <PenLine size={17} aria-hidden="true" />
                   {startingPractice ? "准备中" : "练习这个词"}
                 </UiButton>
                 {(item.practice_skills ?? []).filter((skill) =>
@@ -481,35 +514,35 @@ export function ItemDetail({ id, setView, flash }: { id: string; setView: (view:
                   && (item.skill_states?.find((state) => state.skill === skill)?.linked_review_count ?? 0) === 0
                 ).map((skill) => (
                   <UiButton key={skill} variant="outline" onClick={() => void practice(skill)} disabled={startingPractice}>
-                    <PenLine size={18} />
+                    <PenLine size={17} aria-hidden="true" />
                     {startingPractice ? "准备中" : `开始${skillLabels[skill]}练习`}
                   </UiButton>
                 ))}
-                <UiButton variant={item.meaning_zh === "待补充释义" ? "primary" : "outline"} onClick={completeMeaning} disabled={completingMeaning}>
-                  <Bot size={18} />
+                {!isHosted && <UiButton variant={item.meaning_zh === "待补充释义" ? "primary" : "outline"} onClick={completeMeaning} disabled={completingMeaning}>
+                  <Bot size={17} aria-hidden="true" />
                   {completingMeaning ? "补全中" : "AI 补全释义"}
-                </UiButton>
+                </UiButton>}
                 <UiButton variant="outline" onClick={() => setEditing(true)}>
-                  <PenLine size={18} />
+                  <PenLine size={17} aria-hidden="true" />
                   编辑
                 </UiButton>
-                <UiButton variant="outline" className="text-ui-accent" onClick={remove}>
-                  <Trash2 size={18} />
+                <UiButton variant="outline" className="studio-item-danger-btn" onClick={remove}>
+                  <Trash2 size={17} aria-hidden="true" />
                   删除
                 </UiButton>
               </>
             )}
           </div>
         </UiCard>
-        <UiCard className="h-fit p-6">
-          <h2 className="mb-4 text-xl font-black uppercase tracking-tight">各能力分</h2>
+        <UiCard className="h-fit p-6" hover={false}>
+          <h2 className="mb-4 text-lg font-semibold tracking-tight">各能力分</h2>
           <div className="space-y-4">
             {skillOrder.map((skill) => (
               <ScoreBar key={skill} label={skillLabels[skill]} score={item.skills?.[skill] ?? 0} />
             ))}
           </div>
-          <p className="mt-4 text-sm font-bold text-ui-black/70">主练：{skillLabels[item.primary_skill ?? "reading"]}</p>
-          <p className="mt-2 text-sm font-bold text-ui-black/70">目标形式：{(item.practice_skills ?? []).map((skill) => skillLabels[skill]).join("、")}</p>
+          <p className="mt-5 border-t border-ui-black/15 pt-4 text-xs text-ui-black/70">主练：{skillLabels[item.primary_skill ?? "reading"]}</p>
+          <p className="mt-1.5 text-xs text-ui-black/70">目标形式：{(item.practice_skills ?? []).map((skill) => skillLabels[skill]).join("、")}</p>
         </UiCard>
       </div>
     </section>

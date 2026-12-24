@@ -1,14 +1,16 @@
+import { learnerStorage } from "../lib/hostedMode";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { GitBranch, Plus, Trash2, X } from "lucide-react";
 import { request } from "../api/client";
 import { UiButton, UiInput, UiLabel, UiTextarea } from "../components/primitives";
 import type { Deck, DeckColor, DeckTree, View } from "../types";
+import "./decks.css";
 
-const colors: Array<{ value: DeckColor; label: string; borderClass: string; bgClass: string; textClass: string }> = [
-  { value: "teal", label: "松绿", borderClass: "border-teal-600", bgClass: "bg-teal-100", textClass: "text-teal-700" },
-  { value: "gold", label: "麦金", borderClass: "border-amber-500", bgClass: "bg-amber-100", textClass: "text-amber-700" },
-  { value: "coral", label: "珊瑚", borderClass: "border-rose-500", bgClass: "bg-rose-100", textClass: "text-rose-700" },
-  { value: "blue", label: "海蓝", borderClass: "border-sky-600", bgClass: "bg-sky-100", textClass: "text-sky-700" }
+const colors: Array<{ value: DeckColor; label: string }> = [
+  { value: "teal", label: "松绿" },
+  { value: "gold", label: "麦金" },
+  { value: "coral", label: "珊瑚" },
+  { value: "blue", label: "海蓝" },
 ];
 
 type Operator = "union" | "intersection";
@@ -33,7 +35,7 @@ function isPersistedDeckTree(value: unknown): value is PersistedDeckTree {
 
 function readPersistedDeckTree(): PersistedDeckTree | null {
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(DECK_LAYOUT_STORAGE_KEY) || "null");
+    const value: unknown = JSON.parse(learnerStorage.getItem(DECK_LAYOUT_STORAGE_KEY) || "null");
     return isPersistedDeckTree(value) ? value : null;
   } catch {
     return null;
@@ -46,7 +48,7 @@ function toPersistedDeckTree(tree: DeckTree): PersistedDeckTree {
     id: tree.id,
     kind: "group",
     operator: tree.operator,
-    children: tree.children.map(toPersistedDeckTree)
+    children: tree.children.map(toPersistedDeckTree),
   };
 }
 
@@ -125,23 +127,55 @@ function DeckCard({ node, draggingNodeId, dropTarget, onStartDrag, onRemove, onD
   removable?: boolean;
 }): ReactElement {
   const deck = node.deck!;
-  const colorMeta = colors.find((color) => color.value === deck.color) ?? colors[0];
+  const colorKey = deck.color || "teal";
   const active = dropTarget?.id === node.id;
   return <div
     data-deck-node-id={node.id}
-    className={`deck-expression-leaf relative w-[138px] cursor-grab border ${colorMeta.borderClass} bg-white p-3 shadow-soft-sm active:cursor-grabbing ${draggingNodeId === node.id ? "opacity-50" : ""} ${active && dropTarget?.operator === "union" ? "deck-expression-leaf--drop-target" : ""}`}
+    data-deck-color={colorKey}
+    className={`deck-expression-leaf deck-card-accent--${colorKey} ${draggingNodeId === node.id ? "is-dragging" : ""} ${active && dropTarget?.operator === "union" ? "deck-expression-leaf--drop-target" : ""}`}
     onPointerDown={(event) => onStartDrag(event, node.id)}
   >
-    {removable && <button type="button" title={`移除 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onRemove(node.id); }} className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center border border-ui-black bg-white shadow-soft-sm"><X size={13} /></button>}
-    {deletable && onDelete && <button type="button" title={`删除卡组 ${deck.name}`} aria-label={`删除卡组 ${deck.name}`} onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete(deck.id, deck.name); }} className="absolute bottom-2 right-2 z-10 flex h-6 w-6 items-center justify-center border border-ui-black bg-white text-ui-accent shadow-soft-sm"><Trash2 size={13} /></button>}
-    <strong className="block pr-7 text-base leading-tight">{deck.name}</strong>
+    <div className="deck-card-head">
+      <strong className="deck-card-title">{deck.name}</strong>
+      {removable && (
+        <button
+          type="button"
+          title={`移除 ${deck.name}`}
+          aria-label={`移除 ${deck.name}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onClick={(event) => { event.preventDefault(); event.stopPropagation(); onRemove(node.id); }}
+          className="deck-card-icon-btn"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+    <div className="deck-card-meta">
+      <span className="deck-card-count">{deck.entry_count.toLocaleString()} 词</span>
+      <span className="deck-card-kind">{deck.is_system ? "系统词书" : "自建卡组"}</span>
+    </div>
+    {deletable && onDelete && (
+      <button
+        type="button"
+        title={`删除卡组 ${deck.name}`}
+        aria-label={`删除卡组 ${deck.name}`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete(deck.id, deck.name); }}
+        className="deck-card-icon-btn deck-card-icon-btn--delete"
+      >
+        <Trash2 size={14} aria-hidden="true" />
+      </button>
+    )}
     <button
+      type="button"
       data-intersection-port-for={node.id}
       className={`deck-intersection-port ${draggingNodeId ? "deck-intersection-port--visible" : ""} ${active && dropTarget?.operator === "intersection" ? "deck-intersection-port--target" : ""}`}
       title="拖到连接点，保留两组共同词"
       aria-label={`与 ${deck.name} 建立共同词连接`}
       onPointerDown={(event) => event.stopPropagation()}
-    ><GitBranch size={15} /><span>共同词</span></button>
+    ><GitBranch size={14} aria-hidden="true" /><span>共同词</span></button>
   </div>;
 }
 
@@ -157,22 +191,22 @@ function TreeNode({ node, draggingNodeId, dropTarget, onStartDrag, onRemove, onD
   const common = { draggingNodeId, dropTarget, onStartDrag, onRemove, onDelete };
   if (node.operator === "intersection") return <div
     data-deck-node-id={node.id}
-    className={`deck-tree-intersection ${draggingNodeId === node.id ? "opacity-50" : ""}`}
+    className={`deck-tree-intersection ${draggingNodeId === node.id ? "is-dragging" : ""}`}
     onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("[data-deck-node-id]")) onStartDrag(event, node.id); }}
   >
     {node.children.map((child, index) => <div className="deck-tree-intersection-part" key={child.id}>
       <TreeNode node={child} {...common} />
       {index < node.children.length - 1 && <span className="deck-intersection-link" aria-label="共同词连接"><i /></span>}
     </div>)}
-    <button data-intersection-port-for={node.id} className={`deck-intersection-port deck-tree-port ${draggingNodeId ? "deck-intersection-port--visible" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "intersection" ? "deck-intersection-port--target" : ""}`} title="拖到连接点，扩展共同词集合" onPointerDown={(event) => event.stopPropagation()}><GitBranch size={15} /><span>共同词</span></button>
+    <button type="button" data-intersection-port-for={node.id} className={`deck-intersection-port deck-tree-port ${draggingNodeId ? "deck-intersection-port--visible" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "intersection" ? "deck-intersection-port--target" : ""}`} title="拖到连接点，扩展共同词集合" onPointerDown={(event) => event.stopPropagation()}><GitBranch size={14} aria-hidden="true" /><span>共同词</span></button>
   </div>;
   return <div
     data-deck-node-id={node.id}
-    className={`deck-tree-union ${draggingNodeId === node.id ? "opacity-50" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "union" ? "deck-tree-union--target" : ""}`}
+    className={`deck-tree-union ${draggingNodeId === node.id ? "is-dragging" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "union" ? "deck-tree-union--target" : ""}`}
     onPointerDown={(event) => { if (event.target === event.currentTarget) onStartDrag(event, node.id); }}
   >
     <div className="deck-union-members">{node.children.map((child) => <TreeNode key={child.id} node={child} {...common} />)}</div>
-    <button data-intersection-port-for={node.id} className={`deck-intersection-port deck-tree-port ${draggingNodeId ? "deck-intersection-port--visible" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "intersection" ? "deck-intersection-port--target" : ""}`} title="拖到连接点，和整个组合取共同词" onPointerDown={(event) => event.stopPropagation()}><GitBranch size={15} /><span>共同词</span></button>
+    <button type="button" data-intersection-port-for={node.id} className={`deck-intersection-port deck-tree-port ${draggingNodeId ? "deck-intersection-port--visible" : ""} ${dropTarget?.id === node.id && dropTarget.operator === "intersection" ? "deck-intersection-port--target" : ""}`} title="拖到连接点，和整个组合取共同词" onPointerDown={(event) => event.stopPropagation()}><GitBranch size={14} aria-hidden="true" /><span>共同词</span></button>
   </div>;
 }
 
@@ -187,7 +221,7 @@ function MobileTreeNode({ node, onRemove }: { node: DeckTree; onRemove: (nodeId:
   </li>;
 }
 
-export function DecksPage({ setView, flash }: { setView: (view: View) => void; flash: (message: string) => void }) {
+export function DecksPage({ setView: _setView, flash }: { setView: (view: View) => void; flash: (message: string) => void }) {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [tree, setTree] = useState<DeckTree | null>(null);
   const [layoutReady, setLayoutReady] = useState(false);
@@ -217,15 +251,29 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
       setLoading(false);
     }
   }
-  useEffect(() => { loadDecks(); }, []);
+  useEffect(() => { void loadDecks(); }, []);
+
+  useEffect(() => {
+    if (!showCreate && !pendingDelete) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (pendingDelete && !deletingDeckId) {
+        setPendingDelete(null);
+      } else if (showCreate) {
+        setShowCreate(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate, pendingDelete, deletingDeckId]);
 
   useEffect(() => {
     if (!layoutReady) return;
     try {
       if (!tree) {
-        window.localStorage.removeItem(DECK_LAYOUT_STORAGE_KEY);
+        learnerStorage.removeItem(DECK_LAYOUT_STORAGE_KEY);
       } else {
-        window.localStorage.setItem(DECK_LAYOUT_STORAGE_KEY, JSON.stringify(toPersistedDeckTree(tree)));
+        learnerStorage.setItem(DECK_LAYOUT_STORAGE_KEY, JSON.stringify(toPersistedDeckTree(tree)));
       }
     } catch {
       // The layout remains usable if local storage is unavailable.
@@ -322,44 +370,181 @@ export function DecksPage({ setView, flash }: { setView: (view: View) => void; f
   async function createDeck() {
     if (!form.name.trim()) return;
     const entries = form.entries.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => { const [text, meaning] = line.split(/\s*[-：:\s]\s*/, 2); return { text, meaning_zh: meaning || undefined }; });
-    try { const response = await request<{ deck: Deck }>("/decks", { method: "POST", body: JSON.stringify({ name: form.name, description: form.description, color: form.color, entries }) }); setDecks((current) => [...current, response.deck]); setForm({ name: "", description: "", color: "teal", entries: "" }); setShowCreate(false); flash("卡组已创建，已放入画布"); } catch (error) { flash(error instanceof Error ? error.message : "创建卡组失败"); }
+    try {
+      const response = await request<{ deck: Deck }>("/decks", { method: "POST", body: JSON.stringify({ name: form.name, description: form.description, color: form.color, entries }) });
+      setDecks((current) => [...current, response.deck]);
+      setForm({ name: "", description: "", color: "teal", entries: "" });
+      setShowCreate(false);
+      flash("卡组已创建，已放入画布");
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "创建卡组失败");
+    }
   }
 
-  return <section className="studio-decks-page mx-auto max-w-6xl px-4 py-8">
-    <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><UiLabel className="mb-1 block text-ui-accent">学习系统</UiLabel><h1 className="text-3xl font-black uppercase tracking-tight">卡组工作台</h1><p className="studio-deck-desktop-hint mt-1 max-w-xl font-bold text-ui-black/70">拖入卡组形成合并框，拖到连接端保留共同词。组合框也能继续参与下一次编排。</p><p className="studio-deck-mobile-hint mt-1 max-w-xl font-bold text-ui-black/70">把卡组加入组合，选择合并全部词或只保留共同词。</p></div><UiButton onClick={() => setShowCreate(true)}><Plus size={18} />新建卡组</UiButton></header>
+  return <section className="studio-decks-page decks-page studio-enter-sequence">
+    <header className="decks-header">
+      <div className="decks-header-copy">
+        <p className="decks-eyebrow">学习集 · 卡组</p>
+        <h1>卡组工作台</h1>
+        <p className="studio-deck-desktop-hint decks-subtitle">拖入卡组形成合并框，拖到连接端保留共同词。组合框也能继续参与下一次编排。</p>
+        <p className="studio-deck-mobile-hint decks-subtitle">把卡组加入组合，选择合并全部词或只保留共同词。</p>
+      </div>
+      <div className="decks-header-actions">
+        <span className="decks-count-badge">{decks.length} 组</span>
+        <UiButton onClick={() => setShowCreate(true)}><Plus size={17} aria-hidden="true" />新建卡组</UiButton>
+      </div>
+    </header>
+
     {deckError && <div className="studio-items-message" role="alert">{deckError}<button type="button" onClick={() => void loadDecks()}>重试</button></div>}
+
     {!deckError && <>
-    <div className="studio-decks-canvas border border-ui-black bg-white p-5 shadow-soft"><div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between"><div><UiLabel className="mb-1 block text-ui-accent">集合画布</UiLabel><h2 className="text-xl font-black">{tree ? "正在编排你的学习路径" : "从游离卡组开始"}</h2></div><span className="text-sm font-bold text-ui-black/60">按住卡面拖动 · 拖到连接端取共同词 · 点击右下角删除</span></div>
-      <div className="deck-graph-stage"><div className="deck-path-canvas bg-ui-cream" onPointerMove={handlePointerMove} onPointerUp={handleCanvasPointerUp} onPointerCancel={endDrag}>
-        <div data-loose-canvas className="deck-floating-decks" aria-label={loading ? "卡组加载中" : "游离卡组"}>
-          {looseDecks.map((deck, index) => <div key={deck.id} className={`deck-loose-node deck-loose-node--${index % 4}`}><DeckCard node={leaf(deck)} draggingNodeId={draggingNodeId} dropTarget={dropTarget} onStartDrag={startDrag} onRemove={() => undefined} onDelete={deleteDeck} deletable={!deck.is_system} removable={false} /></div>)}
-          {!looseDecks.length && <span className="deck-loose-empty">所有卡组都已进入编排</span>}
-        </div>
-        {tree && <div className="deck-path-track"><TreeNode node={tree} draggingNodeId={draggingNodeId} dropTarget={dropTarget} onStartDrag={startDrag} onRemove={removeFromTree} onDelete={deleteDeck} /></div>}
-        {!tree && <div className="deck-seed-target">把一张游离卡组拖到另一张卡面，即可开始合并。</div>}
-        {dragGhost && <div className="deck-pointer-ghost" style={{ left: dragGhost.x, top: dragGhost.y }}>{dragGhost.name}</div>}
-      </div></div>
-    </div></div>
-    <div className="studio-decks-mobile">
-      <section className="studio-deck-composition" aria-labelledby="studio-deck-composition-title">
-        <div className="studio-deck-mobile-heading"><div><span>当前组合</span><h2 id="studio-deck-composition-title">{tree ? "正在编排学习路径" : "从一张卡组开始"}</h2></div>{tree && <button type="button" onClick={() => setTree(null)}>清空</button>}</div>
-        {tree ? <ul className="studio-deck-tree"><MobileTreeNode node={tree} onRemove={removeFromTree} /></ul> : <p>选择下方卡组开始编排。加入后可以继续合并，或只保留共同词。</p>}
-      </section>
-      <section className="studio-deck-library-mobile" aria-labelledby="studio-deck-library-title">
-        <div className="studio-deck-mobile-heading"><div><span>卡组库</span><h2 id="studio-deck-library-title">可加入的卡组</h2></div><small>{looseDecks.length} 组</small></div>
-        {loading ? <p className="studio-deck-mobile-empty">正在加载卡组…</p> : looseDecks.length ? <div className="studio-deck-mobile-list">{looseDecks.map((deck) => <article key={deck.id} className="studio-deck-mobile-card">
-          <div className="studio-deck-mobile-card-top"><div><strong>{deck.name}</strong><p>{deck.description || (deck.is_system ? "系统词书" : "自建卡组")}</p></div><span>{deck.entry_count} 词</span></div>
-          <div className="studio-deck-mobile-actions">
-            <button type="button" onClick={() => addToMobileTree(deck, "union")}>{tree ? "合并进来" : "放入编排"}</button>
-            {tree && <button type="button" onClick={() => addToMobileTree(deck, "intersection")}>取共同词</button>}
-            {!deck.is_system && <button type="button" className="studio-deck-mobile-delete" onClick={() => deleteDeck(deck.id, deck.name)} aria-label={`删除卡组 ${deck.name}`}><Trash2 size={16} /></button>}
+      <div className="studio-decks-canvas decks-workbench-panel">
+        <div className="decks-workbench-bar">
+          <div>
+            <p className="decks-panel-eyebrow">集合画布</p>
+            <h2>{tree ? "正在编排你的学习路径" : "从游离卡组开始"}</h2>
           </div>
-        </article>)}</div> : <p className="studio-deck-mobile-empty">所有卡组都已进入当前组合。</p>}
-      </section>
-    </div>
+          <div className="decks-workbench-bar-meta">
+            <span>按住卡面拖动 · 拖到连接端取共同词</span>
+            {tree && <button type="button" className="decks-clear-btn" onClick={() => setTree(null)}>清空编排</button>}
+          </div>
+        </div>
+        <div className="deck-graph-stage">
+          <div className="deck-path-canvas" onPointerMove={handlePointerMove} onPointerUp={handleCanvasPointerUp} onPointerCancel={endDrag}>
+            <div data-loose-canvas className="deck-floating-decks" aria-label={loading ? "卡组加载中" : "游离卡组"}>
+              {looseDecks.map((deck, index) => <div key={deck.id} className={`deck-loose-node deck-loose-node--${index % 4}`}>
+                <DeckCard node={leaf(deck)} draggingNodeId={draggingNodeId} dropTarget={dropTarget} onStartDrag={startDrag} onRemove={() => undefined} onDelete={deleteDeck} deletable={!deck.is_system} removable={false} />
+              </div>)}
+              {!looseDecks.length && <span className="deck-loose-empty">所有卡组都已进入编排</span>}
+            </div>
+            {tree && <div className="deck-path-track"><TreeNode node={tree} draggingNodeId={draggingNodeId} dropTarget={dropTarget} onStartDrag={startDrag} onRemove={removeFromTree} onDelete={deleteDeck} /></div>}
+            {!tree && <div className="deck-seed-target">把一张游离卡组拖到另一张卡面，即可开始合并。</div>}
+            {dragGhost && <div className="deck-pointer-ghost" style={{ left: dragGhost.x, top: dragGhost.y }}>{dragGhost.name}</div>}
+          </div>
+        </div>
+      </div>
+
+      <div className="studio-decks-mobile">
+        <section className="studio-deck-composition" aria-labelledby="studio-deck-composition-title">
+          <div className="studio-deck-mobile-heading">
+            <div><span>当前组合</span><h2 id="studio-deck-composition-title">{tree ? "正在编排学习路径" : "从一张卡组开始"}</h2></div>
+            {tree && <button type="button" onClick={() => setTree(null)}>清空</button>}
+          </div>
+          {tree ? <ul className="studio-deck-tree"><MobileTreeNode node={tree} onRemove={removeFromTree} /></ul> : <p>选择下方卡组开始编排。加入后可以继续合并，或只保留共同词。</p>}
+        </section>
+        <section className="studio-deck-library-mobile" aria-labelledby="studio-deck-library-title">
+          <div className="studio-deck-mobile-heading">
+            <div><span>卡组库</span><h2 id="studio-deck-library-title">可加入的卡组</h2></div>
+            <small>{looseDecks.length} 组</small>
+          </div>
+          {loading ? <p className="studio-deck-mobile-empty">正在加载卡组…</p> : looseDecks.length ? <div className="studio-deck-mobile-list">{looseDecks.map((deck) => <article key={deck.id} className={`studio-deck-mobile-card deck-card-accent--${deck.color || "teal"}`}>
+            <div className="studio-deck-mobile-card-top">
+              <div><strong>{deck.name}</strong><p>{deck.description || (deck.is_system ? "系统词书" : "自建卡组")}</p></div>
+              <span>{deck.entry_count.toLocaleString()} 词</span>
+            </div>
+            <div className="studio-deck-mobile-actions">
+              <button type="button" onClick={() => addToMobileTree(deck, "union")}>{tree ? "合并进来" : "放入编排"}</button>
+              {tree && <button type="button" onClick={() => addToMobileTree(deck, "intersection")}>取共同词</button>}
+              {!deck.is_system && <button type="button" className="studio-deck-mobile-delete" onClick={() => deleteDeck(deck.id, deck.name)} aria-label={`删除卡组 ${deck.name}`}><Trash2 size={16} aria-hidden="true" /></button>}
+            </div>
+          </article>)}</div> : <p className="studio-deck-mobile-empty">所有卡组都已进入当前组合。</p>}
+        </section>
+      </div>
     </>}
-    {pendingDelete && <div className="fixed inset-0 z-40 flex items-center justify-center bg-ui-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-deck-title" onPointerDown={() => { if (!deletingDeckId) setPendingDelete(null); }}><div className="w-full max-w-md border border-ui-black bg-white p-6 shadow-soft-lg" onPointerDown={(event) => event.stopPropagation()}><UiLabel className="mb-1 block text-rose-700">删除卡组</UiLabel><h2 id="delete-deck-title" className="text-xl font-black">确定删除“{pendingDelete.name}”？</h2><p className="mt-3 font-bold text-ui-black/70">卡组中的词条也会被删除，此操作无法撤销。</p><div className="mt-5 flex justify-end gap-3"><UiButton variant="outline" onClick={() => setPendingDelete(null)} disabled={Boolean(deletingDeckId)}>取消</UiButton><UiButton onClick={confirmDeleteDeck} disabled={Boolean(deletingDeckId)}>{deletingDeckId ? "删除中..." : "确认删除"}</UiButton></div></div></div>}
-    {showCreate && <div className="fixed inset-0 z-30 flex items-center justify-center bg-ui-black/60 p-4" onMouseDown={() => setShowCreate(false)}><div className="w-full max-w-lg border border-ui-black bg-white p-6 shadow-soft-lg" onMouseDown={(event) => event.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div><UiLabel className="mb-1 block text-ui-accent">新卡组</UiLabel><h2 className="text-xl font-black">把一组词变成可组合的学习材料</h2></div><button onClick={() => setShowCreate(false)} className="flex h-10 w-10 items-center justify-center border border-ui-black bg-white shadow-soft-sm"><X size={18} /></button></div><div className="flex flex-col gap-4"><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">卡组名称</span><UiInput autoFocus value={form.name} placeholder="例如：商务英语会议" onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">说明</span><UiInput value={form.description} placeholder="这组词适合什么场景？" onChange={(event) => setForm({ ...form, description: event.target.value })} /></label><fieldset><legend className="text-xs font-black uppercase tracking-widest text-ui-black/70">卡组颜色</legend><div className="mt-2 flex flex-wrap gap-3">{colors.map((color) => <button key={color.value} onClick={() => setForm({ ...form, color: color.value })} className={`flex items-center gap-2 border px-3 py-2 font-black shadow-soft-sm ${form.color === color.value ? `border-ui-black ${color.bgClass}` : "border-ui-black/20 bg-white"}`}><span className={`h-3 w-3 rounded-full ${color.borderClass.replace("border-", "bg-")}`} />{color.label}</button>)}</div></fieldset><label className="flex flex-col gap-1"><span className="text-xs font-black uppercase tracking-widest text-ui-black/70">词条</span><UiTextarea value={form.entries} placeholder={"每行一个词。可选：apple - 苹果"} onChange={(event) => setForm({ ...form, entries: event.target.value })} /></label><div className="flex gap-3"><UiButton variant="outline" onClick={() => setShowCreate(false)}>取消</UiButton><UiButton onClick={createDeck} disabled={!form.name.trim()}><Plus size={18} />创建卡组</UiButton></div></div></div></div>}
+
+    {pendingDelete && (
+      <div
+        className="decks-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-deck-title"
+        onPointerDown={() => { if (!deletingDeckId) setPendingDelete(null); }}
+      >
+        <div className="decks-modal decks-modal--sm" onPointerDown={(event) => event.stopPropagation()}>
+          <div className="decks-modal-header">
+            <div>
+              <UiLabel className="block decks-modal-eyebrow-danger">删除卡组</UiLabel>
+              <h2 id="delete-deck-title">确定删除“{pendingDelete.name}”？</h2>
+            </div>
+            <button
+              type="button"
+              aria-label="关闭"
+              onClick={() => { if (!deletingDeckId) setPendingDelete(null); }}
+              className="decks-modal-close"
+              disabled={Boolean(deletingDeckId)}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="decks-modal-copy">卡组中的词条也会被删除，此操作无法撤销。</p>
+          <div className="decks-modal-footer">
+            <UiButton variant="outline" onClick={() => setPendingDelete(null)} disabled={Boolean(deletingDeckId)}>取消</UiButton>
+            <UiButton onClick={confirmDeleteDeck} disabled={Boolean(deletingDeckId)}>{deletingDeckId ? "删除中..." : "确认删除"}</UiButton>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {showCreate && (
+      <div
+        className="decks-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-deck-title"
+        onMouseDown={() => setShowCreate(false)}
+      >
+        <div className="decks-modal decks-modal--lg" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="decks-modal-header">
+            <div>
+              <UiLabel className="block">新卡组</UiLabel>
+              <h2 id="create-deck-title">把一组词变成可组合的学习材料</h2>
+            </div>
+            <button
+              type="button"
+              aria-label="关闭"
+              onClick={() => setShowCreate(false)}
+              className="decks-modal-close"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="decks-modal-form">
+            <label className="decks-field">
+              <span>卡组名称</span>
+              <UiInput autoFocus value={form.name} placeholder="例如：商务英语会议" onChange={(event) => setForm({ ...form, name: event.target.value })} />
+            </label>
+            <label className="decks-field">
+              <span>说明</span>
+              <UiInput value={form.description} placeholder="这组词适合什么场景？" onChange={(event) => setForm({ ...form, description: event.target.value })} />
+            </label>
+            <fieldset className="decks-color-fieldset">
+              <legend>卡组标记色</legend>
+              <div className="decks-color-options">
+                {colors.map((color) => (
+                  <button
+                    key={color.value}
+                    type="button"
+                    aria-pressed={form.color === color.value}
+                    onClick={() => setForm({ ...form, color: color.value })}
+                    className={`decks-color-chip decks-color-chip--${color.value}${form.color === color.value ? " is-selected" : ""}`}
+                  >
+                    <span className="decks-color-swatch" aria-hidden="true" />
+                    {color.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <label className="decks-field">
+              <span>词条</span>
+              <UiTextarea value={form.entries} placeholder={"每行一个词。可选：apple - 苹果"} onChange={(event) => setForm({ ...form, entries: event.target.value })} />
+            </label>
+            <div className="decks-modal-footer">
+              <UiButton variant="outline" onClick={() => setShowCreate(false)}>取消</UiButton>
+              <UiButton onClick={createDeck} disabled={!form.name.trim()}><Plus size={17} aria-hidden="true" />创建卡组</UiButton>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
   </section>;
 }

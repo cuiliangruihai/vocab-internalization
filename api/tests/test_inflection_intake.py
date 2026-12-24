@@ -39,7 +39,7 @@ def test_unknown_suffix_is_only_a_candidate_and_invalid_model_output_cannot_merg
     for judgment in (None, {"status": "inflection", "base": "flower", "certain": False},
                      {"status": "inflection", "base": "flower", "certain": True, "candidates": ["flower", "flow"]},
                      {"status": "inflection", "base": "two words", "certain": True}):
-        result = inflections.resolve_form("flowers", "word", judgment_adapter=lambda *_: judgment)
+        result = inflections.resolve_form("flowers", "word", judgment_adapter=lambda *_, j=judgment: j)
         assert result.status == "pending"
         assert result.base == "flowers"
         assert "flower" in result.candidates

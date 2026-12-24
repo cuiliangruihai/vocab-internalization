@@ -256,7 +256,7 @@ def test_review_plan_schedules_up_to_its_independent_quantity(tmp_path, monkeypa
     due_at = study_day_start(due_day).isoformat()
     started_at = study_day_start(due_day - timedelta(days=2)).isoformat()
     with deps.connect() as conn:
-        for index, item in enumerate(review_items):
+        for item in review_items:
             conn.execute(
                 "UPDATE learning_items SET started_at = ? WHERE id = ?",
                 (started_at, item["id"]),

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -12,6 +13,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
+import httpx
 import requests
 
 from api.config import (
@@ -257,8 +259,7 @@ def _post_gemini_tts(api_key: str, payload: dict[str, Any], deadline: float) -> 
     return response
 
 
-def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
-    """Generate one WAV pronunciation with Gemini 3.8 Flash TTS."""
+def _gemini_tts_input(text: str, load_env: Callable[[], None]) -> tuple[str, dict[str, Any], str, str]:
     load_env()
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -282,15 +283,23 @@ def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes,
         "response_format": {"type": "audio"},
         "generation_config": {"speech_config": [{"voice": voice}]},
     }
+    return api_key, payload, model, voice
 
+
+def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
+    """Generate one WAV pronunciation with Gemini 3.8 Flash TTS."""
+    api_key, payload, model, voice = _gemini_tts_input(text, load_env)
     try:
         response = _post_gemini_tts(api_key, payload, GEMINI_TTS_DEADLINE_SECONDS)
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail="Gemini TTS 响应超时，请检查网络或代理后重试") from exc
     except requests.RequestException as exc:
         raise HTTPException(status_code=502, detail="无法连接 Gemini TTS，请检查网络后重试") from exc
+    return _gemini_tts_audio(response), model, voice
 
-    if not response.ok:
+
+def _gemini_tts_audio(response: requests.Response | httpx.Response) -> bytes:
+    if not 200 <= response.status_code < 400:
         try:
             error_data = response.json().get("error", {})
             error_message = str(error_data.get("message") or "")
@@ -316,7 +325,26 @@ def generate_gemini_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes,
 
     if not audio_bytes.startswith(b"RIFF") or audio_bytes[8:12] != b"WAVE":
         raise HTTPException(status_code=502, detail="Gemini TTS 返回的内容不是 WAV 音频")
-    return audio_bytes, model, voice
+    return audio_bytes
+
+
+async def _post_tts_async(provider: str, url: str, headers: dict[str, str], payload: dict[str, Any], deadline: float) -> httpx.Response:
+    try:
+        async with asyncio.timeout(deadline):
+            async with httpx.AsyncClient(timeout=httpx.Timeout(deadline, connect=3.0)) as client:
+                return await client.post(url, headers=headers, json=payload)
+    except (TimeoutError, httpx.TimeoutException) as exc:
+        raise HTTPException(status_code=504, detail=f"{provider} TTS 响应超时，请检查网络或代理后重试") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"无法连接 {provider} TTS，请检查网络后重试") from exc
+
+
+async def generate_gemini_tts_async(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str]:
+    api_key, payload, model, voice = _gemini_tts_input(text, load_env)
+    response = await _post_tts_async("Gemini", GEMINI_TTS_API_URL, {
+        "x-goog-api-key": api_key, "Content-Type": "application/json",
+    }, payload, GEMINI_TTS_DEADLINE_SECONDS)
+    return _gemini_tts_audio(response), model, voice
 
 
 ELEVENLABS_TTS_CONNECT_TIMEOUT_SECONDS = 3.0
@@ -355,8 +383,7 @@ def _post_elevenlabs_tts(api_key: str, url: str, payload: dict[str, Any], deadli
     return response
 
 
-def generate_elevenlabs_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str, str]:
-    """Generate one MP3 pronunciation with ElevenLabs Text-to-Speech."""
+def _elevenlabs_tts_input(text: str, load_env: Callable[[], None]) -> tuple[str, str, dict[str, Any], str, str]:
     load_env()
     api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     if not api_key:
@@ -375,15 +402,23 @@ def generate_elevenlabs_tts(text: str, load_env: Callable[[], None]) -> tuple[by
             "similarity_boost": 0.75,
         },
     }
+    return api_key, url, payload, model, voice
 
+
+def generate_elevenlabs_tts(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str, str]:
+    """Generate one MP3 pronunciation with ElevenLabs Text-to-Speech."""
+    api_key, url, payload, model, voice = _elevenlabs_tts_input(text, load_env)
     try:
         response = _post_elevenlabs_tts(api_key, url, payload, ELEVENLABS_TTS_DEADLINE_SECONDS)
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail="ElevenLabs TTS 响应超时，请检查网络或代理后重试") from exc
     except requests.RequestException as exc:
         raise HTTPException(status_code=502, detail="无法连接 ElevenLabs TTS，请检查网络后重试") from exc
+    return _elevenlabs_tts_audio(response), model, voice, "mp3"
 
-    if not response.ok:
+
+def _elevenlabs_tts_audio(response: requests.Response | httpx.Response) -> bytes:
+    if not 200 <= response.status_code < 400:
         try:
             error_data = response.json()
             error_detail = error_data.get("detail")
@@ -403,7 +438,15 @@ def generate_elevenlabs_tts(text: str, load_env: Callable[[], None]) -> tuple[by
     audio_bytes = response.content
     if not audio_bytes:
         raise HTTPException(status_code=502, detail="ElevenLabs TTS 返回了空音频数据")
-    return audio_bytes, model, voice, "mp3"
+    return audio_bytes
+
+
+async def generate_elevenlabs_tts_async(text: str, load_env: Callable[[], None]) -> tuple[bytes, str, str, str]:
+    api_key, url, payload, model, voice = _elevenlabs_tts_input(text, load_env)
+    response = await _post_tts_async("ElevenLabs", url, {
+        "xi-api-key": api_key, "Content-Type": "application/json",
+    }, payload, ELEVENLABS_TTS_DEADLINE_SECONDS)
+    return _elevenlabs_tts_audio(response), model, voice, "mp3"
 
 
 def ensure_listening_audio(

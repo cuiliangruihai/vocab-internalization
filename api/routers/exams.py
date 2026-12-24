@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import mimetypes
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -28,6 +30,8 @@ def list_exam_vocab_progress(user_id: str | None = Depends(auth.optional_user)):
 async def import_exam(
     file: UploadFile = File(...),
     title: str = Form(""),
+    mobile_pages: str | None = Form(None),
+    mobile_ocr: str = Form(""),
     user_id: str | None = Depends(auth.optional_user),
 ):
     original_name = Path(file.filename or "exam.pdf").name
@@ -40,6 +44,20 @@ async def import_exam(
         raise HTTPException(status_code=400, detail="PDF 文件为空")
     if len(payload) > exam_service.MAX_PAPER_BYTES:
         raise HTTPException(status_code=413, detail="PDF 文件不能超过 50 MB")
+    if os.environ.get("VOCAB_MOBILE_RUNTIME") == "1":
+        try:
+            pages = json.loads(mobile_pages or "null")
+        except (ValueError, TypeError):
+            pages = None
+        if (not isinstance(pages, list) or not pages or len(pages) > 1000
+                or any(not isinstance(page, str) or not page.strip() for page in pages)
+                or sum(len(page) for page in pages) > 20_000_000
+                or b"%PDF-" not in payload[:1024]):
+            raise HTTPException(status_code=400, detail="无法读取 PDF 的完整文字，请使用可选中文字的试卷")
+        try:
+            return exam_service.create_mobile_paper(user_id, title.strip(), original_name, payload, pages, scanned=mobile_ocr == "1")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         return exam_service.create_paper(user_id, title.strip(), original_name, payload)
     except Exception as exc:
@@ -66,6 +84,20 @@ def get_exam_audio(paper_id: str, user_id: str | None = Depends(auth.optional_us
 def sync_exam_audio(paper_id: str, user_id: str | None = Depends(auth.optional_user)):
     try:
         return exam_service.sync_audio(paper_id, user_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="试卷不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/exams/{paper_id}/audio/import")
+async def import_exam_audio(paper_id: str, file: UploadFile = File(...), duration_ms: int = Form(...),
+                            user_id: str | None = Depends(auth.optional_user)):
+    if os.environ.get("VOCAB_MOBILE_RUNTIME") != "1":
+        raise HTTPException(status_code=400, detail="此入口用于手机本机音频")
+    payload = await file.read(50 * 1024 * 1024 + 1)
+    try:
+        return exam_service.exam_audio.import_local_audio(paper_id, user_id, file.filename or "", payload, duration_ms)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="试卷不存在") from exc
     except ValueError as exc:
@@ -110,6 +142,8 @@ async def import_answer_key(
 ):
     if not file and not text.strip():
         raise HTTPException(status_code=400, detail="请上传答案文件或粘贴答案文本")
+    if os.environ.get("VOCAB_MOBILE_RUNTIME") == "1" and not text.strip():
+        raise HTTPException(status_code=400, detail="手机版需要先提取答案文字")
     payload = None
     original_name = "answer-key.txt"
     if file:

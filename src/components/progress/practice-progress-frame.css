@@ -1,17 +1,20 @@
-.practice-progress-frame { position: relative; isolation: isolate; min-height: max(280px, var(--practice-frame-stable-height, 0px)); padding: 104px 68px 76px; }
-.practice-progress-frame-status { position: absolute; top: 12px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 11px; color: #666; font-variant-numeric: tabular-nums; }
+.practice-progress-frame { position: relative; isolation: isolate; min-height: max(280px, var(--practice-frame-stable-height, 0px)); padding: 98px 68px 72px; }
+.practice-progress-frame-status { position: absolute; top: 12px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 12px; color: var(--ed-muted, #5c5c5c); font-variant-numeric: tabular-nums; }
 .practice-progress-frame-canvas { position: absolute; inset: 0; display: block; max-width: 100%; pointer-events: none; z-index: -1; }
 .practice-progress-frame-content { position: relative; min-width: 0; }
 .practice-progress-frame-content > .practice-submit-status { position: absolute; top: 8px; right: 0; margin: 0; }
-.practice-progress-frame-fallback { position: absolute; bottom: 8px; left: 18px; font-size: 11px; color: #666; }
+.practice-progress-frame-fallback { position: absolute; bottom: 8px; left: 18px; font-size: 12px; color: var(--ed-muted, #5c5c5c); }
 .practice-progress-frame[data-fallback="true"] .practice-progress-frame-canvas { visibility: hidden; }
-.practice-progress-frame[data-fallback="true"] { border: 1px solid #ddd; }
+.practice-progress-frame[data-fallback="true"] { border: 1px solid var(--ed-rule, #d8d8d4); }
 .practice-page:has(.practice-progress-frame) { max-width: 1040px; }
 .practice-page .practice-panel:has(> .practice-progress-frame) { padding: 0; }
 .practice-page.studio-round-complete:has(.practice-progress-frame) { padding: 32px 16px; }
 @media (min-width: 761px) and (max-height: 800px) {
-  .practice-page .practice-progress-frame { min-height: min(max(280px, var(--practice-frame-stable-height, 0px)), calc(100dvh - 72px)); padding-top: 88px; padding-bottom: 64px; }
+  .practice-page .practice-progress-frame { min-height: min(max(280px, var(--practice-frame-stable-height, 0px)), calc(100dvh - 72px)); padding-top: 84px; padding-bottom: 60px; }
 }
 @media (max-width: 500px) {
-  .practice-progress-frame { padding: 94px 45px 64px; }
+  .practice-progress-frame { padding: 92px 54px 56px; }
+}
+@media (max-width: 360px) {
+  .practice-progress-frame { padding: 88px 48px 52px; }
 }

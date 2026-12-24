@@ -30,7 +30,7 @@ class SyncCloudConfig:
             raise SyncCloudError("请配置 SUPABASE_URL 和 SUPABASE_PUBLISHABLE_KEY")
         try:
             parsed = urlsplit(url)
-            parsed.port
+            _ = parsed.port
         except ValueError:
             raise SyncCloudError("SUPABASE_URL 格式无效") from None
         local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
@@ -51,6 +51,20 @@ def load_cloud_config() -> SyncCloudConfig:
     })
 
 
+def _response_json(response: httpx.Response, label: str) -> Any:
+    if response.status_code >= 300:
+        raise SyncCloudError(
+            f"Supabase {label} 请求失败，HTTP {response.status_code}",
+            status_code=response.status_code,
+        )
+    if response.status_code == 204:
+        return {}
+    try:
+        return response.json()
+    except ValueError:
+        raise SyncCloudError("Supabase 返回了无效响应") from None
+
+
 class SyncCloudClient:
     def __init__(self, settings: SyncCloudConfig, client: httpx.Client):
         self.settings = settings
@@ -67,16 +81,7 @@ class SyncCloudClient:
             )
         except httpx.HTTPError:
             raise SyncCloudError("无法连接 Supabase，请检查项目状态和网络") from None
-        if response.status_code >= 300:
-            # Do not print response bodies, headers or tokens.
-            raise SyncCloudError(
-                f"Supabase {name} 请求失败，HTTP {response.status_code}",
-                status_code=response.status_code,
-            )
-        try:
-            return response.json()
-        except ValueError:
-            raise SyncCloudError("Supabase 返回了无效响应") from None
+        return _response_json(response, name)
 
     def _auth_request(
         self,
@@ -99,17 +104,7 @@ class SyncCloudClient:
             )
         except httpx.HTTPError:
             raise SyncCloudError("无法连接 Supabase，请检查项目状态和网络") from None
-        if response.status_code >= 300:
-            raise SyncCloudError(
-                f"Supabase Auth 请求失败，HTTP {response.status_code}",
-                status_code=response.status_code,
-            )
-        if response.status_code == 204:
-            return {}
-        try:
-            return response.json()
-        except ValueError:
-            raise SyncCloudError("Supabase Auth 返回了无效响应") from None
+        return _response_json(response, "Auth")
 
     def sign_up(self, email: str, password: str) -> dict[str, Any]:
         return self._auth_request("signup", {"email": email, "password": password})
@@ -146,3 +141,53 @@ class SyncCloudClient:
         return self._rpc("learning_sync_pull", {
             "after_sequence": cursor, "page_size": page_size,
         }, access_token)
+
+
+class AsyncSyncCloudClient:
+    """The same wire protocol using an awaitable transport in HTTP clients."""
+
+    def __init__(self, settings: SyncCloudConfig, client: httpx.AsyncClient):
+        self.settings = settings
+        self.client = client
+
+    async def _request(self, path: str, payload=None, access_token=None, method="POST", label="Auth"):
+        headers = {"apikey": self.settings.publishable_key}
+        if access_token:
+            headers["Authorization"] = f"Bearer {access_token}"
+        try:
+            response = await self.client.request(
+                method, f"{self.settings.url}/{path}", json=payload,
+                headers=headers, timeout=15, follow_redirects=False,
+            )
+        except httpx.HTTPError:
+            raise SyncCloudError("无法连接 Supabase，请检查项目状态和网络") from None
+        return _response_json(response, label)
+
+    async def sign_up(self, email: str, password: str) -> dict[str, Any]:
+        return await self._request("auth/v1/signup", {"email": email, "password": password})
+
+    async def sign_in(self, email: str, password: str) -> dict[str, Any]:
+        return await self._request("auth/v1/token?grant_type=password", {"email": email, "password": password})
+
+    async def refresh_session(self, refresh_token: str) -> dict[str, Any]:
+        return await self._request("auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh_token})
+
+    async def sign_out(self, access_token: str) -> None:
+        await self._request("auth/v1/logout", access_token=access_token)
+
+    async def current_user(self, access_token: str) -> dict[str, Any]:
+        result = await self._request("auth/v1/user", access_token=access_token, method="GET")
+        if not isinstance(result, dict) or not result.get("id"):
+            raise SyncCloudError("Supabase 登录状态无效", status_code=401)
+        return result
+
+    async def _rpc(self, name: str, payload: dict[str, Any], access_token: str) -> dict[str, Any]:
+        if not access_token.strip():
+            raise SyncCloudError("同步前请先登录云端账户")
+        return await self._request(f"rest/v1/rpc/{name}", payload, access_token, label=name)
+
+    async def push(self, events: list[dict[str, Any]], access_token: str) -> dict[str, Any]:
+        return await self._rpc("learning_sync_push", {"events": events}, access_token)
+
+    async def pull(self, cursor: str, access_token: str, page_size: int = 100) -> dict[str, Any]:
+        return await self._rpc("learning_sync_pull", {"after_sequence": cursor, "page_size": page_size}, access_token)

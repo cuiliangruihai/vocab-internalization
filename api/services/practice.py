@@ -2,17 +2,18 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sqlite3
 from typing import Any, Callable, Literal
 from uuid import uuid4
 
-from api import config, deps
+from api import deps
 from api.schemas import Skill
 from api.services import items as items_service
 from api.services.progression import is_skill_unlocked
 from api.services.learning_unit_selection import LearningUnitSelection
-from api.services.study_calendar import study_day_range
-from api.utils import normalize_term, parse_item_phonetic_parts, row_to_dict
+from api.services.study_calendar import study_operation
+from api.utils import normalize_answer, normalize_term, parse_item_phonetic_parts, row_to_dict
 
 
 FALLBACK_DISTRACTORS = [
@@ -41,6 +42,7 @@ class PracticeStartError(ValueError):
         super().__init__(reason)
 
 
+@study_operation()
 def start_item_practice(
     conn: sqlite3.Connection,
     item_id: str,
@@ -105,7 +107,7 @@ def start_item_practice(
                JOIN learning_daily_plan_tasks ON learning_daily_plan_tasks.task_id = practice_tasks.id
                WHERE practice_tasks.item_id = ? AND practice_tasks.user_id IS ?
                  AND practice_tasks.status = 'pending'
-                 AND learning_daily_plan_tasks.plan_date = date('now', '+4 hours')
+                 AND learning_daily_plan_tasks.plan_date = study_day()
                LIMIT 1""",
             (item_id, user_id),
         ).fetchone()
@@ -191,91 +193,104 @@ def has_practice_meaning(item: dict[str, Any] | None) -> bool:
 
 
 def meaning_options(conn: sqlite3.Connection, item: dict[str, Any]) -> list[str]:
-    same_type = [
-        row["meaning_zh"]
-        for row in conn.execute(
-            """
-            SELECT meaning_zh FROM learning_items
-            WHERE id != ? AND item_type = ? AND user_id IS ? AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
-            ORDER BY RANDOM()
-            LIMIT 3
-            """,
-            (item["id"], item.get("item_type", "word"), item.get("user_id")),
-        )
-    ]
-    other_type = []
-    if len(same_type) < 3:
-        other_type = [
-            row["meaning_zh"]
-            for row in conn.execute(
-                """
-                SELECT meaning_zh FROM learning_items
-                WHERE id != ? AND item_type != ? AND user_id IS ? AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
-                ORDER BY RANDOM()
-                LIMIT ?
-                """,
-                (item["id"], item.get("item_type", "word"), item.get("user_id"), 3 - len(same_type)),
-            )
-        ]
-    distractors = same_type + other_type
-    pool = list(dict.fromkeys(d for d in distractors if d and d != item.get("meaning_zh")))
-    if len(pool) < 3:
-        fallback = random.sample(FALLBACK_DISTRACTORS, min(len(FALLBACK_DISTRACTORS), 6))
-        for fb in fallback:
-            if fb not in pool and fb != item.get("meaning_zh"):
-                pool.append(fb)
-    options = [item["meaning_zh"], *pool[:3]]
-    deduped = list(dict.fromkeys(o for o in options if o))[:4]
-    random.shuffle(deduped)
-    return deduped
+    return meaning_options_from_candidates(item, meaning_option_candidates(conn, item.get("user_id"), {item["id"]}))
 
 
-def meaning_option_candidates(conn: sqlite3.Connection, user_id: str | None) -> list[tuple[str, str | None, str | None]]:
-    """Load the distractor pool once for a request-level practice batch."""
-    return [
-        (row["id"], row["item_type"], row["meaning_zh"])
-        for row in conn.execute(
-            """
-            SELECT id, item_type, meaning_zh
-            FROM learning_items
-            WHERE user_id IS ? AND meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
-            """,
+def _meaning_senses(meaning: str) -> set[str]:
+    without_notes = re.sub(r"\([^)]*\)|（[^）]*）|\[[^\]]*\]|【[^】]*】", "", meaning)
+    senses = set()
+    for part in re.split(r"[;；,，、/\n]+", without_notes):
+        part = re.sub(r"^(?:(?:n|v|vt|vi|adj|adv|a|prep|pron|conj|art|aux|int|num|det)\.\s*)+", "", part.strip(), flags=re.IGNORECASE)
+        sense = normalize_answer(part.strip("。.!?！？ "))
+        if sense:
+            senses.add(sense)
+    return senses
+
+
+class MeaningOptionPool:
+    """One learner's candidate index for one batch. No cross-request cache."""
+
+    def __init__(self, conn: sqlite3.Connection, user_id: str | None, target_ids: set[str] | None = None):
+        cur = conn.cursor()
+        cur.row_factory = None
+        books_by_term: dict[str, set[str]] = {}
+        for text, book_id in cur.execute("SELECT text, book_id FROM word_book_entries"):
+            books_by_term.setdefault(normalize_term(text), set()).add(book_id)
+
+        self._targets: dict[str, tuple[frozenset[str], str]] = {}
+        self._groups: dict[str | None, dict[str, set[str]]] = {}
+        self._tiers: dict[tuple[frozenset[str], str], tuple[list[str], list[str]]] = {}
+        self._senses: dict[str, set[str]] = {}
+        self._fallback = FALLBACK_DISTRACTORS.copy()
+        for item_id, text, item_type, meaning_zh in cur.execute(
+            """SELECT id, text, item_type, meaning_zh FROM learning_items
+               WHERE user_id IS ? AND trim(COALESCE(meaning_zh, '')) NOT IN
+                   ('', '待补充释义', '正在补全释义…', '释义暂时不可用')""",
             (user_id,),
-        )
-    ]
+        ):
+            books = books_by_term.get(normalize_term(text), ())
+            if target_ids is None or item_id in target_ids:
+                self._targets[item_id] = frozenset(books), meaning_zh
+            # None is the unrestricted personal pool. Public targets only use
+            # the union of their books; repeated displayed meanings get one slot.
+            for group in (None, *books):
+                self._groups.setdefault(group, {}).setdefault(item_type, set()).add(meaning_zh)
+        cur.close()
+
+    def _candidate_tiers(self, books: frozenset[str], item_type: str) -> tuple[list[str], list[str]]:
+        key = (books, item_type)
+        if key not in self._tiers:
+            same: set[str] = set()
+            other: set[str] = set()
+            for group in books or (None,):
+                for kind, meanings in self._groups.get(group, {}).items():
+                    (same if kind == item_type else other).update(meanings)
+            self._tiers[key] = list(same), list(other - same)
+        return self._tiers[key]
+
+    def _senses_for(self, meaning: str) -> set[str]:
+        if meaning not in self._senses:
+            self._senses[meaning] = _meaning_senses(meaning)
+        return self._senses[meaning]
+
+    def options_for(self, item: dict[str, Any]) -> list[str]:
+        correct = item["meaning_zh"]
+        options = [correct]
+        used = self._senses_for(correct).copy()
+        books, current_meaning = self._targets.get(item["id"], (frozenset(), correct))
+        if current_meaning != correct:
+            # Never present the same item's updated gloss as a wrong answer.
+            used.update(self._senses_for(current_meaning))
+        for pool in (*self._candidate_tiers(books, item.get("item_type", "word")), self._fallback):
+            # Partial Fisher–Yates: each draw is uniform over the remaining
+            # choices. Any resulting permutation is valid for the next question.
+            for remaining in range(len(pool), 0, -1):
+                index = random.randrange(remaining)
+                meaning = pool[index]
+                pool[index], pool[remaining - 1] = pool[remaining - 1], meaning
+                if meaning in options:
+                    continue
+                senses = self._senses_for(meaning)
+                if not senses or not used.isdisjoint(senses):
+                    continue
+                options.append(meaning)
+                used.update(senses)
+                if len(options) == 4:
+                    break
+            if len(options) == 4:
+                break
+        random.shuffle(options)
+        return options
 
 
-def meaning_options_from_candidates(
-    item: dict[str, Any], candidates: list[tuple[str, str | None, str | None]]
-) -> list[str]:
-    """Build one choice set from a request-level distractor pool."""
-    same_type = [
-        meaning
-        for candidate_id, item_type, meaning in candidates
-        if candidate_id != item["id"] and item_type == item.get("item_type", "word")
-    ]
-    random.shuffle(same_type)
-    same_type = same_type[:3]
-    other_type: list[str | None] = []
-    if len(same_type) < 3:
-        other_type = [
-            meaning
-            for candidate_id, item_type, meaning in candidates
-            if candidate_id != item["id"] and item_type != item.get("item_type", "word")
-        ]
-        random.shuffle(other_type)
-        other_type = other_type[: 3 - len(same_type)]
-    distractors = same_type + other_type
-    pool = list(dict.fromkeys(d for d in distractors if d and d != item.get("meaning_zh")))
-    if len(pool) < 3:
-        fallback = random.sample(FALLBACK_DISTRACTORS, min(len(FALLBACK_DISTRACTORS), 6))
-        for fb in fallback:
-            if fb not in pool and fb != item.get("meaning_zh"):
-                pool.append(fb)
-    options = [item["meaning_zh"], *pool[:3]]
-    deduped = list(dict.fromkeys(o for o in options if o))[:4]
-    random.shuffle(deduped)
-    return deduped
+def meaning_option_candidates(
+    conn: sqlite3.Connection, user_id: str | None, target_ids: set[str] | None = None,
+) -> MeaningOptionPool:
+    return MeaningOptionPool(conn, user_id, target_ids)
+
+
+def meaning_options_from_candidates(item: dict[str, Any], candidates: MeaningOptionPool) -> list[str]:
+    return candidates.options_for(item)
 
 
 def pending_tasks_by_key(conn: sqlite3.Connection, item_ids: list[str]) -> dict[tuple[str, str], dict[str, Any]]:
@@ -307,42 +322,54 @@ def _item_card_snapshots(
         return {}
 
     item_ids = list(items)
-    placeholders = ", ".join("?" for _ in item_ids)
     skills_by_item: dict[str, dict[str, int]] = {item_id: {} for item_id in item_ids}
-    for row in conn.execute(
-        f"SELECT item_id, skill, score FROM item_skill_states WHERE item_id IN ({placeholders})",
-        item_ids,
-    ):
-        skills_by_item[row["item_id"]][row["skill"]] = int(row["score"] or 0)
-
     senses_by_item: dict[str, list[dict[str, Any]]] = {item_id: [] for item_id in item_ids}
-    for row in conn.execute(
-        f"""SELECT id, item_id, meaning_zh, part_of_speech, source_article_id,
-                   source_sentence, is_primary, created_at
-            FROM item_senses WHERE item_id IN ({placeholders})
-            ORDER BY is_primary DESC, created_at ASC, id ASC""",
-        item_ids,
-    ):
-        senses_by_item[row["item_id"]].append(dict(row))
-
     examples_by_item: dict[str, list[dict[str, Any]]] = {item_id: [] for item_id in item_ids}
-    for row in conn.execute(
-        f"""SELECT id, item_id, sentence, translation, source_type, source_id,
-                   source_article_id, source_url, created_at
-            FROM item_examples WHERE item_id IN ({placeholders})
-            ORDER BY created_at ASC, id ASC""",
-        item_ids,
-    ):
-        examples_by_item[row["item_id"]].append(dict(row))
+    for start in range(0, len(item_ids), 500):
+        batch = item_ids[start:start + 500]
+        placeholders = ", ".join("?" for _ in batch)
+        for row in conn.execute(
+            f"SELECT item_id, skill, score FROM item_skill_states WHERE item_id IN ({placeholders})",
+            batch,
+        ):
+            skills_by_item[row["item_id"]][row["skill"]] = int(row["score"] or 0)
+
+        for row in conn.execute(
+            f"""SELECT id, item_id, meaning_zh, part_of_speech, source_article_id,
+                       source_sentence, is_primary, created_at
+                FROM item_senses WHERE item_id IN ({placeholders})
+                ORDER BY is_primary DESC, created_at ASC, id ASC""",
+            batch,
+        ):
+            senses_by_item[row["item_id"]].append(dict(row))
+
+        for row in conn.execute(
+            f"""SELECT id, item_id, sentence, translation, source_type, source_id,
+                       source_article_id, source_url, created_at
+                FROM item_examples WHERE item_id IN ({placeholders})
+                ORDER BY created_at ASC, id ASC""",
+            batch,
+        ):
+            examples_by_item[row["item_id"]].append(dict(row))
 
     snapshots = {}
     for item_id, item in items.items():
         snapshot = parse_item_phonetic_parts(dict(item))
+        items_service.selected_practice_skills(snapshot)
         snapshot["skills"] = skills_by_item[item_id]
         snapshot["word_book"] = word_books.get(item_id)
         snapshot["senses"] = senses_by_item[item_id]
         snapshot["examples"] = examples_by_item[item_id]
         snapshots[item_id] = snapshot
+    snapshot_list = list(snapshots.values())
+    from api.services import inflections, learning_sets
+
+    inflections.decorate_items(conn, snapshot_list)
+    by_user: dict[str | None, list[dict[str, Any]]] = {}
+    for snapshot in snapshot_list:
+        by_user.setdefault(snapshot.get("user_id"), []).append(snapshot)
+    for owner_id, owner_snapshots in by_user.items():
+        learning_sets.decorate_items_video_contexts(conn, owner_snapshots, owner_id)
     return snapshots
 
 
@@ -416,22 +443,78 @@ def _bulk_insert_tasks(conn: sqlite3.Connection, inserts: list[tuple[Any, ...]])
         )
 
 
+def _expected_prompt_and_answer(item: dict[str, Any], skill: Skill) -> tuple[str, str, str]:
+    task_type = task_type_for_skill(skill)
+    prompt = f"请用 {item['text']} 写一个句子。" if skill == "usage" else item["text"] if skill in ("reading", "listening") else item["meaning_zh"]
+    correct_answer = item["meaning_zh"] if skill in ("reading", "listening") else item["text"]
+    return task_type, prompt, correct_answer
+
+
+def _reusable_pending_options(
+    existing: dict[str, Any] | None,
+    skill: Skill,
+    expected_task_type: str,
+    expected_prompt: str,
+    expected_correct_answer: str,
+) -> tuple[bool, list[str] | None]:
+    if not existing:
+        return False, None
+    if (
+        existing.get("task_type") != expected_task_type
+        or existing.get("prompt") != expected_prompt
+        or existing.get("correct_answer") != expected_correct_answer
+    ):
+        return False, None
+    if skill not in ("reading", "listening"):
+        return existing.get("options") is None, None
+    raw_options = existing.get("options")
+    if not isinstance(raw_options, str) or not raw_options:
+        return False, None
+    try:
+        parsed = json.loads(raw_options)
+    except json.JSONDecodeError:
+        return False, None
+    if (
+        isinstance(parsed, list)
+        and len(parsed) == 4
+        and all(isinstance(opt, str) and bool(opt) for opt in parsed)
+        and len(set(parsed)) == 4
+        and expected_correct_answer in parsed
+    ):
+        return True, parsed
+    return False, None
+
+
 def create_tasks_batch(
     conn: sqlite3.Connection,
     specs: list[tuple[dict[str, Any], Skill, dict[str, Any] | None]],
     word_book_matches: dict[str, dict[str, Any]] | None = None,
+    *,
+    snapshot_item_ids: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Create or refresh a practice batch without per-task database lookups."""
     if not specs:
         return []
     item_ids = list(dict.fromkeys(item["id"] for item, _skill, _context in specs))
-    has_choice_tasks = any(skill in ("reading", "listening") for _item, skill, _context in specs)
-    candidates = meaning_option_candidates(conn, specs[0][0].get("user_id")) if has_choice_tasks else []
     pending = pending_tasks_by_key(conn, item_ids)
+    prepared: list[tuple[dict[str, Any], Skill, dict[str, Any] | None, dict[str, Any] | None, bool, list[str] | None]] = []
+    choice_target_ids: set[str] = set()
+    for item, skill, source_context in specs:
+        existing = pending.get((item["id"], skill))
+        expected_task_type, expected_prompt, expected_correct_answer = _expected_prompt_and_answer(item, skill)
+        reusable, cached_options = _reusable_pending_options(
+            existing, skill, expected_task_type, expected_prompt, expected_correct_answer
+        )
+        if not reusable and skill in ("reading", "listening"):
+            choice_target_ids.add(item["id"])
+        prepared.append((item, skill, source_context, existing, reusable, cached_options))
+
+    candidates = meaning_option_candidates(conn, specs[0][0].get("user_id"), choice_target_ids) if choice_target_ids else None
     matches = word_book_matches or {}
     items_by_id: dict[str, dict[str, Any]] = {}
     for item, _skill, _context in specs:
-        items_by_id.setdefault(item["id"], item)
+        if snapshot_item_ids is None or item["id"] in snapshot_item_ids:
+            items_by_id.setdefault(item["id"], item)
     card_items = _item_card_snapshots(
         conn,
         items_by_id,
@@ -444,9 +527,11 @@ def create_tasks_batch(
     updates: list[tuple[str, str, str, str, str | None]] = []
     inserts: list[tuple[Any, ...]] = []
 
-    for item, skill, source_context in specs:
-        existing = pending.get((item["id"], skill))
-        options = meaning_options_from_candidates(item, candidates) if has_choice_tasks and skill in ("reading", "listening") else None
+    for item, skill, source_context, existing, reusable, cached_options in prepared:
+        if reusable:
+            options = cached_options
+        else:
+            options = meaning_options_from_candidates(item, candidates) if candidates is not None and skill in ("reading", "listening") else None
         task = _build_task(
             item,
             skill,
@@ -454,9 +539,11 @@ def create_tasks_batch(
             matches.get(normalize_term(item["text"])),
             existing["id"] if existing else str(uuid4()),
             source_context,
-            card_items[item["id"]],
+            card_items.get(item["id"]),
         )
         tasks.append(task)
+        if reusable:
+            continue
         option_json = json.dumps(options, ensure_ascii=False) if options else None
         if existing:
             updates.append((task["id"], task["task_type"], task["prompt"], task["correct_answer"], option_json))

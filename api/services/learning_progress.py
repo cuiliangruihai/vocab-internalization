@@ -3,11 +3,14 @@ from __future__ import annotations
 import math
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
 from api.request_diagnostics import measure_request_phase
-from api.services.study_calendar import next_study_day_at, result_time_multiplier, study_day, study_day_start
+from api.services.study_calendar import (
+    REVIEW_UTC_DATE_BUCKET, current_time, next_study_day_at, result_time_multiplier,
+    study_day, study_day_range,
+)
 from api.utils import clamp_score, parse_iso
 
 REVIEW_INTERVAL_DAYS = (1, 2, 4, 7, 14, 30, 60, 120, 240, 365)
@@ -25,11 +28,6 @@ SCORE_INTERVALS = (
 )
 READING_MASTERED_THRESHOLD = 80
 RECOGNIZED_SCORE_THRESHOLD = 8
-
-
-def current_time(now: datetime | None = None) -> datetime:
-    value = now or datetime.now(timezone.utc)
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def review_interval_days(score: int) -> int:
@@ -89,12 +87,12 @@ def _next_review_at_with_capacity(
 
     scheduled_day = study_day(base_due)
     while True:
-        # Only the candidate day's capacity matters. Stream its rows so a full
-        # day stops at the limit instead of decoding the entire future schedule.
+        # Seek to the enclosing UTC dates (plus legacy unparseable formats).
+        # study_day() still decides the exact boundary; stop at daily_limit.
+        start, end = study_day_range(scheduled_day)
         rows = conn.execute(
-            """SELECT learning_items.id, learning_items.practice_skills,
-                      learning_items.priority, learning_items.primary_skill,
-                      item_skill_states.skill, item_skill_states.next_review_at
+            f"""SELECT learning_items.practice_skills, learning_items.priority,
+                       learning_items.primary_skill, item_skill_states.skill
                FROM item_skill_states
                JOIN learning_items ON learning_items.id = item_skill_states.item_id
                  AND learning_items.user_id IS item_skill_states.user_id
@@ -104,9 +102,10 @@ def _next_review_at_with_capacity(
                  AND learning_items.meaning_zh NOT IN ('待补充释义', '正在补全释义…', '释义暂时不可用')
                  AND (item_skill_states.review_count > 0 OR item_skill_states.linked_review_count > 0)
                  AND item_skill_states.next_review_at IS NOT NULL
-                 AND date(item_skill_states.next_review_at, '+4 hours') = ?
+                 AND ({REVIEW_UTC_DATE_BUCKET}) IN (?, ?, '')
+                 AND study_day(item_skill_states.next_review_at) = ?
                  AND NOT (item_skill_states.item_id = ? AND item_skill_states.skill = ?)""",
-            (user_id, scheduled_day.isoformat(), item_id, skill),
+            (user_id, start[:10], end[:10], scheduled_day.isoformat(), item_id, skill),
         )
         count = 0
         for row in rows:
@@ -116,7 +115,7 @@ def _next_review_at_with_capacity(
                     break
         rows.close()
         if count < daily_limit:
-            return study_day_start(scheduled_day).isoformat()
+            return start
         scheduled_day += timedelta(days=1)
 
 

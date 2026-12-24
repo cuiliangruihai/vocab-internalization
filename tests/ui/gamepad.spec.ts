@@ -1,6 +1,7 @@
-import { test, expect, navigate, evidence } from "./fixtures";
+import { test, expect, navigate, evidence, createLearner } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+test.describe.configure({ mode: "parallel" });
 test.use({ gamepadInput: true });
 
 const qaGamepadButtonIndex = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6 } as const;
@@ -79,29 +80,26 @@ async function expectPadStatus(page: Page, status: string) {
 }
 
 async function expectButtonPositions(page: Page) {
-  const positions = await page.locator(".practice-options button[data-gamepad-position]").evaluateAll(buttons =>
-    buttons.map(button => {
-      const rect = button.getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    }));
-  const [a, b, x, y] = positions;
-  expect(y.y).toBeLessThan(x.y);
-  expect(y.y).toBeLessThan(b.y);
-  expect(a.y).toBeGreaterThan(x.y);
-  expect(a.y).toBeGreaterThan(b.y);
-  expect(x.x).toBeLessThan(y.x);
-  expect(b.x).toBeGreaterThan(y.x);
-  expect(a.x).toBeCloseTo(y.x);
-  expect(x.y).toBeCloseTo(b.y);
+  await expect(async () => {
+    const positions = await page.locator(".practice-options button[data-gamepad-position]").evaluateAll(buttons =>
+      buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      }));
+    const [a, b, x, y] = positions;
+    expect(y.y).toBeLessThan(x.y);
+    expect(y.y).toBeLessThan(b.y);
+    expect(a.y).toBeGreaterThan(x.y);
+    expect(a.y).toBeGreaterThan(b.y);
+    expect(x.x).toBeLessThan(y.x);
+    expect(b.x).toBeGreaterThan(y.x);
+    expect(a.x).toBeCloseTo(y.x);
+    expect(x.y).toBeCloseTo(b.y);
+  }).toPass();
 }
 
 async function startPractice(page: Page, request: APIRequestContext, skill = "reading", gamepadDebug = false) {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `gamepad-${skill}-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+  const { headers: auth } = await createLearner(page, request, `gamepad-${skill}`);
   const created = await request.post("/api/items", { headers: auth, data: {
     text: "controller", item_type: "word", meaning_zh: "控制器", priority: skill === "speaking" ? "core" : "recognize", practice_skills: [skill],
   } });

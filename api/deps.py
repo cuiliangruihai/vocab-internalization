@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -77,3 +76,15 @@ def generate_elevenlabs_tts(text: str) -> tuple[bytes, str, str, str]:
     from api.services import tts as tts_service
 
     return tts_service.generate_elevenlabs_tts(text, load_env_file)
+
+
+async def generate_gemini_tts_async(text: str) -> tuple[bytes, str, str]:
+    from api.services import tts as tts_service
+
+    return await tts_service.generate_gemini_tts_async(text, load_env_file)
+
+
+async def generate_elevenlabs_tts_async(text: str) -> tuple[bytes, str, str, str]:
+    from api.services import tts as tts_service
+
+    return await tts_service.generate_elevenlabs_tts_async(text, load_env_file)

@@ -87,7 +87,7 @@ accompany
 accomplish
 accord
 accordance
-accordingto
+according to
 accordingly
 account
 accountant
@@ -3808,7 +3808,6 @@ promise
 promising
 promote
 prompt
-pron
 prone
 pronoun
 pronounce
@@ -5263,7 +5262,6 @@ vessel
 vest
 veteran
 veto
-vi
 via
 vibrate
 vice
@@ -5310,7 +5308,6 @@ volunteer
 vote
 vowel
 voyage
-vt
 vulgar
 vulnerable
 wage

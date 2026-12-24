@@ -17,7 +17,6 @@ from api.schemas import ItemCreate, ReadingArticleCreate, ReadingContextLookupRe
 from api.services import reading_enrichment as enrichment_service
 from api.services import audio_transcription as transcription_service
 from api.services import agent as agent_service
-from api.services import items as items_service
 from api.services.learning_item_intake import LearningSetTarget, SQLiteIntakePersistence, intake_learning_item
 from api.services import practice as practice_service
 from api.services import pdf_import as pdf_service

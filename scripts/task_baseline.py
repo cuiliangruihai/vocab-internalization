@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import errno
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import platform
@@ -15,12 +17,47 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "task-baseline.json"
 SOURCE_DIR_NAME = "source"
+DEFAULT_PRUNE_KEEP = 3
+
+# Must stay aligned with SOURCE_HASH_PATHS in scripts/ui-evidence.cjs.
+UI_QA_SOURCE_HASH_PATHS = (
+    "src",
+    "api",
+    "tests/ui",
+    "scripts",
+    "package.json",
+    "package-lock.json",
+    "playwright.config.ts",
+    "index.html",
+    "tailwind.config.js",
+    "vite.config.ts",
+    "mobile/runtime",
+    "mobile/tests",
+    "mobile/main.ts",
+    "mobile/index.html",
+    "mobile/startup.css",
+    "mobile/prepare-runtime.mjs",
+    "mobile/copy-runtime.mjs",
+    "vite.mobile.config.ts",
+    "capacitor.config.ts",
+    "playwright.mobile.config.ts",
+)
+
+PRUNE_ALLOWLISTED_TARGETS = (
+    ("ui-qa-runs", Path("work") / "ui-qa" / "runs"),
+    ("ui-qa-frozen-runs", Path("work") / "ui-qa" / "frozen-runs"),
+    ("task-snapshots", Path("work") / "task-snapshots"),
+    ("performance-runs", Path("work") / "performance" / "runs"),
+)
+_TIMESTAMPED_DIR_RE = re.compile(
+    r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})?Z(?:-[A-Za-z0-9._-]+)?$"
+)
 
 _EXCLUDED_DIR_REASONS = {
     ".git": "Git internals",
@@ -109,6 +146,12 @@ _DATABASE_SUFFIXES = {
     ".sqlite3-wal",
 }
 _SAFE_ENV_EXAMPLES = {".env.example", ".env.sample", ".env.template"}
+_SAFE_TEST_PDFS = {
+    "mobile/tests/fixtures/exam-mobile.pdf",
+    "mobile/tests/fixtures/exam-scanned.pdf",
+    "mobile/tests/fixtures/exam-many.pdf",
+    "mobile/tests/fixtures/answer-key.pdf",
+}
 
 
 class BaselineError(RuntimeError):
@@ -210,7 +253,7 @@ def _excluded_directory_reason(
     return None
 
 
-def _excluded_file_reason(path: Path) -> str | None:
+def _excluded_file_reason(path: PurePosixPath) -> str | None:
     name = path.name.lower()
     suffix = path.suffix.lower()
     if name == ".ds_store":
@@ -221,7 +264,7 @@ def _excluded_file_reason(path: Path) -> str | None:
         return "environment secrets"
     if suffix in _SECRET_FILE_SUFFIXES:
         return "private key or certificate material"
-    if suffix == ".pdf":
+    if suffix == ".pdf" and path.as_posix() not in _SAFE_TEST_PDFS:
         return "downloaded document or exam material"
     if suffix in _DATABASE_SUFFIXES or name.endswith(("-wal", "-shm", "-journal")):
         return "local runtime database"
@@ -293,7 +336,7 @@ def _inventory_source(
         for name in filenames:
             path = current_path / name
             relative = PurePosixPath(path.relative_to(root).as_posix())
-            reason = _excluded_file_reason(path)
+            reason = _excluded_file_reason(relative)
             if path.is_symlink():
                 reason = "symbolic link"
             if reason:
@@ -536,7 +579,9 @@ def _copy_snapshot_to_workspace(source: Path, workspace: Path, manifest: dict[st
             raise BaselineError(f"Snapshot changed while preparing the run: {relative}")
         destination_file = workspace.joinpath(*rel_path.parts)
         destination_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source_file, destination_file)
+        # A temporary run needs fresh timestamps. Preserving old source mtimes
+        # lets age-based temporary-directory cleanup remove files mid-run.
+        shutil.copy(source_file, destination_file)
         if _sha256(destination_file) != expected_hash:
             raise BaselineError(f"Could not make a verified run copy of {relative}")
         destination_info = destination_file.stat()
@@ -640,7 +685,8 @@ def _run_command(
     path_parts = []
     if node_path:
         path_parts.append(str(Path(node_path).resolve().parent))
-    path_parts.append(str(Path(sys.executable).resolve().parent))
+    # Resolve parent directory symlinks without dereferencing a venv python binary symlink.
+    path_parts.append(str(Path(sys.executable).parent.resolve()))
     path_parts.append(environment.get("PATH", ""))
     environment["PATH"] = os.pathsep.join(part for part in path_parts if part)
     if extra_environment:
@@ -838,6 +884,439 @@ def run_baseline(
     return int(return_code)
 
 
+def _matches_ui_qa_source_path(relative_posix: str) -> bool:
+    for entry in UI_QA_SOURCE_HASH_PATHS:
+        if relative_posix == entry or relative_posix.startswith(f"{entry}/"):
+            return True
+    return False
+
+
+def compute_ui_qa_source_hash(source: Path, manifest: dict[str, Any]) -> str:
+    """Compute the UI_QA_SOURCE_HASH matching scripts/ui-evidence.cjs."""
+    matched_paths = sorted(
+        _safe_relative_path(entry["path"]).as_posix()
+        for entry in manifest.get("files", [])
+        if isinstance(entry, dict)
+        and isinstance(entry.get("path"), str)
+        and _matches_ui_qa_source_path(_safe_relative_path(entry["path"]).as_posix())
+    )
+    digest = hashlib.sha256()
+    for relative_posix in matched_paths:
+        digest.update(relative_posix.encode("utf-8"))
+        file_path = source.joinpath(*PurePosixPath(relative_posix).parts)
+        if file_path.is_file():
+            with file_path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        else:
+            digest.update(b"<deleted>")
+    return digest.hexdigest()
+
+
+def _parse_timestamped_dir_name(name: str) -> float | None:
+    match = _TIMESTAMPED_DIR_RE.match(name)
+    if not match:
+        return None
+    year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+    millisecond = int(match.group(7)) if match.group(7) else 0
+    try:
+        dt = datetime(year, month, day, hour, minute, second, millisecond * 1000, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return dt.timestamp()
+
+
+def _default_is_process_alive(pid: int) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError as exc:
+        if exc.errno == errno.ESRCH:
+            return False
+        return True
+
+
+def _is_strictly_within(candidate: Path, parent: Path) -> bool:
+    try:
+        relative = candidate.relative_to(parent)
+    except ValueError:
+        return False
+    return bool(relative.parts)
+
+
+def _measure_directory_tree(directory: Path) -> tuple[int, int]:
+    total_bytes = 0
+    file_count = 0
+    for current, names, filenames in os.walk(directory, topdown=True, followlinks=False):
+        current_path = Path(current)
+        kept_names: list[str] = []
+        for name in names:
+            child = current_path / name
+            try:
+                info = child.lstat()
+            except OSError:
+                continue
+            if stat.S_ISLNK(info.st_mode):
+                total_bytes += info.st_size
+                file_count += 1
+            else:
+                kept_names.append(name)
+        names[:] = kept_names
+        for name in filenames:
+            child = current_path / name
+            try:
+                info = child.lstat()
+            except OSError:
+                continue
+            total_bytes += info.st_size
+            file_count += 1
+    return total_bytes, file_count
+
+
+def _inspect_active_leases(
+    repo_root: Path,
+    *,
+    leases_dir: Path | None = None,
+    is_process_alive: Callable[[int], bool] = _default_is_process_alive,
+) -> dict[str, Any]:
+    resolved_leases = (leases_dir or (repo_root / "work" / "ui-qa" / ".port-leases")).resolve()
+    active_leases: list[dict[str, Any]] = []
+    stale_leases: list[dict[str, Any]] = []
+    protected_paths: set[Path] = set()
+    protected_run_ids: set[str] = set()
+    warnings: list[str] = []
+    protect_all_ui_qa = False
+
+    if not resolved_leases.is_dir():
+        return {
+            "active_leases": active_leases,
+            "stale_leases": stale_leases,
+            "protected_paths": protected_paths,
+            "protected_run_ids": protected_run_ids,
+            "protect_all_ui_qa": protect_all_ui_qa,
+            "warnings": warnings,
+        }
+
+    frozen_runs_root = (repo_root / "work" / "ui-qa" / "frozen-runs").resolve()
+    snapshots_root = (repo_root / "work" / "task-snapshots").resolve()
+
+    for lease_path in sorted(resolved_leases.iterdir()):
+        if lease_path.suffix != ".json":
+            continue
+        try:
+            record = json.loads(lease_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            protect_all_ui_qa = True
+            warnings.append(f"Unreadable lease {lease_path} ({exc}); protecting UI QA runs for safety.")
+            continue
+
+        pid = record.get("pid") if isinstance(record, dict) else None
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+            protect_all_ui_qa = True
+            warnings.append(f"Lease {lease_path} has invalid pid {pid!r}; protecting UI QA runs for safety.")
+            continue
+
+        lease_info = {
+            "leaseFile": str(lease_path),
+            "pid": pid,
+            "port": record.get("port"),
+            "role": record.get("role"),
+            "runId": record.get("runId") if isinstance(record.get("runId"), str) else None,
+            "runDir": record.get("runDir") if isinstance(record.get("runDir"), str) else None,
+        }
+        if not is_process_alive(pid):
+            stale_leases.append(lease_info)
+            continue
+
+        active_leases.append(lease_info)
+        if lease_info["runId"]:
+            protected_run_ids.add(lease_info["runId"])
+        if lease_info["runDir"]:
+            run_dir = Path(lease_info["runDir"])
+            if not run_dir.is_absolute():
+                run_dir = repo_root / run_dir
+            resolved_run_dir = run_dir.resolve()
+            protected_paths.add(resolved_run_dir)
+            if _is_strictly_within(resolved_run_dir, frozen_runs_root):
+                snapshot_name = resolved_run_dir.relative_to(frozen_runs_root).parts[0]
+                protected_paths.add(frozen_runs_root / snapshot_name)
+                protected_paths.add(snapshots_root / snapshot_name)
+        else:
+            protect_all_ui_qa = True
+            warnings.append(f"Active lease {lease_path} (pid {pid}) is missing runDir; protecting UI QA runs for safety.")
+
+    return {
+        "active_leases": active_leases,
+        "stale_leases": stale_leases,
+        "protected_paths": protected_paths,
+        "protected_run_ids": protected_run_ids,
+        "protect_all_ui_qa": protect_all_ui_qa,
+        "warnings": warnings,
+    }
+
+
+def _lease_protection_reason(
+    target_id: str,
+    entry_name: str,
+    real_entry_path: Path,
+    lease_state: dict[str, Any],
+) -> str | None:
+    if lease_state["protect_all_ui_qa"] and target_id in {"ui-qa-runs", "ui-qa-frozen-runs"}:
+        return "unverified-lease"
+    if entry_name in lease_state["protected_run_ids"]:
+        return "active-lease"
+    for protected_path in lease_state["protected_paths"]:
+        if (
+            real_entry_path == protected_path
+            or _path_is_within(protected_path, real_entry_path)
+            or _path_is_within(real_entry_path, protected_path)
+        ):
+            return "active-lease"
+    return None
+
+
+def prune_test_artifacts(
+    root: Path,
+    *,
+    dry_run: bool = False,
+    keep: int = DEFAULT_PRUNE_KEEP,
+    max_age_days: float | None = None,
+    targets: Sequence[str] | None = None,
+    leases_dir: Path | None = None,
+    is_process_alive: Callable[[int], bool] = _default_is_process_alive,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """Safely prune old timestamped run/snapshot directories under allowlisted work/ subtrees."""
+    if not isinstance(keep, int) or isinstance(keep, bool) or keep < 0:
+        raise BaselineError(f"Invalid --keep value: {keep!r}. Expected a non-negative integer.")
+    if max_age_days is not None and (not math.isfinite(max_age_days) or max_age_days < 0):
+        raise BaselineError(f"Invalid --max-age-days value: {max_age_days!r}. Expected a non-negative number.")
+
+    allowed_ids = {target_id for target_id, _ in PRUNE_ALLOWLISTED_TARGETS}
+    if targets:
+        unknown = [target_id for target_id in targets if target_id not in allowed_ids]
+        if unknown:
+            raise BaselineError(
+                f"Unknown target(s): {', '.join(unknown)}. Allowed targets: {', '.join(sorted(allowed_ids))}."
+            )
+        selected = [(tid, rel) for tid, rel in PRUNE_ALLOWLISTED_TARGETS if tid in targets]
+    else:
+        selected = list(PRUNE_ALLOWLISTED_TARGETS)
+
+    resolved_root = root.expanduser().resolve()
+    resolved_work = (resolved_root / "work").resolve()
+    now_seconds = time.time() if now_ts is None else now_ts
+    lease_state = _inspect_active_leases(
+        resolved_root,
+        leases_dir=leases_dir,
+        is_process_alive=is_process_alive,
+    )
+
+    target_summaries: list[dict[str, Any]] = []
+    totals = {
+        "prunedCount": 0,
+        "keptCount": 0,
+        "protectedCount": 0,
+        "skippedCount": 0,
+        "reclaimedBytes": 0,
+        "keptBytes": 0,
+    }
+
+    for target_id, relative_path in selected:
+        target_path = resolved_root / relative_path
+        summary: dict[str, Any] = {
+            "id": target_id,
+            "relativePath": relative_path.as_posix(),
+            "path": str(target_path),
+            "exists": False,
+            "kept": [],
+            "pruned": [],
+            "skipped": [],
+            "reclaimedBytes": 0,
+            "keptBytes": 0,
+        }
+        if not target_path.exists() and not target_path.is_symlink():
+            target_summaries.append(summary)
+            continue
+        if target_path.is_symlink() or not target_path.is_dir():
+            summary["skipped"].append({
+                "name": target_path.name,
+                "path": str(target_path),
+                "reason": "target-is-symlink" if target_path.is_symlink() else "target-not-directory",
+            })
+            totals["skippedCount"] += 1
+            target_summaries.append(summary)
+            continue
+
+        real_target_path = target_path.resolve()
+        if not _is_strictly_within(real_target_path, resolved_work):
+            raise BaselineError(f"Refusing to prune outside work/: {target_path} resolved to {real_target_path}")
+
+        summary["exists"] = True
+        candidates: list[dict[str, Any]] = []
+        for entry in sorted(target_path.iterdir(), key=lambda p: p.name):
+            if entry.is_symlink():
+                summary["skipped"].append({"name": entry.name, "path": str(entry), "reason": "symlink"})
+                totals["skippedCount"] += 1
+                continue
+            if not entry.is_dir():
+                summary["skipped"].append({"name": entry.name, "path": str(entry), "reason": "not-a-directory"})
+                totals["skippedCount"] += 1
+                continue
+
+            ts = _parse_timestamped_dir_name(entry.name)
+            if ts is None:
+                summary["skipped"].append({"name": entry.name, "path": str(entry), "reason": "non-timestamped-name"})
+                totals["skippedCount"] += 1
+                continue
+
+            real_entry = entry.resolve()
+            if not _is_strictly_within(real_entry, real_target_path):
+                summary["skipped"].append({"name": entry.name, "path": str(entry), "reason": "outside-target-root"})
+                totals["skippedCount"] += 1
+                continue
+
+            size_bytes, file_count = _measure_directory_tree(entry)
+            age_days = max(0.0, (now_seconds - ts) / 86400.0)
+            candidates.append({
+                "name": entry.name,
+                "path": entry,
+                "real_path": real_entry,
+                "timestamp": ts,
+                "createdAt": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+                "ageDays": round(age_days, 3),
+                "bytes": size_bytes,
+                "fileCount": file_count,
+            })
+
+        candidates.sort(key=lambda item: (item["timestamp"], item["name"]), reverse=True)
+
+        for index, candidate in enumerate(candidates):
+            item = {
+                "name": candidate["name"],
+                "path": str(candidate["path"]),
+                "createdAt": candidate["createdAt"],
+                "ageDays": candidate["ageDays"],
+                "bytes": candidate["bytes"],
+                "fileCount": candidate["fileCount"],
+            }
+            protection = _lease_protection_reason(target_id, candidate["name"], candidate["real_path"], lease_state)
+            if protection:
+                summary["kept"].append({**item, "reason": protection})
+                summary["keptBytes"] += candidate["bytes"]
+                totals["keptCount"] += 1
+                totals["protectedCount"] += 1
+                totals["keptBytes"] += candidate["bytes"]
+                continue
+
+            if index < keep:
+                summary["kept"].append({**item, "reason": "within-keep-window"})
+                summary["keptBytes"] += candidate["bytes"]
+                totals["keptCount"] += 1
+                totals["keptBytes"] += candidate["bytes"]
+                continue
+
+            if max_age_days is not None and candidate["ageDays"] <= max_age_days:
+                summary["kept"].append({**item, "reason": "within-max-age"})
+                summary["keptBytes"] += candidate["bytes"]
+                totals["keptCount"] += 1
+                totals["keptBytes"] += candidate["bytes"]
+                continue
+
+            prune_reason = "exceeds-keep-and-max-age" if max_age_days is not None else "exceeds-keep-window"
+            if not dry_run:
+                entry_path: Path = candidate["path"]
+                if entry_path.is_symlink() or not entry_path.is_dir() or not _is_strictly_within(entry_path.resolve(), real_target_path):
+                    summary["skipped"].append({"name": candidate["name"], "path": str(entry_path), "reason": "safety-recheck-failed"})
+                    totals["skippedCount"] += 1
+                    continue
+                shutil.rmtree(entry_path)
+
+            summary["pruned"].append({**item, "reason": prune_reason})
+            summary["reclaimedBytes"] += candidate["bytes"]
+            totals["prunedCount"] += 1
+            totals["reclaimedBytes"] += candidate["bytes"]
+
+        target_summaries.append(summary)
+
+    return {
+        "repoRoot": str(resolved_root),
+        "dryRun": dry_run,
+        "keep": keep,
+        "maxAgeDays": max_age_days,
+        "activeLeases": lease_state["active_leases"],
+        "staleLeaseCount": len(lease_state["stale_leases"]),
+        "warnings": lease_state["warnings"],
+        "targets": target_summaries,
+        "totals": totals,
+    }
+
+
+def _format_bytes(size_bytes: int) -> str:
+    if size_bytes == 0:
+        return "0 B"
+    units = ("B", "KB", "MB", "GB", "TB")
+    value = float(size_bytes)
+    unit_index = 0
+    while value >= 1024 and unit_index < len(units) - 1:
+        value /= 1024
+        unit_index += 1
+    if unit_index == 0:
+        return f"{int(value)} B"
+    decimals = 0 if value >= 100 else 1 if value >= 10 else 2
+    return f"{value:.{decimals}f} {units[unit_index]}"
+
+
+def _format_prune_summary(report: dict[str, Any]) -> str:
+    lines: list[str] = []
+    mode_label = "DRY RUN (no files deleted)" if report["dryRun"] else "PRUNE COMPLETE"
+    age_label = "any age" if report["maxAgeDays"] is None else f"older than {report['maxAgeDays']} day(s)"
+    lines.append(f"Test artifact pruning — {mode_label}")
+    lines.append(f"Policy: keep newest {report['keep']} per target, prune entries of {age_label}")
+    if report["activeLeases"]:
+        lines.append(f"Active UI QA leases protected: {len(report['activeLeases'])}")
+    for warning in report["warnings"]:
+        lines.append(f"WARNING: {warning}")
+    lines.append("")
+
+    for target in report["targets"]:
+        if not target["exists"]:
+            lines.append(f"- {target['relativePath']}: (not present)")
+            continue
+        action_word = "would prune" if report["dryRun"] else "pruned"
+        extra = f", skipped {len(target['skipped'])} non-run item(s)" if target["skipped"] else ""
+        lines.append(
+            f"- {target['relativePath']}: keep {len(target['kept'])} ({_format_bytes(target['keptBytes'])}), "
+            f"{action_word} {len(target['pruned'])} ({_format_bytes(target['reclaimedBytes'])}){extra}"
+        )
+        for item in target["pruned"]:
+            verb = "would delete" if report["dryRun"] else "deleted"
+            lines.append(f"    [{verb}] {item['name']} ({_format_bytes(item['bytes'])}, {item['reason']})")
+        for item in target["kept"]:
+            if item["reason"] in {"active-lease", "unverified-lease"}:
+                lines.append(f"    [protected] {item['name']} ({_format_bytes(item['bytes'])}, {item['reason']})")
+
+    totals = report["totals"]
+    reclaim_verb = "Would reclaim" if report["dryRun"] else "Reclaimed"
+    summary_line = (
+        f"Summary: {reclaim_verb} {_format_bytes(totals['reclaimedBytes'])} across {totals['prunedCount']} run(s); "
+        f"kept {totals['keptCount']} run(s) ({_format_bytes(totals['keptBytes'])})"
+    )
+    if totals["protectedCount"]:
+        summary_line += f", protected {totals['protectedCount']} active run(s)"
+    if totals["skippedCount"]:
+        summary_line += f", ignored {totals['skippedCount']} non-run entry(ies)"
+    lines.append("")
+    lines.append(summary_line + ".")
+    return "\n".join(lines)
+
+
 def run_frozen_web_verification(root: Path, destination: Path, name: str, artifacts: Path) -> int:
     root = root.expanduser().resolve()
     snapshot_parent = destination.expanduser()
@@ -847,18 +1326,23 @@ def run_frozen_web_verification(root: Path, destination: Path, name: str, artifa
     if snapshot is None:
         raise BaselineError("Could not create a source snapshot for web verification.")
 
+    source, manifest = _load_manifest(snapshot)
+    ui_qa_source_hash = compute_ui_qa_source_hash(source, manifest)
+
     artifact_root = artifacts.expanduser()
     if not artifact_root.is_absolute():
         artifact_root = root / artifact_root
     artifact_root = artifact_root.resolve() / snapshot.name
     artifact_root.mkdir(parents=True, exist_ok=False)
     print(f"Frozen web QA artifacts: {artifact_root}")
+    print(f"Frozen web QA source hash: {ui_qa_source_hash}")
     return run_baseline(
         snapshot,
         ["npm", "run", "verify:web"],
         extra_environment={
             "UI_QA_RUNS_DIR": str(artifact_root),
             "UI_QA_LEASES_DIR": str((root / "work/ui-qa/.port-leases").resolve()),
+            "UI_QA_SOURCE_HASH": ui_qa_source_hash,
         },
     )
 
@@ -889,6 +1373,22 @@ def _parser() -> argparse.ArgumentParser:
     frozen_parser.add_argument("--destination", type=Path, default=Path("work/task-snapshots"))
     frozen_parser.add_argument("--name", default="verify-web", help="short label for the source snapshot")
     frozen_parser.add_argument("--artifacts", type=Path, default=Path("work/ui-qa/frozen-runs"))
+
+    prune_parser = subparsers.add_parser(
+        "prune", help="safely prune old timestamped test/QA runs and task snapshots under work/"
+    )
+    prune_parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    prune_parser.add_argument("--keep", type=int, default=DEFAULT_PRUNE_KEEP, help="newest runs to keep per target")
+    prune_parser.add_argument("--max-age-days", type=float, default=None, help="only prune runs older than D days")
+    prune_parser.add_argument(
+        "--target",
+        action="append",
+        dest="targets",
+        choices=[target_id for target_id, _ in PRUNE_ALLOWLISTED_TARGETS],
+        help="limit pruning to specific allowlisted target(s)",
+    )
+    prune_parser.add_argument("--dry-run", action="store_true", help="preview without deleting anything")
+    prune_parser.add_argument("--json", action="store_true", help="print machine-readable JSON summary")
     return parser
 
 
@@ -914,6 +1414,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_baseline(args.snapshot, command)
         if args.action == "verify-web":
             return run_frozen_web_verification(args.root, args.destination, args.name, args.artifacts)
+        if args.action == "prune":
+            report = prune_test_artifacts(
+                args.root,
+                dry_run=args.dry_run,
+                keep=args.keep,
+                max_age_days=args.max_age_days,
+                targets=args.targets,
+            )
+            if args.json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                print(_format_prune_summary(report))
+            return 0
         parser.error(f"Unknown action: {args.action}")
     except (BaselineError, OSError, json.JSONDecodeError) as exc:
         print(f"task-baseline: {exc}", file=sys.stderr)

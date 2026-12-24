@@ -8,7 +8,6 @@ from typing import Any
 from api import config
 from api.schemas import ItemCreate, SKILLS
 from api.services import agent as agent_service
-from api.services import items as items_service
 from api.services.learning_item_intake import SQLiteIntakePersistence, intake_learning_item
 from api.utils import normalize_term
 
@@ -258,20 +257,47 @@ def word_book_overview(
         f"COALESCE(MAX(CASE WHEN item_skill_states.skill = '{skill}' THEN item_skill_states.score END), 0) AS {skill}_score"
         for skill in SKILLS
     )
-    progress_rows = conn.execute(
-        f"""
-        SELECT learning_items.id, learning_items.status, learning_items.priority,
-               {skill_columns}
-        FROM learning_items
-        JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
-        JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
-        LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
-        WHERE word_book_entries.book_id = ?
-          AND learning_items.user_id IS ?
-        GROUP BY learning_items.id, word_book_entries.text
-        """,
-        (book_id, user_id),
-    ).fetchall()
+    user_scope = f"user:{user_id}" if user_id else "anonymous"
+    has_form_aliases = bool(
+        conn.execute(
+            """SELECT 1 FROM item_form_decisions
+               WHERE user_scope = ?
+                 AND status IN ('reviewed', 'model', 'confirmed')
+                 AND (status = 'reviewed' OR sentence = '')
+               LIMIT 1""",
+            (user_scope,),
+        ).fetchone()
+    )
+    if has_form_aliases:
+        progress_rows = conn.execute(
+            f"""
+            SELECT learning_items.id, learning_items.status, learning_items.priority,
+                   {skill_columns}
+            FROM learning_items
+            JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
+            JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
+            LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
+            WHERE word_book_entries.book_id = ?
+              AND learning_items.user_id IS ?
+            GROUP BY learning_items.id, word_book_entries.text
+            """,
+            (book_id, user_id),
+        ).fetchall()
+    else:
+        progress_rows = conn.execute(
+            f"""
+            SELECT learning_items.id, learning_items.status, learning_items.priority,
+                   {skill_columns}
+            FROM word_book_entries
+            JOIN learning_items
+              ON learning_items.normalized_text = word_book_entries.text
+             AND learning_items.user_id IS ?
+            LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
+            WHERE word_book_entries.book_id = ?
+            GROUP BY learning_items.id, word_book_entries.text
+            """,
+            (user_id, book_id),
+        ).fetchall()
     matched_items = len(progress_rows)
     skill_counts = {
         skill: sum(
@@ -282,18 +308,32 @@ def word_book_overview(
     }
     reading_mastered_items = skill_counts["reading"]
     fully_mastered_items = reading_mastered_items
-    today_new_items = conn.execute(
-        """
-        SELECT COUNT(DISTINCT learning_items.id) AS count
-        FROM learning_items
-        JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
-        JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
-        WHERE word_book_entries.book_id = ?
-          AND date(learning_items.created_at, '+4 hours') = date('now', '+4 hours')
-          AND learning_items.user_id IS ?
-        """,
-        (book_id, user_id),
-    ).fetchone()["count"]
+    if has_form_aliases:
+        today_new_items = conn.execute(
+            """
+            SELECT COUNT(DISTINCT learning_items.id) AS count
+            FROM learning_items
+            JOIN learning_item_terms AS terms ON terms.item_id = learning_items.id
+            JOIN word_book_entries ON word_book_entries.text = terms.normalized_text
+            WHERE word_book_entries.book_id = ?
+              AND date(learning_items.created_at, '+4 hours') = date('now', '+4 hours')
+              AND learning_items.user_id IS ?
+            """,
+            (book_id, user_id),
+        ).fetchone()["count"]
+    else:
+        today_new_items = conn.execute(
+            """
+            SELECT COUNT(DISTINCT learning_items.id) AS count
+            FROM word_book_entries
+            JOIN learning_items
+              ON learning_items.normalized_text = word_book_entries.text
+             AND learning_items.user_id IS ?
+            WHERE word_book_entries.book_id = ?
+              AND date(learning_items.created_at, '+4 hours') = date('now', '+4 hours')
+            """,
+            (user_id, book_id),
+        ).fetchone()["count"]
     sample_words = [
         row["text"]
         for row in conn.execute(
@@ -307,25 +347,57 @@ def word_book_overview(
         )
     ]
     daily_new_goal = book["daily_new_goal"] or 10
-    next_words = [
-        row["text"]
-        for row in conn.execute(
-            """
-            SELECT word_book_entries.text
-            FROM word_book_entries
-            WHERE word_book_entries.book_id = ?
-              AND NOT EXISTS (
-                SELECT 1
-                FROM learning_item_terms AS terms
-                WHERE terms.user_id IS ?
-                  AND terms.normalized_text = word_book_entries.text
-              )
-            ORDER BY word_book_entries.position ASC
-            LIMIT ?
-            """,
-            (book_id, user_id, daily_new_goal),
-        )
-    ]
+    if has_form_aliases:
+        next_words = [
+            row["text"]
+            for row in conn.execute(
+                """
+                SELECT word_book_entries.text
+                FROM word_book_entries
+                WHERE word_book_entries.book_id = ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM learning_items AS direct
+                    WHERE direct.user_id IS ?
+                      AND direct.normalized_text = word_book_entries.text
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM item_form_decisions AS forms
+                    JOIN learning_items AS items
+                      ON items.id = forms.item_id
+                     AND items.normalized_text = forms.base_text
+                    WHERE forms.user_scope = ?
+                      AND forms.form = word_book_entries.text
+                      AND forms.status IN ('reviewed', 'model', 'confirmed')
+                      AND (forms.status = 'reviewed' OR forms.sentence = '')
+                    GROUP BY items.user_id, forms.form
+                    HAVING COUNT(DISTINCT items.id) = 1
+                  )
+                ORDER BY word_book_entries.position ASC
+                LIMIT ?
+                """,
+                (book_id, user_id, user_scope, daily_new_goal),
+            )
+        ]
+    else:
+        next_words = [
+            row["text"]
+            for row in conn.execute(
+                """
+                SELECT word_book_entries.text
+                FROM word_book_entries
+                WHERE word_book_entries.book_id = ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM learning_items AS direct
+                    WHERE direct.user_id IS ?
+                      AND direct.normalized_text = word_book_entries.text
+                  )
+                ORDER BY word_book_entries.position ASC
+                LIMIT ?
+                """,
+                (book_id, user_id, daily_new_goal),
+            )
+        ]
     total_words = book["total_words"] or 0
     remaining_words = max(total_words - (matched_items or 0), 0)
     return {

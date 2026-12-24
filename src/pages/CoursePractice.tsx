@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, BookOpenText, Check, RotateCcw } from "lucide-react";
+import { ArrowRight, BookOpenText, Check, RotateCcw, X } from "lucide-react";
 import { request } from "../api/client";
 import { BackButton } from "../components/ui";
 import { UiButton } from "../components/primitives";
@@ -158,26 +158,41 @@ export function CoursePractice({ view, setView }: { view: Extract<View, { name: 
   }, [task, result]);
 
   return <section className="course-practice-page">
-    <BackButton onClick={() => setView({ name: "dashboard" })} />
+    <div className="course-practice-topbar">
+      <BackButton onClick={() => setView({ name: "dashboard" })} />
+      <span className="course-practice-session-label">COURSE PRACTICE</span>
+    </div>
     {error && <div className="course-task-error" role="alert"><span>{error}</span><button type="button" disabled={loading || saving} onClick={() => void load(view.courseId)}>重新载入练习</button></div>}
-    {loading ? <p role="status">正在准备课程知识卡…</p> : task ? <article className="course-memory-card" aria-label="课程知识卡">
+    {loading ? <p className="course-practice-loading" role="status">正在准备课程知识卡…</p> : task ? <article className="course-memory-card" aria-label="课程知识卡">
       <header><span>{task.course_title} · 选择题</span><span>本轮 {completed} / {total} 张</span></header>
       <ProgressMeter label="课程知识卡完成进度" value={completed} max={total} compact />
       {(task.is_new || showHint) && !result && <section className="course-memory-study" aria-label="本次积累的知识点"><p>{task.is_new ? "新知识点" : "复习提示"}</p><h2>{task.title}</h2><p>{task.study_hint}</p></section>}
-      {!task.is_new && !showHint && !result && <button type="button" className="course-task-button" onClick={() => setShowHint(true)}>看提示</button>}
+      {!task.is_new && !showHint && !result && <button type="button" className="course-task-button course-memory-hint-trigger" onClick={() => setShowHint(true)}>看提示</button>}
       <h1 ref={questionRef} tabIndex={-1}>选出正确答案</h1>
       <p className="course-memory-prompt">{task.prompt}</p>
       <div className="course-memory-options" role="group" aria-label="课程题目选项">
-        {task.options.map((option, index) => <button type="button" key={option} disabled={saving || Boolean(result)}
-          className={`practice-answer-option ${result && option === result.correct_answer ? "is-correct" : result && selected === option ? "is-incorrect" : ""}`}
-          aria-pressed={selected === option} onClick={() => void submit(option)}>
-          <span aria-hidden="true">{String.fromCharCode(65 + index)}</span><span>{option}</span>
-        </button>)}
+        {task.options.map((option, index) => {
+          const isCorrectOption = Boolean(result && option === result.correct_answer);
+          const isWrongSelected = Boolean(result && !isCorrectOption && selected === option);
+          const isMuted = Boolean(result && !isCorrectOption && !isWrongSelected);
+          const stateClass = isCorrectOption ? "is-correct" : isWrongSelected ? "is-incorrect" : isMuted ? "is-muted" : "";
+          return <button type="button" key={option} disabled={saving || Boolean(result)}
+            className={`practice-answer-option ${stateClass}`.trim()}
+            aria-pressed={selected === option} onClick={() => void submit(option)}>
+            <span className="course-memory-option-key" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+            <span className="course-memory-option-text">{option}</span>
+            {isCorrectOption && <Check className="course-memory-option-mark" size={16} aria-hidden="true" />}
+            {isWrongSelected && <X className="course-memory-option-mark" size={16} aria-hidden="true" />}
+          </button>;
+        })}
       </div>
       {!result && <button type="button" className="course-memory-unknown" disabled={saving} onClick={() => void submit("__unknown__")}>{saving ? "正在保存…" : "不知道"}</button>}
       {result && <section className="course-memory-feedback" aria-label="知识点讲解">
-        <p role="status">{result.correct ? <Check size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />}{result.correct ? "答对了" : "再记一遍，这张卡片会再次出现"}{result.offline_saved ? "（已保存在本机，联网后同步）" : ""}</p>
-        {!result.correct && <p>正确答案：{result.correct_answer}</p>}
+        <p role="status" className={`course-memory-status ${result.correct ? "course-memory-status--correct" : "course-memory-status--incorrect"}`}>
+          {result.correct ? <Check size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />}
+          {result.correct ? "答对了" : "再记一遍，这张卡片会再次出现"}{result.offline_saved ? "（已保存在本机，联网后同步）" : ""}
+        </p>
+        {!result.correct && <p className="course-memory-answer-callout">正确答案：{result.correct_answer}</p>}
         <h2>{result.title}</h2>
         <p className="course-memory-explanation">{result.explanation}</p>
         <ul>{result.examples.map((example, index) => <li key={index}>{example}</li>)}</ul>
@@ -191,7 +206,7 @@ export function CoursePractice({ view, setView }: { view: Extract<View, { name: 
       <h1>{total ? "本轮知识卡已完成" : "选择课程开始练习"}</h1>
       <p>{total ? `已答对 ${completed} 张知识卡，进度已保存。` : "每次积累一个词缀、词根或音形规律，用具体例词检查理解，再通过复习巩固。"}</p>
       <div className="course-memory-course-list">{session?.courses.map(course => <button type="button" key={course.id} onClick={() => void load(course.id)}>
-        <BookOpenText size={24} aria-hidden="true" /><span><strong>{course.title}</strong><small>{course.card_count} 张知识卡 · 按课程顺序继续</small></span><ArrowRight size={18} aria-hidden="true" />
+        <BookOpenText size={22} strokeWidth={1.8} aria-hidden="true" /><span><strong>{course.title}</strong><small>{course.card_count} 张知识卡 · 按课程顺序继续</small></span><ArrowRight size={18} aria-hidden="true" />
       </button>)}</div>
       {session && !total && activeCourseId && <p>当前课程没有待练的新卡片。可以选择其他课程，或从教程目录加入指定内容。</p>}
       <UiButton variant="outline" onClick={() => setView({ name: "courses" })}>从教程目录选择</UiButton>

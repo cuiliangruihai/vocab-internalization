@@ -18,18 +18,14 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import html
 import re
-import sqlite3
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 from urllib.parse import unquote, urlsplit
 
 import httpx
@@ -39,6 +35,7 @@ from tools.learning_data import apply_profile_environment  # noqa: E402
 apply_profile_environment()
 
 from api import deps
+from api.services.pronunciation_cache import PronunciationRecording, cache_recording
 from tools.pronunciation_cache_complete import candidate_terms, missing_terms
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
@@ -166,16 +163,8 @@ def resolve_metadata(titles: list[str]) -> dict[str, dict[str, Any]]:
     return resolved
 
 
-def download_one(term: str, info: dict[str, Any]) -> tuple[str, str, str | None]:
+def download_one(term: str, info: dict[str, Any]) -> tuple[str, str, bytes | None]:
     url = info["url"]
-    suffix = media_suffix(url)
-    source_url = info["page_url"]
-    audio_key = hashlib.sha256(f"{term}|wikimedia_commons|{source_url}".encode()).hexdigest()[:16]
-    filename = f"{audio_key}{suffix}"
-    dest = deps.PRONUNCIATION_AUDIO_DIR / filename
-    if dest.exists() and dest.stat().st_size > 1000:
-        return term, "cached", filename
-    deps.PRONUNCIATION_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     for attempt in range(len(RETRY_BACKOFF_SECONDS)):
         try:
             response = httpx.get(url, headers={"User-Agent": USER_AGENT}, follow_redirects=True, timeout=30)
@@ -186,40 +175,25 @@ def download_one(term: str, info: dict[str, Any]) -> tuple[str, str, str | None]
                 return term, f"http_{response.status_code}", None
             if len(response.content) < 1000:
                 return term, "file_too_small", None
-            temporary = dest.with_suffix(dest.suffix + ".tmp")
-            temporary.write_bytes(response.content)
-            temporary.replace(dest)
-            return term, "downloaded", filename
+            return term, "downloaded", response.content
         except httpx.HTTPError:
             time.sleep(RETRY_BACKOFF_SECONDS[attempt])
     return term, "download_failed", None
 
 
-def save_assets(records: list[tuple[str, dict[str, Any], str]]) -> int:
+def save_assets(records: list[tuple[str, dict[str, Any], bytes]]) -> int:
     if not records:
         return 0
-    conn = sqlite3.connect(deps.DB_PATH, timeout=30)
-    inserted = 0
-    try:
-        for term, info, filename in records:
-            source_url = info["page_url"]
-            audio_key = hashlib.sha256(f"{term}|wikimedia_commons|{source_url}".encode()).hexdigest()[:16]
-            cursor = conn.execute(
-                """INSERT OR IGNORE INTO pronunciation_audio_assets
-                   (id, normalized_text, text, provider, accent, speaker, phonetic,
-                    license_name, license_url, source_url, audio_key, format, file_path)
-                   VALUES (?, ?, ?, 'wikimedia_commons', ?, ?, NULL, ?, ?, ?, ?, ?, ?)""",
-                (
-                    str(uuid4()), term, term, info.get("accent") or "en", info.get("artist"),
-                    info.get("license_name"), info.get("license_url"), source_url,
-                    audio_key, Path(filename).suffix.lstrip("."), filename,
-                ),
-            )
-            inserted += cursor.rowcount
-        conn.commit()
-    finally:
-        conn.close()
-    return inserted
+    with deps.connect() as conn:
+        changes_before = conn.total_changes
+        for term, info, audio_bytes in records:
+            cache_recording(conn, term, PronunciationRecording(
+                provider="wikimedia_commons", audio_bytes=audio_bytes,
+                format=media_suffix(info["url"]).lstrip("."), accent=info.get("accent") or "en",
+                speaker=info.get("artist"), license_name=info.get("license_name"),
+                license_url=info.get("license_url"), source_url=info["page_url"],
+            ), deps.PRONUNCIATION_AUDIO_DIR)
+        return conn.total_changes - changes_before
 
 
 def main() -> int:
@@ -238,7 +212,7 @@ def main() -> int:
     audio_dir = deps.PRONUNCIATION_AUDIO_DIR
     with deps.connect() as conn:
         terms, _skipped = candidate_terms(conn, ("items",))
-        missing = missing_terms(conn, terms, audio_dir)
+        missing = missing_terms(conn, terms, audio_dir, provider="wikimedia_commons")
     if args.limit > 0:
         missing = missing[: args.limit]
 
@@ -278,19 +252,19 @@ def main() -> int:
             plan.append((term, info))
     print(f"[{now_str()}] resolved={len(plan)}/{len(matched)} terms, downloading…", flush=True)
 
-    pending: list[tuple[str, dict[str, Any], str]] = []
+    pending: list[tuple[str, dict[str, Any], bytes]] = []
     with ThreadPoolExecutor(max_workers=args.workers, thread_name_prefix="commons-audio") as pool:
         futures = {pool.submit(download_one, term, info): (term, info) for term, info in plan}
         for future in as_completed(futures):
-            term, info = futures[future]
+            term, info = futures.pop(future)
             try:
-                _, status, filename = future.result()
+                _, status, audio_bytes = future.result()
             except Exception as exc:  # noqa: BLE001 - per-term boundary
-                status, filename = type(exc).__name__, None
+                status, audio_bytes = type(exc).__name__, None
             with LOCK:
                 STATS["downloaded"] += 1
-                if status in {"downloaded", "cached"} and filename:
-                    pending.append((term, info, filename))
+                if status == "downloaded" and audio_bytes:
+                    pending.append((term, info, audio_bytes))
                 else:
                     STATS["failed"] += 1
                     print(f"[{now_str()}] download failed term={term!r} status={status}", flush=True)

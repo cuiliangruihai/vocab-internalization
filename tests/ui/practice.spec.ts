@@ -1,6 +1,8 @@
 import { test, expect, navigate, evidence } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+test.describe.configure({ mode: "parallel" });
+
 // A local tone exercises the real audio element without external pronunciation sources.
 function recording() {
   const rate = 8000, samples = rate;
@@ -47,7 +49,13 @@ test("拼写题保留中文提示但不显示提示标签", async ({ page, reque
   await enablePracticeModes(page, request);
   await page.goto("/");
   await expect(page.getByText("道练习提示，等你继续。", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /拼写练习/ }).click();
+  const spellingMode = page.getByRole("button", { name: /拼写练习/ });
+  await expect(spellingMode).toBeEnabled();
+  await spellingMode.click();
+  const answer = page.getByRole("textbox", { name: "请输入缺失的英文", exact: true });
+  await expect(answer).toHaveAttribute("autocapitalize", "none");
+  await expect(answer).toHaveAttribute("autocorrect", "off");
+  await expect(answer).toHaveAttribute("spellcheck", "false");
   await expect(page.getByRole("heading", { name: "她有能力解决复杂问题。", exact: true })).toBeVisible();
   await expect(page.locator(".spelling-prompt > span")).toHaveCount(0);
   await expect(page.getByText("例句翻译", { exact: true })).toHaveCount(0);
@@ -56,7 +64,9 @@ test("拼写题保留中文提示但不显示提示标签", async ({ page, reque
 test("听力题只保留小号播放键", async ({ page, request }) => {
   await enablePracticeModes(page, request);
   await page.goto("/");
-  await page.getByRole("button", { name: /听力练习/ }).click();
+  const listeningMode = page.getByRole("button", { name: /听力练习/ });
+  await expect(listeningMode).toBeEnabled();
+  await listeningMode.click();
   const player = page.locator(".practice-audio-row button");
   await expect(player).toHaveText("播放");
   await expect(player).toHaveClass(/px-3/);
@@ -87,11 +97,8 @@ test("听力题发音查询失败时展示错误并可重试", async ({ page, re
   await expect(player).toBeEnabled();
 });
 
-test("练习揭晓词卡时自动播放单词真人发音", async ({ page, request }) => {
-  const registration = await request.post("/api/auth/register", { data: { email: `word-audio-${Date.now()}@example.test`, password: "qa-only-password" } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("练习揭晓词卡时自动播放单词真人发音", async ({ page, request, learner }) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: { text: "autoplayword", item_type: "word", meaning_zh: "自动播放词义", priority: "recognize", practice_skills: ["reading"] } });
   expect(created.status()).toBe(201);
   await page.addInitScript(() => {
@@ -121,11 +128,8 @@ test("练习揭晓词卡时自动播放单词真人发音", async ({ page, reque
   expect(await page.evaluate(() => (window as typeof window & { __wordCardAudioPlays: string[] }).__wordCardAudioPlays[0])).toContain("word-card-pronunciation.mp3");
 });
 
-test("失败提交不推进，重试中重复按键只提交一次，正确后展示服务端分数", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: { email: `practice-${Date.now()}@example.test`, password: "qa-only-password" } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("失败提交不推进，重试中重复按键只提交一次，正确后展示服务端分数", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: { text: "alignment", item_type: "word", meaning_zh: "对齐", priority: "recognize", practice_skills: ["reading"] } });
   expect(created.status()).toBe(201);
   const item = await created.json();
@@ -172,11 +176,38 @@ test("失败提交不推进，重试中重复按键只提交一次，正确后�
   await evidence(page, info, "practice-complete");
 });
 
-test("错误答案展示词卡但不计入完成，正确重试才推进", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: { email: `retry-${Date.now()}@example.test`, password: "qa-only-password" } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("旧题缺少词卡快照时，快速作答复用题面正在读取的详情", async ({ page, request, learner }) => {
+  const { headers } = learner;
+  const created = await request.post("/api/items", { headers, data: {
+    text: "fallbackword", item_type: "word", meaning_zh: "回退", priority: "recognize", practice_skills: ["reading"],
+  } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  await page.route("**/api/practice/today**", async route => {
+    const response = await route.fetch();
+    const queue = await response.json();
+    for (const task of queue.tasks) delete task.word_card_item;
+    await route.fulfill({ response, json: queue });
+  });
+  let reads = 0;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/items/${id}`, async route => { reads++; await held; await route.continue(); });
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: /阅读练习/ }).click();
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await page.getByRole("button", { name: "回退", exact: true }).click();
+    await expect(page.locator(".practice-answer-option.is-correct")).toBeVisible();
+  } finally { release(); }
+  const card = page.getByRole("dialog", { name: "fallbackword单词卡", exact: true });
+  await expect(card.getByRole("progressbar", { name: "阅读识别", exact: true })).toHaveAttribute("aria-valuenow", "12");
+  expect(reads).toBe(1);
+  expect((await (await request.get(`/api/items/${id}`, { headers })).json()).skills.reading).toBe(12);
+});
+
+test("错误答案展示词卡但不计入完成，正确重试才推进", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: { text: "balance", item_type: "word", meaning_zh: "平衡", priority: "recognize", practice_skills: ["reading"] } });
   expect(created.status()).toBe(201);
   await page.goto("/"); await navigate(page, "学习项");

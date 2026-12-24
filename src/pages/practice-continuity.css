@@ -1,69 +1,382 @@
 /* The practice stage keeps a stable reading plane as the card and track hand off. */
-.studio-root .practice-continuity { max-width: 1190px; padding: 20px 40px 52px; margin: 0 auto; }
-.practice-continuity .practice-session-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 24px; font-size: 11px; }
-.practice-continuity .practice-session-header > span { color: #777; }
-.practice-continuity .practice-session-header button { border: 0 !important; background: transparent !important; box-shadow: none !important; font-weight: 400 !important; }
-.practice-continuity .practice-session-header i { font-style: normal; margin: 0 12px; color: #aaa; }
-.practice-continuity .practice-session-edition { font-size: 9px; letter-spacing: .12em; }
-:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-paper { position: relative; padding: 0 !important; border: 1px solid #b8b8b4 !important; background: #fff !important; box-shadow: 3px 3px 0 #f0f0ed, 4px 4px 0 #d7d7d3 !important; }
-.practice-continuity .practice-topline { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 48px; margin: 0 0 24px; }
-.practice-continuity .practice-topline-controls { display: flex; align-items: center; gap: 12px; }
-.practice-continuity .practice-small-label { color: #757575; font-size: 11px; font-weight: 400; line-height: 1.5; }
-.practice-continuity .practice-stage-layout, .practice-continuity .practice-completion-layout { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 46px; }
+.studio-root .practice-continuity {
+  max-width: 1190px;
+  padding: 18px 40px 44px;
+  margin: 0 auto;
+}
+.practice-continuity .practice-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 18px;
+  font-size: 12px;
+}
+.practice-continuity .practice-session-header > span {
+  color: var(--ed-muted, var(--studio-muted));
+}
+.practice-continuity .practice-session-header button {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-weight: 500 !important;
+  padding-inline: 4px;
+}
+.practice-continuity .practice-session-header i {
+  font-style: normal;
+  margin: 0 10px;
+  color: var(--ed-faint, var(--studio-line));
+}
+.practice-continuity .practice-session-edition {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-paper {
+  position: relative;
+  padding: 0 !important;
+  border: 1px solid var(--ed-rule) !important;
+  background: var(--ed-paper) !important;
+  box-shadow: var(--ed-paper-shadow) !important;
+}
+.practice-continuity .practice-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  margin: 0 0 20px;
+}
+.practice-continuity .practice-topline-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.practice-continuity .practice-small-label {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+.practice-continuity .practice-stage-layout,
+.practice-continuity .practice-completion-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 44px;
+}
 .practice-continuity .practice-task-column { min-width: 0; }
-.practice-continuity .practice-scene-content { min-height: 420px; }
-.practice-continuity .practice-prompt { font-family: Georgia, "Times New Roman", serif; font-size: clamp(48px, 5.7vw, 82px); line-height: 1.1; font-weight: 400; letter-spacing: -.045em; margin: 6px 0 22px; overflow-wrap: anywhere; }
-.practice-continuity .practice-prompt .pronunciation-word { font: inherit !important; font-weight: 400 !important; }
-.practice-continuity .practice-prompt .pronunciation-word:disabled { opacity: 1 !important; color: #202020 !important; }
-.practice-continuity .practice-word-phonetic { margin: -14px 0 4px; color: #757575; font-size: 12px; font-weight: 400; }
+.practice-continuity .practice-scene-content { min-height: 410px; }
+.practice-continuity .practice-prompt {
+  font-family: var(--studio-font-serif, Georgia, "Times New Roman", serif);
+  font-size: clamp(46px, 5.5vw, 78px);
+  line-height: 1.1;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  margin: 4px 0 18px;
+  overflow-wrap: anywhere;
+}
+.practice-continuity .practice-prompt .pronunciation-word {
+  font: inherit !important;
+  font-weight: 400 !important;
+}
+.practice-continuity .practice-prompt .pronunciation-word:disabled {
+  opacity: 1 !important;
+  color: var(--ed-ink, var(--studio-ink)) !important;
+}
+.practice-continuity .practice-word-phonetic {
+  margin: -12px 0 4px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 13px;
+  font-weight: 400;
+}
+.practice-continuity .practice-audio-meta {
+  margin: -6px 0 0;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
 .practice-continuity .studio-focus-stage { animation: none !important; }
-.practice-continuity .practice-options:not(.practice-options--gamepad) { gap: 0; border-top: 1px solid #202020; }
-:root .studio-root .practice-continuity .practice-answer-option { position: relative; border-width: 0 0 1px !important; border-color: #d2d2d2 !important; border-radius: 0 !important; min-height: 58px; padding: 14px 12px; background: #fff !important; box-shadow: none !important; font-weight: 400 !important; transition-property: background-color, border-color, transform; }
-:root .studio-root .practice-continuity .practice-answer-option:disabled { opacity: 1 !important; }
-:root .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) { background: #f4f4f2 !important; transform: translateX(3px); }
-:root .studio-root .practice-continuity .practice-answer-option.is-correct { background: #f0f0ed !important; border-bottom-color: #202020 !important; color: #202020 !important; }
-:root .studio-root .practice-continuity .practice-answer-option.is-incorrect { background: #fbf1ef !important; color: #8d4138 !important; }
-:root .studio-root .practice-continuity .practice-answer-option.is-muted { color: #888 !important; }
-.practice-continuity .practice-session-aside { border-left: 1px solid #d2d2d2; padding-left: 25px; }
-.practice-continuity .practice-session-score { display: flex; align-items: baseline; gap: 9px; font-size: 50px; font-weight: 400; line-height: 1.2; letter-spacing: -.05em; margin-top: 13px; font-variant-numeric: tabular-nums; }
-.practice-continuity .practice-session-score small { color: #888; font-size: 11px; letter-spacing: 0; }
-.practice-continuity .practice-aside-divider { margin: 30px 0 20px; height: 1px; background: #d2d2d2; }
-.practice-continuity .practice-attempts { font-size: 32px; font-weight: 400; margin-top: 12px; }
-.practice-continuity .practice-attempts small { font-size: 13px; color: #999; }
-.practice-continuity .practice-session-aside > p { margin-top: 35px; font-size: 13px; font-weight: 400; line-height: 1.8; }
-.practice-continuity .practice-completion-copy h1 { font-size: clamp(28px, 3.6vw, 48px); font-weight: 400; letter-spacing: -.05em; }
-.practice-continuity .practice-completion-art { height: clamp(96px, 13vw, 165px); display: flex; align-items: center; }
-.practice-continuity .studio-completion-type { justify-content: flex-start; font-size: clamp(50px, 8vw, 106px); }
-.practice-continuity .practice-completion-description { color: #777; font-size: 13px; line-height: 1.9; margin: 20px 0 28px; font-weight: 400; }
-.practice-continuity .practice-round-count { font-family: Georgia, serif; font-size: 76px; line-height: 1; margin-top: 28px; letter-spacing: -.055em; }
-.practice-continuity .practice-round-count > span { font-family: inherit; color: #999; font-size: 22px; letter-spacing: 0; }
-.practice-continuity .practice-empty-paper { padding: 45px !important; }
-.practice-continuity .practice-empty-paper h1 { font-size: 30px; font-weight: 400; margin: 22px 0; }
-.practice-continuity .practice-empty-paper p { color: #777; }
+.practice-continuity .practice-options:not(.practice-options--gamepad) {
+  gap: 0;
+  border-top: 1px solid var(--ed-rule-strong, var(--studio-line));
+}
+
+/* Editorial option styling scoped strictly so Neumorphic preserves raised rounded cards */
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  border-width: 0 0 1px !important;
+  border-color: var(--ed-rule) !important;
+  border-radius: 0 !important;
+  min-height: 56px;
+  padding: 13px 12px;
+  background: var(--ed-paper) !important;
+  box-shadow: none !important;
+  font-weight: 450 !important;
+  color: var(--ed-ink) !important;
+  transition-property: background-color, border-color, transform;
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option:disabled { opacity: 1 !important; }
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) {
+  background: var(--ed-paper-hover) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) {
+    transform: translateX(3px);
+  }
+}
+/* Exact RGB contract for tests/ui/practice.spec.ts (#f0f0ed / #202020) */
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option.is-correct {
+  background: #f0f0ed !important;
+  border-bottom-color: #202020 !important;
+  color: #202020 !important;
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option.is-incorrect {
+  background: var(--ed-error-wash) !important;
+  border-bottom-color: var(--ed-error-border) !important;
+  color: var(--ed-error-ink) !important;
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option.is-muted {
+  color: var(--ed-muted) !important;
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option kbd:not(.practice-gamepad-key) {
+  border: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--studio-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ed-muted);
+}
+:root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option.unknown-choice kbd:not(.practice-gamepad-key) {
+  background: transparent !important;
+}
+
+/* Speaking & Usage editorial refinements */
+.practice-continuity .practice-speaking-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--ed-rule, var(--studio-line));
+  border-radius: var(--studio-radius-card, 0px);
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  color: var(--ed-ink, var(--studio-ink));
+}
+.practice-continuity .practice-speaking-cue {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 13px;
+  font-weight: 450;
+}
+.practice-continuity .practice-speaking-answer {
+  padding: 14px 22px;
+  border: 1px solid var(--ed-rule-strong, var(--studio-line));
+  border-radius: var(--studio-radius-control, 0px);
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  font-family: var(--studio-font-serif, Georgia, serif);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--ed-ink, var(--studio-ink));
+}
+.practice-continuity .practice-usage-target {
+  padding: 13px 16px;
+  border: 1px solid var(--ed-rule, var(--studio-line));
+  border-left: 2px solid var(--ed-rule-strong, var(--studio-green));
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ed-ink, var(--studio-ink));
+}
+.practice-continuity .practice-usage-target span {
+  font-family: var(--studio-font-serif, Georgia, serif);
+  font-size: 16px;
+}
+.practice-continuity .practice-usage-ratings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.practice-continuity .practice-kbd {
+  border: 1px solid currentColor;
+  padding: 1px 6px;
+  font-family: var(--studio-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.practice-continuity .practice-session-aside {
+  border-left: 1px solid var(--ed-rule, var(--studio-line));
+  padding-left: 25px;
+}
+.practice-continuity .practice-session-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--studio-font-serif, Georgia, serif);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: -0.05em;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.practice-continuity .practice-session-score small {
+  font-family: var(--studio-font-sans, sans-serif);
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.practice-continuity .practice-aside-divider {
+  margin: 26px 0 18px;
+  height: 1px;
+  background: var(--ed-rule, var(--studio-line));
+}
+.practice-continuity .practice-attempts {
+  font-size: 30px;
+  font-weight: 400;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.practice-continuity .practice-attempts-mobile-label {
+  display: none;
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.practice-continuity .practice-attempts small {
+  font-size: 13px;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.practice-continuity .practice-session-aside > p {
+  margin-top: 30px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.8;
+  color: var(--ed-muted, var(--studio-muted));
+}
+.practice-continuity .practice-completion-copy h1 {
+  font-size: clamp(28px, 3.6vw, 46px);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+.practice-continuity .practice-completion-art {
+  height: clamp(96px, 13vw, 160px);
+  display: flex;
+  align-items: center;
+}
+.practice-continuity .studio-completion-type {
+  justify-content: flex-start;
+  font-size: clamp(50px, 8vw, 102px);
+}
+.practice-continuity .practice-completion-description {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 14px;
+  line-height: 1.85;
+  margin: 18px 0 26px;
+  font-weight: 400;
+}
+.practice-continuity .practice-round-count {
+  font-family: var(--studio-font-serif, Georgia, serif);
+  font-size: 74px;
+  line-height: 1;
+  margin-top: 24px;
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+.practice-continuity .practice-round-count > span {
+  font-family: inherit;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 22px;
+  letter-spacing: 0;
+}
+.practice-continuity .practice-empty-paper { padding: 44px !important; }
+.practice-continuity .practice-empty-paper h1 { font-size: 30px; font-weight: 400; margin: 20px 0; }
+.practice-continuity .practice-empty-paper p { color: var(--ed-muted, var(--studio-muted)); }
+
+/* Short desktop fit contract: 1224x660 & 1044x615 must keep frame + unknown button 100% in viewport */
 @media (min-width: 761px) and (max-height: 800px) {
- .studio-root .practice-continuity { padding: 8px 32px 12px; }
- .practice-continuity .practice-session-header { padding-bottom: 8px; }
- .practice-continuity .practice-topline { min-height: 36px; margin-bottom: 12px; }
- .practice-continuity .practice-scene-content { min-height: 0; }
- :root .studio-root .practice-continuity .practice-prompt { font-size: clamp(40px, 8vh, 64px); line-height: 1.05; margin: 4px 0 14px; }
- .practice-continuity .practice-task-content { gap: 8px; }
- :root .studio-root .practice-continuity .practice-answer-option { min-height: 44px; padding: 8px 12px; line-height: 1.25; }
- :root .studio-root .practice-continuity .practice-options--gamepad .practice-answer-option:hover:not(:disabled) { transform: none; }
+  .studio-root .practice-continuity { padding: 8px 32px 10px; }
+  .practice-continuity .practice-session-header { padding-bottom: 8px; }
+  .practice-continuity .practice-topline { min-height: 34px; margin-bottom: 10px; }
+  .practice-continuity .practice-scene-content { min-height: 0; }
+  :root .studio-root .practice-continuity .practice-prompt { font-size: clamp(38px, 7.6vh, 62px); line-height: 1.05; margin: 2px 0 12px; }
+  .practice-continuity .practice-task-content { gap: 8px; }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option { min-height: 44px; padding: 8px 12px; line-height: 1.25; }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-options--gamepad .practice-answer-option:hover:not(:disabled) { transform: none; }
 }
+
 @media (max-width: 760px) {
- .studio-root .practice-continuity { padding: 14px 18px 30px; }
- .practice-continuity .practice-stage-layout, .practice-continuity .practice-completion-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
- .practice-continuity .practice-session-aside { border: 0; border-top: 1px solid #d2d2d2; padding: 20px 0 0; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
- .practice-continuity .practice-session-score { font-size: 34px; margin: 0 auto 0 0; }
- .practice-continuity .practice-aside-divider, .practice-continuity .practice-session-aside > p, .practice-continuity .practice-session-aside > .practice-small-label:nth-of-type(2) { display: none; }
- .practice-continuity .practice-attempts { font-size: 25px; margin: 0; }
- .practice-continuity .practice-session-edition { display: none; }
- .practice-continuity .practice-topline { align-items: flex-start; gap: 10px; }
- .practice-continuity .practice-small-label { font-size: 10px; }
- .practice-continuity .practice-prompt { font-size: clamp(38px, 12vw, 66px); }
- .practice-continuity .practice-topline-controls { flex-wrap: wrap; justify-content: flex-end; }
- .practice-continuity .practice-scene-content { min-height: 350px; }
+  .studio-root .practice-continuity { padding: 12px 10px 28px; }
+  .practice-continuity .practice-session-header { padding-bottom: 12px; }
+  .practice-continuity .practice-stage-layout,
+  .practice-continuity .practice-completion-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .practice-continuity .practice-session-aside {
+    border: 0;
+    border-top: 1px solid var(--ed-rule, var(--studio-line));
+    padding: 14px 0 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+  .practice-continuity .practice-session-score { font-size: 28px; gap: 5px; margin: 0 auto 0 0; }
+  .practice-continuity .practice-aside-divider,
+  .practice-continuity .practice-session-aside > p,
+  .practice-continuity .practice-session-aside > .practice-small-label:nth-of-type(2) { display: none; }
+  .practice-continuity .practice-attempts { font-size: 20px; margin: 0; display: inline-flex; align-items: baseline; gap: 3px; }
+  .practice-continuity .practice-attempts-mobile-label { display: inline; margin-right: 3px; }
+  .practice-continuity .practice-session-edition { display: none; }
+  .practice-continuity .practice-topline {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 36px;
+    margin-bottom: 14px;
+  }
+  .practice-continuity .practice-topline > .practice-topline-controls {
+    width: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  .practice-continuity .practice-topline .ui-button {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .practice-continuity .practice-small-label { font-size: 11px; min-width: 0; }
+  .practice-continuity .practice-prompt { font-size: clamp(30px, 9.5vw, 52px); margin: 4px 0 12px; }
+  .practice-continuity .practice-scene-content { min-height: 300px; }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option {
+    min-height: 48px;
+    padding: 11px 10px;
+  }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) {
+    transform: none;
+  }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option kbd:not(.practice-gamepad-key) {
+    font-size: 10px;
+    white-space: nowrap;
+  }
 }
+
+@media (max-width: 420px) {
+  .practice-continuity .practice-usage-ratings {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  .studio-root .practice-continuity { padding: 10px 8px 24px; }
+  .practice-continuity .practice-topline .ui-button { padding: 4px 8px; font-size: 11px; }
+  .practice-continuity .practice-session-score { font-size: 24px; }
+  .practice-continuity .practice-attempts { font-size: 18px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
- :root .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) { transform: none; }
+  :root:not([data-theme="neumorphic"]) .studio-root .practice-continuity .practice-answer-option:hover:not(:disabled) { transform: none; }
 }

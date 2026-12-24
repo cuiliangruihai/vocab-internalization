@@ -1,0 +1,441 @@
+/* Decks workbench — Editorial Paper & Ink + Neumorphic token-driven */
+
+.decks-page {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 24px clamp(16px, 3vw, 32px) 64px;
+  color: var(--ed-ink, var(--studio-ink));
+}
+
+.decks-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--ed-rule-strong, var(--studio-line));
+}
+
+.decks-header-copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.decks-eyebrow {
+  margin: 0 0 6px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.decks-header h1 {
+  margin: 0;
+  color: var(--ed-ink, var(--studio-ink));
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.decks-subtitle {
+  margin: 8px 0 0;
+  max-width: 58ch;
+  color: var(--ed-ink-secondary, var(--studio-muted));
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.decks-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.decks-count-badge {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Workbench container */
+.decks-workbench-panel {
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-card);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-card);
+  padding: 20px;
+}
+
+.decks-workbench-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+}
+
+.decks-panel-eyebrow {
+  margin: 0 0 4px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.decks-workbench-bar h2 {
+  margin: 0;
+  color: var(--ed-ink, var(--studio-ink));
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.decks-workbench-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+}
+
+.decks-clear-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  color: var(--ed-ink, var(--studio-ink));
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+/* Clean hairline canvas (replacing busy grid lines in Editorial) */
+.decks-page .deck-graph-stage {
+  background: var(--ed-paper-tinted, var(--studio-soft-surface));
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-card);
+  padding: 18px;
+}
+
+.decks-page .deck-path-canvas {
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  min-height: 280px;
+  padding: 18px;
+  gap: 18px;
+}
+
+.decks-page .deck-floating-decks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(192px, 1fr));
+  gap: 12px;
+  min-height: auto;
+  padding: 0;
+}
+
+.decks-page .deck-loose-node {
+  flex: none;
+  min-height: 0;
+}
+
+/* Crisp hairline deck card with left accent bar — prevents mid-word wrapping */
+.decks-page .deck-expression-leaf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 184px;
+  min-height: 86px;
+  padding: 12px 14px 12px 15px;
+  border: 1px solid var(--studio-line);
+  border-left-width: 3px;
+  border-radius: var(--studio-radius-control);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-subtle);
+  cursor: grab;
+}
+
+.decks-page .deck-expression-leaf:active {
+  cursor: grabbing;
+}
+
+.decks-page .deck-expression-leaf.is-dragging,
+.decks-page .deck-tree-union.is-dragging,
+.decks-page .deck-tree-intersection.is-dragging {
+  opacity: 0.48;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .decks-page .deck-expression-leaf:hover {
+    border-color: var(--ed-ink-secondary, var(--studio-green));
+    background: var(--ed-paper-hover, var(--studio-soft-surface));
+  }
+}
+
+.deck-card-accent--teal { border-left-color: var(--studio-success) !important; }
+.deck-card-accent--gold { border-left-color: var(--studio-warning) !important; }
+.deck-card-accent--coral { border-left-color: var(--studio-danger) !important; }
+.deck-card-accent--blue { border-left-color: var(--studio-purple) !important; }
+
+.deck-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-card-title {
+  color: var(--ed-ink, var(--studio-ink));
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.deck-card-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ed-muted, var(--studio-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-card-count {
+  color: var(--ed-ink-secondary, var(--studio-ink));
+  font-weight: 550;
+}
+
+.deck-card-kind {
+  font-size: 11px;
+}
+
+.deck-card-icon-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  background: var(--studio-surface);
+  color: var(--ed-ink-secondary, var(--studio-muted));
+  cursor: pointer;
+}
+
+.deck-card-icon-btn:hover {
+  border-color: var(--ed-ink, var(--studio-ink));
+  color: var(--ed-ink, var(--studio-ink));
+}
+
+.deck-card-icon-btn--delete {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: var(--ed-error-ink, var(--studio-danger));
+}
+
+.deck-card-icon-btn--delete:hover {
+  border-color: var(--ed-error-border, var(--studio-danger));
+  background: var(--ed-error-wash, var(--studio-danger-soft));
+  color: var(--ed-error-ink, var(--studio-danger));
+}
+
+.decks-page .deck-seed-target {
+  min-height: 92px;
+  border: 1px dashed var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  padding: 18px;
+  font-size: 13px;
+}
+
+.decks-page .deck-tree-union .deck-expression-leaf,
+.decks-page .deck-tree-intersection .deck-expression-leaf {
+  width: 210px;
+}
+
+/* Mobile card accents & 40px action ergonomics */
+.studio-deck-mobile-card {
+  border-left-width: 3px;
+}
+
+/* Accessible modals */
+.decks-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(32 32 32 / 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.decks-modal {
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--ed-rule-strong, var(--studio-line));
+  border-radius: var(--studio-radius-card);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-elevated);
+  padding: 22px 24px;
+}
+
+.decks-modal--sm { max-width: 440px; }
+.decks-modal--lg { max-width: 520px; }
+
+.decks-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--studio-line);
+}
+
+.decks-modal-header h2 {
+  margin: 4px 0 0;
+  color: var(--ed-ink, var(--studio-ink));
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.decks-modal-eyebrow-danger {
+  color: var(--ed-error-ink, var(--studio-danger)) !important;
+}
+
+.decks-modal-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  background: var(--studio-surface);
+  color: var(--ed-ink, var(--studio-ink));
+  cursor: pointer;
+}
+
+.decks-modal-close:hover:not(:disabled) {
+  background: var(--ed-paper-hover, var(--studio-soft-surface));
+  border-color: var(--ed-ink, var(--studio-ink));
+}
+
+.decks-modal-copy {
+  margin: 0;
+  color: var(--ed-ink-secondary, var(--studio-muted));
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.decks-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.decks-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decks-field > span,
+.decks-color-fieldset > legend {
+  color: var(--ed-muted, var(--studio-muted));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.decks-color-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.decks-color-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.decks-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius-control);
+  background: var(--studio-surface);
+  color: var(--ed-ink-secondary, var(--studio-ink));
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.decks-color-chip.is-selected {
+  border-color: var(--ed-rule-strong, var(--studio-green));
+  background: var(--ed-paper-tinted, var(--studio-soft-green));
+  color: var(--ed-ink, var(--studio-ink));
+}
+
+.decks-color-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--studio-radius-pill);
+}
+
+.decks-color-chip--teal .decks-color-swatch { background: var(--studio-success); }
+.decks-color-chip--gold .decks-color-swatch { background: var(--studio-warning); }
+.decks-color-chip--coral .decks-color-swatch { background: var(--studio-danger); }
+.decks-color-chip--blue .decks-color-swatch { background: var(--studio-purple); }
+
+.decks-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 760px) {
+  .decks-page {
+    padding: 20px 14px 88px;
+  }
+
+  .decks-header {
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+  }
+
+  .decks-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .decks-modal {
+    padding: 18px;
+  }
+}

@@ -1,21 +1,19 @@
+import { learnerStorage } from "../lib/hostedMode";
 import { useEffect, useState } from "react";
 import {
   ArrowDown,
-  ArrowRight,
   ArrowUpRight,
   BookOpen,
   ChevronDown,
   Layers3,
   Undo2,
 } from "lucide-react";
-import { UiButton } from "../components/primitives";
 import { skillLabels } from "../constants";
 import { LearningTabs } from "../components/LearningWorkbench";
 import "./learning-workbench.css";
 import "./learning-continuity.css";
 import { request } from "../api/client";
 import {
-  BackButton,
   DailyPracticeChart,
   Heatmap,
   StatsPanel,
@@ -98,7 +96,7 @@ function isPersistedDeckTree(value: unknown): value is PersistedDeckTree {
 function readPersistedDeckTree(): PersistedDeckTree | null {
   try {
     const value: unknown = JSON.parse(
-      window.localStorage.getItem(DECK_LAYOUT_STORAGE_KEY) || "null",
+      learnerStorage.getItem(DECK_LAYOUT_STORAGE_KEY) || "null",
     );
     return isPersistedDeckTree(value) ? value : null;
   } catch {
@@ -108,12 +106,12 @@ function readPersistedDeckTree(): PersistedDeckTree | null {
 
 function storedWordBookId() {
   return (
-    window.localStorage.getItem(WORD_BOOK_STORAGE_KEY) || DEFAULT_WORD_BOOK_ID
+    learnerStorage.getItem(WORD_BOOK_STORAGE_KEY) || DEFAULT_WORD_BOOK_ID
   );
 }
 
 function storedProgressCollectionId() {
-  const selected = window.localStorage.getItem(PROGRESS_COLLECTION_STORAGE_KEY);
+  const selected = learnerStorage.getItem(PROGRESS_COLLECTION_STORAGE_KEY);
   if (selected?.startsWith("book:") || selected?.startsWith("set:")) {
     return selected;
   }
@@ -397,26 +395,35 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
 
   if (!stats) {
     return (
-      <section className="page narrow">
-        <BackButton onClick={() => setView({ name: "dashboard" })} />
-        <div className="empty">
-          {loadError ? (
-            <div className="flex flex-col items-center gap-3">
-              <p>{loadError}</p>
-              <UiButton
-                variant="outline"
-                onClick={() => {
-                  setLoadError("");
-                  setRetryToken((value) => value + 1);
-                }}
-              >
-                重试
-              </UiButton>
-            </div>
-          ) : (
-            "数据加载中..."
-          )}
-        </div>
+      <section className="lp-page studio-stats-page learning-continuity">
+        <header className="lp-page-heading">
+          <div>
+            <p className="lp-eyebrow">
+              LEARNING IN NUMBERS <span>02</span>
+            </p>
+            <h1 aria-label="学习进度">看得见的<em>积累。</em></h1>
+          </div>
+          <span className="lp-heading-note">按词表与能力查看</span>
+        </header>
+        {loadError ? (
+          <div className="lp-load-error" role="alert">
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="lp-button"
+              onClick={() => {
+                setLoadError("");
+                setRetryToken((value) => value + 1);
+              }}
+            >
+              重试
+            </button>
+          </div>
+        ) : (
+          <p className="lp-empty" role="status">
+            数据加载中…
+          </p>
+        )}
       </section>
     );
   }
@@ -449,9 +456,9 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
     const storedId = collectionId.startsWith("set:")
       ? collectionId
       : `book:${collectionId}`;
-    window.localStorage.setItem(PROGRESS_COLLECTION_STORAGE_KEY, storedId);
+    learnerStorage.setItem(PROGRESS_COLLECTION_STORAGE_KEY, storedId);
     if (!collectionId.startsWith("set:")) {
-      window.localStorage.setItem(
+      learnerStorage.setItem(
         WORD_BOOK_STORAGE_KEY,
         collectionId,
       );
@@ -823,14 +830,12 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
                     ).toLocaleString()}{" "}
                     / {composition.preview.entry_count.toLocaleString()} 个词
                   </p>
-                  <div className="border-t border-ui-black/10 pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="font-black">共同词审查</span>
-                      <UiButton
-                        size="sm"
-                        variant={
-                          compositionReviewStarted ? "outline" : "secondary"
-                        }
+                  <div className="lp-common-review">
+                    <div className="lp-common-review-head">
+                      <strong>共同词审查</strong>
+                      <button
+                        type="button"
+                        className="lp-button"
                         onClick={() => {
                           void startCompositionReview();
                         }}
@@ -840,59 +845,50 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
                         }
                       >
                         {compositionReviewLoading
-                          ? "加载中..."
+                          ? "加载中…"
                           : compositionReviewStarted
                             ? "重新开始"
                             : "开始审查"}
-                      </UiButton>
+                      </button>
                     </div>
                     {compositionReviewStarted && (
                       <>
-                        <p
-                          className="mt-3 text-sm font-bold text-ui-black/60"
-                          aria-live="polite"
-                        >
+                        <p className="lp-common-review-status" aria-live="polite">
                           {compositionReviewLoading
-                            ? "正在准备下一批..."
+                            ? "正在准备下一批…"
                             : compositionReviewWords.length
                               ? `本批剩余 ${compositionReviewWords.length} 个${compositionReviewRemaining ? ` · 还有 ${compositionReviewRemaining} 个待审查` : ""}`
                               : "审查完成，当前没有待审查词"}
                         </p>
                         {compositionReviewWords.length > 0 && (
-                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <div className="lp-common-review-grid">
                             {compositionReviewWords.map((word) => (
-                              <div
-                                key={word.text}
-                                className="flex flex-wrap items-center justify-between gap-3 border border-ui-black/15 bg-ui-cream/60 p-3"
-                              >
-                                <div className="min-w-0">
-                                  <strong className="font-black">
-                                    {word.text}
-                                  </strong>
-                                  <p className="text-sm text-ui-black/60">
-                                    {word.meaning_zh || "释义暂不可用"}
-                                  </p>
+                              <div key={word.text} className="lp-common-review-card">
+                                <div className="lp-common-review-word">
+                                  <strong lang="en">{word.text}</strong>
+                                  <p>{word.meaning_zh || "释义暂不可用"}</p>
                                 </div>
-                                <div className="flex shrink-0 flex-wrap gap-1.5">
-                                  <UiButton
-                                    size="sm"
+                                <div className="lp-common-review-actions">
+                                  <button
+                                    type="button"
+                                    className="lp-button lp-button--primary lp-button--sm"
                                     onClick={() => {
                                       void answerCompositionReview(word, true);
                                     }}
                                     disabled={compositionReviewing !== null}
                                   >
                                     我认识
-                                  </UiButton>
-                                  <UiButton
-                                    size="sm"
-                                    variant="outline"
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lp-button lp-button--sm"
                                     onClick={() => {
                                       void answerCompositionReview(word, false);
                                     }}
                                     disabled={compositionReviewing !== null}
                                   >
                                     跳过
-                                  </UiButton>
+                                  </button>
                                 </div>
                               </div>
                             ))}
@@ -901,34 +897,27 @@ export function StatsBoard({ setView }: { setView: (view: View) => void }) {
                       </>
                     )}
                     {compositionReviewMessage && (
-                      <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <p
-                          className="text-sm font-bold text-ui-accent"
-                          role="status"
-                          aria-live="polite"
-                        >
+                      <div className="lp-common-review-feedback">
+                        <p role="status" aria-live="polite">
                           {compositionReviewMessage}
                         </p>
                         {compositionReviewUndo && (
-                          <UiButton
-                            variant="outline"
-                            size="sm"
+                          <button
+                            type="button"
+                            className="lp-button lp-button--sm"
                             onClick={() => {
                               void undoCompositionReview();
                             }}
                             disabled={compositionReviewing !== null}
                           >
-                            <Undo2 size={15} />
+                            <Undo2 size={14} aria-hidden="true" />
                             撤销
-                          </UiButton>
+                          </button>
                         )}
                       </div>
                     )}
                     {compositionReviewError && (
-                      <p
-                        className="mt-3 text-sm font-bold text-rose-700"
-                        role="alert"
-                      >
+                      <p className="lp-panel-error" role="alert">
                         {compositionReviewError}
                       </p>
                     )}

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "fastapi",
+    "version": "0.116.2",
+    "file": "fastapi-0.116.2-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/32/e4/c543271a8018874b7f682bf6156863c416e1334b8ed3e51a69495c5d4360/fastapi-0.116.2-py3-none-any.whl",
+    "sha256": "c3a7a8fb830b05f7e087d920e0d786ca1fc9892eb4e9a84b227be4c1bc7569db"
+  },
+  {
+    "name": "starlette",
+    "version": "0.48.0",
+    "file": "starlette-0.48.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/be/72/2db2f49247d0a18b4f1bb9a5a39a0162869acf235f3a96418363947b3d46/starlette-0.48.0-py3-none-any.whl",
+    "sha256": "0764ca97b097582558ecb498132ed0c7d942f233f365b86ba37770e026510659"
+  },
+  {
+    "name": "python-multipart",
+    "version": "0.0.26",
+    "file": "python_multipart-0.0.26-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/9a/22/f1925cdda983ab66fc8ec6ec8014b959262747e58bdca26a4e3d1da29d56/python_multipart-0.0.26-py3-none-any.whl",
+    "sha256": "c0b169f8c4484c13b0dcf2ef0ec3a4adb255c4b7d18d8e420477d2b1dd03f185"
+  }
+]

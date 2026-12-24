@@ -31,24 +31,20 @@ test("今日计划数值标记为零时隐藏标签，为一时显示标签", as
   await expect(reviewItems.locator("p").first()).toContainText("逾期补入");
 });
 
-test("新学编辑失败保留选择，重试保存并重新载入后仍是已选条目", async ({ page, request }, info) => {
-  const registered = await request.post("/api/auth/register", {
-    data: { email: `plan-editor-${Date.now()}@example.com`, password: "password123" },
-  });
-  const headers = { Authorization: `Bearer ${(await registered.json()).access_token}` };
+test("新学编辑失败保留选择，重试保存并重新载入后仍是已选条目", async ({ page, request, learner }, info) => {
+  const { headers } = learner;
   await request.post("/api/learning/batch", { headers, data: { items: [
     { text: "editor-one", meaning_zh: "第一项" },
     { text: "editor-two", meaning_zh: "第二项" },
   ] } });
   await request.put("/api/learning/settings", { headers, data: { daily_new_limit: 1 } });
   let rejectSave = true;
-  await page.route("**/api/**", async route => {
-    if (route.request().method() === "PUT" && new URL(route.request().url()).pathname === "/api/learning/plan" && rejectSave) {
+  await page.route("**/api/learning/plan", async route => {
+    if (route.request().method() === "PUT" && rejectSave) {
       await route.fulfill({ status: 503, json: { detail: "暂时无法保存计划" } });
       return;
     }
-    const response = await route.fetch({ headers: { ...route.request().headers(), ...headers } });
-    await route.fulfill({ response });
+    await route.continue();
   });
   await page.goto("/");
   await navigate(page, "学习计划");
@@ -74,9 +70,10 @@ test("新学编辑失败保留选择，重试保存并重新载入后仍是已�
   await evidence(page, info, "learning-plan-editor-saved");
 });
 
-test("关闭设置后迟到的排序请求错误不会显示在批量添加弹窗", async ({ page, request }) => {
+test("关闭设置后迟到的排序请求错误不会显示在批量添加弹窗", async ({ page, request, learner }) => {
+  const { headers } = learner;
   const name = `弹窗请求验收-${Date.now()}`;
-  const created = await request.post("/api/learning/sets", { data: { name, entries: [{ text: "dialog-request-word", meaning_zh: "请求隔离" }] } });
+  const created = await request.post("/api/learning/sets", { headers, data: { name, entries: [{ text: "dialog-request-word", meaning_zh: "请求隔离" }] } });
   const setId = (await created.json()).id as string;
   let release = () => {};
   const gate = new Promise<void>(resolve => { release = resolve; });

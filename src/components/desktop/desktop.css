@@ -1,21 +1,103 @@
-.desktop-dialog { width: min(560px, calc(100vw - 48px)); border: 1px solid var(--studio-line, #d5d7ce); border-radius: 12px; padding: 28px; color: var(--studio-ink, #202820); background: var(--studio-paper, #fff); box-shadow: 0 20px 80px #0003; }
-.desktop-dialog::backdrop { background: #18231b66; }
-.desktop-dialog h2, .desktop-settings h2 { margin: 0 0 12px; font-size: 22px; font-weight: 700; }
-.desktop-dialog p, .desktop-settings p { margin: 10px 0; line-height: 1.6; }
-.desktop-dialog > small { display: block; margin-top: 16px; }
-.desktop-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 10px; }
-.desktop-error { color: var(--studio-danger, #a13f30); overflow-wrap: anywhere; }
-.desktop-settings h3 { font-size: 17px; font-weight: 700; }
-.desktop-settings h3 small, .desktop-online-label { margin-left: 8px; font-size: 11px; font-weight: 500; opacity: .8; }
-.desktop-update, .desktop-services { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--studio-line, #d5d7ce); }
+.desktop-dialog {
+  width: min(560px, calc(100vw - 48px));
+  border: 1px solid var(--studio-ink);
+  border-radius: var(--studio-radius-card);
+  padding: 28px;
+  color: var(--studio-ink);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-elevated);
+}
+
+.desktop-dialog::backdrop {
+  background: rgb(32 32 32 / 0.35);
+}
+
+.desktop-dialog h2,
+.desktop-settings h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.desktop-dialog p,
+.desktop-settings p {
+  margin: 10px 0;
+  line-height: 1.6;
+  color: var(--ed-ink-secondary, var(--studio-ink));
+}
+
+.desktop-dialog > small {
+  display: block;
+  margin-top: 16px;
+  color: var(--studio-muted);
+}
+
+.desktop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0 10px;
+}
+
+.desktop-error {
+  color: var(--studio-danger);
+  overflow-wrap: anywhere;
+}
+
+.desktop-settings h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.desktop-settings h3 small,
+.desktop-online-label {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--studio-muted);
+}
+
+.desktop-update,
+.desktop-services {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--studio-line);
+}
+
 .desktop-services dl { margin: 12px 0; }
-.desktop-services dl > div { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: 12px; padding: 10px 0; }
-.desktop-services dt { font-weight: 600; }
-.desktop-services dd { margin: 0; line-height: 1.5; }
-.desktop-network { position: relative; font-size: 12px; }
+.desktop-services dl > div {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ed-rule-subtle, var(--studio-line));
+}
+.desktop-services dl > div:last-child { border-bottom: 0; }
+.desktop-services dt { font-weight: 600; color: var(--studio-ink); }
+.desktop-services dd { margin: 0; line-height: 1.5; color: var(--studio-muted); }
+
+.desktop-network { position: relative; font-size: 12px; color: var(--studio-muted); }
 .desktop-network > summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
 .desktop-network > summary::-webkit-details-marker { display: none; }
-.desktop-network-popover { position: absolute; right: 0; top: calc(100% + 14px); width: 340px; max-width: 80vw; padding: 20px; z-index: 50; background: var(--studio-paper, #fff); border: 1px solid var(--studio-line, #d5d7ce); border-radius: 8px; box-shadow: 0 12px 40px #0002; }
+
+.desktop-network-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  width: 340px;
+  max-width: 80vw;
+  padding: 20px;
+  z-index: 50;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-ink);
+  border-radius: var(--studio-radius-card);
+  box-shadow: var(--studio-shadow-elevated);
+}
+
 .desktop-network-popover p { margin-top: 12px; line-height: 1.5; }
-.desktop-network-popover b, .desktop-network-popover span { display: block; }
-@media (max-width: 618px) { .desktop-services dl > div { grid-template-columns: 1fr; gap: 4px; } }
+.desktop-network-popover b,
+.desktop-network-popover span { display: block; }
+
+@media (max-width: 618px) {
+  .desktop-services dl > div { grid-template-columns: 1fr; gap: 4px; }
+}

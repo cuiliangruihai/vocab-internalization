@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from api.services import study_calendar
 from api import deps
-from api.services import learning_progress
 from api.services.learning_unit_selection import LearningUnitSelection
 from api.services.study_calendar import study_day, study_day_start
 from api.tests.helpers import fresh_app
@@ -134,7 +134,7 @@ def test_frozen_clock_does_not_make_future_review_abilities_due(tmp_path, monkey
     assert created.status_code == 201
     item_id = created.json()["id"]
     operation_time = datetime(2026, 10, 17, 6, 0, tzinfo=timezone.utc)
-    monkeypatch.setattr(learning_progress, "current_time", lambda now=None: operation_time)
+    monkeypatch.setattr(study_calendar, "utc_now", lambda now=None: operation_time)
 
     def timestamp(value):
         return value.isoformat() if timestamp_format == "iso" else value.strftime("%Y-%m-%d %H:%M:%S")

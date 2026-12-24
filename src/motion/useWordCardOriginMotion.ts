@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { animate as animateValue, motionValue, type AnimationPlaybackControls } from "framer-motion";
 import { motionTokens } from "./tokens";
-import { motionCssEasing, motionPresets, type WordCardMotionPhase } from "./presets";
+import { motionCssEasing, type WordCardMotionPhase, type WordCardMotionPreset } from "./presets";
 import "./word-card-origin.css";
 
 type TextTrack = {
@@ -13,6 +13,7 @@ type WordCardMotionOptions = {
   dialogRef: RefObject<HTMLDivElement | null>;
   source?: HTMLElement | null;
   meaningSource?: HTMLElement | null;
+  timing: WordCardMotionPreset;
   closing: boolean;
   reduce: boolean;
   onClosed: () => void;
@@ -21,7 +22,7 @@ type WordCardMotionOptions = {
 
 // Text follows its own geometry, so the expanding surface never stretches the sentence around it.
 // This hook owns the dialog animation, including cards without a measurable text origin.
-export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, onClosed, meaningSource,
+export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, onClosed, meaningSource, timing,
   onPhaseChange }: WordCardMotionOptions) {
   const playClose = useRef<(() => void) | null>(null);
   const callbacks = useRef({ onClosed, onPhaseChange });
@@ -92,11 +93,11 @@ export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, on
         callbacks.current.onPhaseChange(exiting ? "closing" : "opening");
         if (exiting) returningTimer = setTimeout(() => {
           if (!disposed) callbacks.current.onPhaseChange("returning");
-        }, motionPresets.wordCard.handoff);
+        }, timing.handoff);
         animation = dialog!.animate([
           { opacity: exiting ? opacity : 0, transform: exiting ? transform : `translateY(${motionTokens.distance.panel}px) scale(.985)` },
           { opacity: exiting ? 0 : 1, transform: exiting ? `translateY(${motionTokens.distance.panel}px) scale(.985)` : "none" },
-        ], { duration: exiting ? motionPresets.wordCard.closeDuration : motionPresets.wordCard.fallbackDuration,
+        ], { duration: exiting ? timing.closeDuration : timing.fallbackDuration,
           easing: motionCssEasing(motionTokens.easing.out), fill: "both" });
         void animation.finished.then(() => {
           if (disposed) return;
@@ -205,16 +206,16 @@ export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, on
       callbacks.current.onPhaseChange(close ? "closing" : "opening");
       if (close) returningTimer = setTimeout(() => {
         if (!disposed && operation === revision) callbacks.current.onPhaseChange("returning");
-      }, motionPresets.wordCard.handoff);
-      const duration = close ? motionPresets.wordCard.closeDuration : motionPresets.wordCard.openDuration;
+      }, timing.handoff);
+      const duration = close ? timing.closeDuration : timing.openDuration;
       controls = [surfaceProgress, ...textProgress].map((progress, index) => animateValue(progress, close ? 0 : 1, {
         type: "spring", duration: duration / 1000, bounce: 0, velocity: velocities[index],
-        delay: close ? 0 : (index === 1 ? 0 : motionPresets.wordCard.follow) / 1000,
+        delay: close ? 0 : (index === 1 ? 0 : timing.follow) / 1000,
       }));
       animations = content.map((element, index) => element.animate([
         { opacity: close ? contentOpacity[index] : 0 }, { opacity: close ? 0 : 1 },
-      ], { duration: motionPresets.wordCard.contentDuration, delay: close ? 0 : motionPresets.wordCard.contentDelay,
-        easing: motionCssEasing(motionPresets.wordCard.contentEase), fill: "both" }));
+      ], { duration: timing.contentDuration, delay: close ? 0 : timing.contentDelay,
+        easing: motionCssEasing(timing.contentEase), fill: "both" }));
       if (!close) void Promise.all(animations.map(animation => animation.finished)).then(() => {
         if (!disposed && operation === revision && !opened) callbacks.current.onPhaseChange("readable");
       }).catch(() => {});
@@ -256,11 +257,11 @@ export function useWordCardOriginMotion({ dialogRef, source, closing, reduce, on
       delete dialog.dataset.originMotion;
       playClose.current = null;
     };
-  }, [dialogRef, source, meaningSource, reduce]);
+  }, [dialogRef, source, meaningSource, reduce, timing]);
 
   useLayoutEffect(() => {
     if (!closing) return;
     if (playClose.current) playClose.current();
     else finishClose();
-  }, [closing, source, meaningSource, reduce]);
+  }, [closing, source, meaningSource, reduce, timing]);
 }

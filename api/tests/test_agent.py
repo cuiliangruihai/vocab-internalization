@@ -199,3 +199,78 @@ def test_agent_ignores_long_non_dictionary_text(tmp_path, monkeypatch):
     assert result["existing_items"] == []
     assert "没有识别到明确" in result["reply"]
     assert client.get("/api/items").json()["items"] == []
+
+
+def test_agent_key_acquire_respects_caller_timeout_and_fails_fast_when_all_keys_cooling_down(monkeypatch):
+    import time
+    from api.services import agent as agent_service
+
+    monkeypatch.setenv("SENSENOVA_AGENT_ENABLED", "true")
+    monkeypatch.setenv("SENSENOVA_API_KEYS", "key-one,key-two")
+    monkeypatch.delenv("SENSENOVA_API_KEY", raising=False)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_STATES", {
+        "key-one": {"in_flight": 0, "cooldown_until": time.monotonic() + 30.0, "failures": 1},
+        "key-two": {"in_flight": 0, "cooldown_until": time.monotonic() + 30.0, "failures": 1},
+    })
+
+    calls = []
+    monkeypatch.setattr(agent_service.httpx, "post", lambda *a, **kw: calls.append(a))
+
+    t0 = time.monotonic()
+    result, provider = agent_service._sensenova_post(
+        {"model": "m", "messages": []},
+        lambda: None,
+        timeout=5.0,
+        parse_response=lambda data: data,
+    )
+    elapsed = time.monotonic() - t0
+    assert result is None and provider == "busy"
+    assert elapsed < 0.2
+    assert calls == []
+
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_STATES", {
+        "key-one": {"in_flight": 1, "cooldown_until": 0.0, "failures": 0},
+        "key-two": {"in_flight": 1, "cooldown_until": 0.0, "failures": 0},
+    })
+    t0 = time.monotonic()
+    result, provider = agent_service._sensenova_post(
+        {"model": "m", "messages": []},
+        lambda: None,
+        timeout=0.25,
+        parse_response=lambda data: data,
+    )
+    elapsed = time.monotonic() - t0
+    assert result is None and provider == "busy"
+    assert 0.2 <= elapsed < 0.6
+    assert calls == []
+
+
+def test_sensenova_inflection_disables_reasoning_and_caps_total_budget(monkeypatch):
+    import time
+    import httpx
+    from api.services import agent as agent_service
+
+    monkeypatch.setenv("SENSENOVA_AGENT_ENABLED", "true")
+    monkeypatch.setenv("SENSENOVA_API_KEYS", "key-one,key-two")
+    monkeypatch.delenv("SENSENOVA_API_KEY", raising=False)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_CURSOR", 0)
+    monkeypatch.setattr(agent_service, "_AGENT_KEY_STATES", {})
+    monkeypatch.setattr(agent_service, "INFLECTION_TIMEOUT_SECONDS", 0.3)
+
+    captured = []
+
+    def slow_timeout(*_args, **kwargs):
+        captured.append(kwargs)
+        time.sleep(kwargs["timeout"])
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(agent_service.httpx, "post", slow_timeout)
+
+    t0 = time.monotonic()
+    result = agent_service.sensenova_inflection("crucial", "", "关键的", [], lambda: None)
+    elapsed = time.monotonic() - t0
+
+    assert result is None
+    assert len(captured) == 1
+    assert captured[0]["json"]["reasoning_effort"] == "none"
+    assert elapsed < 0.6

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from api.services import agent as agent_service
-from .common import _lookup_tree_source, _lookup_tree_term, _tree_terms_cte
+from .common import _lookup_tree_source, _tree_terms_cte
 
 
 

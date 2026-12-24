@@ -32,6 +32,8 @@ work/
 # ---- 大体积资料：PDF 真题原卷（词表 txt 仍入库） ----
 data/exams/
 *.pdf
+!mobile/tests/fixtures/exam-*.pdf
+!mobile/tests/fixtures/answer-key.pdf
 
 # ---- 旧版 MVP 与中间产物（待归档/可再生产物） ----
 mvp-v0-2-1-web-text/
@@ -46,3 +48,19 @@ tmp/
 _archive/
 .workbuddy/
 .claude/
+
+# ---- Capacitor 本机产物 ----
+mobile/android/.gradle/
+mobile/android/.kotlin/
+mobile/android/local.properties
+mobile/android/**/build/
+mobile/android/app/src/main/assets/public/
+mobile/android/app/src/main/assets/capacitor*.json
+mobile/android/capacitor-cordova-android-plugins/
+mobile/ios/App/App/public/
+mobile/ios/App/App/capacitor.config.json
+mobile/ios/App/CapApp-SPM/.build/
+mobile/ios/App/CapApp-SPM/.swiftpm/
+mobile/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+*.jks
+*.keystore

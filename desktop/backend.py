@@ -14,6 +14,9 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     serve = subparsers.add_parser("serve")
     serve.add_argument("--port", type=int, default=0)
+    browser = subparsers.add_parser("browser", help="在本机默认浏览器中打开便携版")
+    browser.add_argument("--port", type=int)
+    browser.add_argument("--no-browser", action="store_true")
     migrate = subparsers.add_parser("import")
     migrate.add_argument("source", type=Path)
     backup = subparsers.add_parser("backup")
@@ -28,6 +31,18 @@ def main() -> None:
     os.environ["VOCAB_LOCAL_PROFILE"] = str(root)
     os.environ.setdefault("VOCAB_RESOURCE_DIR", str(Path(__file__).resolve().parents[1]))
     os.environ.setdefault("HF_HOME", str(root / "models"))
+    if args.command in {"serve", "browser"} and getattr(sys, "frozen", False):
+        import imageio_ffmpeg
+        os.environ["VOCAB_FFMPEG"] = imageio_ffmpeg.get_ffmpeg_exe()
+
+    if args.command == "browser":
+        if args.port is not None and not 0 <= args.port <= 65535:
+            parser.error("端口必须是 0 到 65535 之间的整数")
+        if os.environ.get("VOCAB_DESKTOP_TOKEN"):
+            raise RuntimeError("请使用独立的本机浏览器启动器")
+        from scripts.open_learning_web import run_site
+        raise SystemExit(run_site(args.port, not args.no_browser, bundled=True))
+
     from desktop.data import recover_pending, repair_local_learning_sets
 
     if args.command == "serve":
@@ -35,10 +50,6 @@ def main() -> None:
             raise RuntimeError("桌面服务必须由应用主进程启动")
         import uvicorn
         from api.main import app as local_app
-        if getattr(sys, "frozen", False):
-            import imageio_ffmpeg
-
-            os.environ["VOCAB_FFMPEG"] = imageio_ffmpeg.get_ffmpeg_exe()
 
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -4,7 +4,6 @@ import json
 import re
 import sqlite3
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from api import config
@@ -152,6 +151,33 @@ def _analysis_parts(record: dict[str, Any], lexicon: dict[str, dict[str, Any]]) 
     return parts, irregular
 
 
+def _build_family_index(
+    lexicon: dict[str, dict[str, Any]],
+) -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    cores_by_word: dict[str, tuple[str, ...]] = {}
+    words_by_core_sets: dict[str, list[str]] = {}
+    for word, record in lexicon.items():
+        cores = tuple(_family_cores(record, lexicon))
+        if not cores:
+            continue
+        cores_by_word[word] = cores
+        for core in cores:
+            words_by_core_sets.setdefault(core, []).append(word)
+    words_by_core = {core: tuple(words) for core, words in words_by_core_sets.items()}
+    return cores_by_word, words_by_core
+
+
+@lru_cache(maxsize=1)
+def _cached_family_index() -> tuple[
+    dict[str, dict[str, Any]],
+    dict[str, tuple[str, ...]],
+    dict[str, tuple[str, ...]],
+]:
+    lexicon = reviewed_lexicon()
+    cores_by_word, words_by_core = _build_family_index(lexicon)
+    return lexicon, cores_by_word, words_by_core
+
+
 def get_morphology(conn: sqlite3.Connection, text: str, user_id: str | None) -> dict[str, Any]:
     word = text.strip().casefold()
     empty = {"word": word, "analysis": None, "groups": []}
@@ -163,14 +189,26 @@ def get_morphology(conn: sqlite3.Connection, text: str, user_id: str | None) -> 
     if not current:
         return empty
 
-    family_cores = set(_family_cores(current, lexicon))
+    cached_lexicon, cores_by_word, words_by_core = _cached_family_index()
     grouped: dict[str, dict[str, dict[str, Any]]] = {key: {} for key in _GROUP_ORDER}
-    if family_cores:
-        for candidate_word, candidate in lexicon.items():
-            if candidate_word == word or not family_cores.intersection(_family_cores(candidate, lexicon)):
-                continue
+    if cached_lexicon is lexicon:
+        family_cores = cores_by_word.get(word, ())
+        candidate_words: set[str] = set()
+        for core in family_cores:
+            candidate_words.update(words_by_core.get(core, ()))
+        candidate_words.discard(word)
+        for candidate_word in candidate_words:
+            candidate = lexicon[candidate_word]
             group = _group_for_related(current, candidate)
             grouped[group][candidate_word] = candidate
+    else:
+        family_cores = set(_family_cores(current, lexicon))
+        if family_cores:
+            for candidate_word, candidate in lexicon.items():
+                if candidate_word == word or not family_cores.intersection(_family_cores(candidate, lexicon)):
+                    continue
+                group = _group_for_related(current, candidate)
+                grouped[group][candidate_word] = candidate
 
     related_words = sorted({term for group in grouped.values() for term in group})
     parts, irregular = _analysis_parts(current, lexicon)
@@ -185,8 +223,8 @@ def get_morphology(conn: sqlite3.Connection, text: str, user_id: str | None) -> 
             continue
         placeholders = ",".join("?" for _ in batch)
         for row in conn.execute(
-            f"""SELECT lower(text) AS word, id, meaning_zh FROM learning_items
-                WHERE user_id IS ? AND item_type = 'word' AND lower(text) IN ({placeholders})""",
+            f"""SELECT lower(trim(text)) AS word, id, meaning_zh FROM learning_items
+                WHERE user_id IS ? AND item_type = 'word' AND lower(trim(text)) IN ({placeholders})""",
             [user_id, *batch],
         ):
             saved_items[row["word"]] = {
@@ -194,9 +232,9 @@ def get_morphology(conn: sqlite3.Connection, text: str, user_id: str | None) -> 
                 "meaning": str(row["meaning_zh"] or "").strip(),
             }
         for row in conn.execute(
-            f"""SELECT lower(trim(text)) AS word, meaning_zh
+            f"""SELECT text AS word, meaning_zh
                 FROM word_book_entries
-                WHERE lower(trim(text)) IN ({placeholders})
+                WHERE text IN ({placeholders})
                   AND trim(COALESCE(meaning_zh, '')) != ''
                 ORDER BY CASE book_id
                     WHEN 'cet4' THEN 0

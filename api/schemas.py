@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -11,7 +11,7 @@ class AuthRequest(BaseModel):
 
 
 class SyncRefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=20, max_length=4096)
+    refresh_token: str = Field(min_length=1, max_length=4096)
 
 
 class SyncChange(BaseModel):

@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from api import config, deps
 from api.db import ensure_columns
-from api.services import agent
+from api.services import agent, offline_dictionary
 from api.services.morphology import reviewed_lexicon
 from api.utils import normalize_term
 
@@ -62,6 +62,15 @@ def install_schema(conn: sqlite3.Connection) -> None:
           UNIQUE(user_scope, form, context_key)
         );
         CREATE INDEX IF NOT EXISTS idx_item_forms_item ON item_form_decisions(item_id);
+        CREATE TABLE IF NOT EXISTS item_form_judgments (
+          user_scope TEXT NOT NULL,
+          form TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('independent', 'pending')),
+          candidates TEXT NOT NULL DEFAULT '[]',
+          reason TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_scope, form)
+        );
         CREATE TABLE IF NOT EXISTS item_redirects (
           old_id TEXT PRIMARY KEY,
           user_scope TEXT NOT NULL,
@@ -88,6 +97,11 @@ def install_schema(conn: sqlite3.Connection) -> None:
 def reviewed_forms() -> dict[str, str]:
     payload = json.loads((config.RESOURCE_ROOT / "data/inflections-reviewed.json").read_text(encoding="utf-8"))
     return {form: base for base, forms in payload["forms"].items() for form in forms}
+
+
+@lru_cache(maxsize=1)
+def reviewed_bases() -> frozenset[str]:
+    return frozenset(reviewed_forms().values())
 
 
 def candidates_for(text: str) -> list[str]:
@@ -126,7 +140,7 @@ def resolve_form(
     base = reviewed_forms().get(text)
     if base:
         return FormResolution(base, "reviewed", (base,), "已审核的屈折形式")
-    if text in reviewed_forms().values() and text not in _AMBIGUOUS:
+    if text in reviewed_bases() and text not in _AMBIGUOUS:
         return FormResolution(text, "independent")
     candidates = candidates_for(text)
     try:
@@ -136,6 +150,8 @@ def resolve_form(
         )
     except Exception:
         judgment = None
+    if judgment is None and text not in _AMBIGUOUS and offline_dictionary.is_base_form(text):
+        return FormResolution(text, "independent", reason="内置词典记录的基础形式")
     if isinstance(judgment, dict):
         proposed = judgment.get("candidates", [])
         if not isinstance(proposed, list):
@@ -153,6 +169,48 @@ def resolve_form(
             return FormResolution(text, "independent", reason=reason)
         candidates = list(dict.fromkeys([*valid, *candidates]))[:5]
     return FormResolution(text, "pending", tuple(candidates), "词形关系尚不确定，请选择基础形式后再归并进度。")
+
+
+def cached_judgment(conn: sqlite3.Connection, form: str, user_id: str | None) -> FormResolution | None:
+    """Return a word's cached judgment, ignoring the example sentence.
+
+    Whether a surface form is an inflection of another word is a property of
+    the word, so a refreshed example sentence must not trigger a new provider
+    judgment. Only settled answers are reused; unresolved candidates are kept
+    pending on the item itself.
+    """
+    row = conn.execute(
+        """SELECT form, status, candidates, reason FROM item_form_judgments
+           WHERE user_scope = ? AND form = ?""",
+        (user_scope(user_id), normalize_term(form)),
+    ).fetchone()
+    if row is None:
+        return None
+    return FormResolution(row["form"], row["status"], tuple(json.loads(row["candidates"])), row["reason"])
+
+
+def save_judgment(
+    conn: sqlite3.Connection, form: str, user_id: str | None, resolution: FormResolution,
+) -> None:
+    """Remember the settled independent-word judgment for every later sentence.
+
+    Only a certain "independent" answer is stored, and only for words without
+    a known homograph. Ambiguous forms such as "saw" (a tool or the past of
+    "see") depend on the sentence, so they must be judged afresh in context.
+    Pending candidates stay attached to the item so the learner still makes
+    that choice.
+    """
+    if resolution.status != "independent" or normalize_term(form) in _AMBIGUOUS:
+        return
+    conn.execute(
+        """INSERT INTO item_form_judgments (user_scope, form, status, candidates, reason)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_scope, form) DO UPDATE SET
+             status = excluded.status, candidates = excluded.candidates,
+             reason = excluded.reason, updated_at = CURRENT_TIMESTAMP""",
+        (user_scope(user_id), normalize_term(form), resolution.status,
+         json.dumps(list(resolution.candidates), ensure_ascii=False), resolution.reason),
+    )
 
 
 def context_key(sentence: str, meaning: str, intake_context: dict[str, Any] | None = None) -> str:
@@ -204,19 +262,36 @@ def resolve_item_id(conn: sqlite3.Connection, item_id: str, user_id: str | None)
     return row["item_id"] if row else item_id
 
 
+def decorate_items(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> None:
+    if not items:
+        return
+    ids = list(dict.fromkeys(str(item["id"]) for item in items if item.get("id")))
+    rows_by_key: dict[tuple[str, str], list[sqlite3.Row]] = {}
+    for start in range(0, len(ids), 500):
+        batch = ids[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        for row in conn.execute(
+            f"""SELECT item_id, base_text, id, form, sentence, meaning_zh, status, candidates, reason
+                FROM item_form_decisions
+                WHERE item_id IN ({placeholders})
+                ORDER BY updated_at DESC, rowid DESC""",
+            batch,
+        ):
+            rows_by_key.setdefault((str(row["item_id"]), str(row["base_text"])), []).append(row)
+    for item in items:
+        normalized = normalize_term(item["text"])
+        rows = rows_by_key.get((str(item["id"]), normalized), [])
+        item["inflection_checked"] = bool(rows)
+        item["inflection_forms"] = [
+            {"text": row["form"], "sentence": row["sentence"], "meaning_zh": row["meaning_zh"]}
+            for row in rows if row["status"] in {"reviewed", "model", "confirmed"} and row["form"] != normalized
+        ]
+        pending = next((row for row in rows if row["status"] == "pending" and row["form"] == normalized), None)
+        item["inflection_review"] = ({
+            "id": pending["id"], "form": pending["form"], "sentence": pending["sentence"],
+            "candidates": json.loads(pending["candidates"]), "reason": pending["reason"],
+        } if pending else None)
+
+
 def decorate_item(conn: sqlite3.Connection, item: dict[str, Any]) -> None:
-    rows = conn.execute(
-        """SELECT id, form, sentence, meaning_zh, status, candidates, reason FROM item_form_decisions
-           WHERE item_id = ? AND base_text = ? ORDER BY updated_at DESC, rowid DESC""",
-        (item["id"], normalize_term(item["text"])),
-    ).fetchall()
-    item["inflection_checked"] = bool(rows)
-    item["inflection_forms"] = [
-        {"text": row["form"], "sentence": row["sentence"], "meaning_zh": row["meaning_zh"]}
-        for row in rows if row["status"] in {"reviewed", "model", "confirmed"} and row["form"] != normalize_term(item["text"])
-    ]
-    pending = next((row for row in rows if row["status"] == "pending" and row["form"] == normalize_term(item["text"])), None)
-    item["inflection_review"] = ({
-        "id": pending["id"], "form": pending["form"], "sentence": pending["sentence"],
-        "candidates": json.loads(pending["candidates"]), "reason": pending["reason"],
-    } if pending else None)
+    decorate_items(conn, [item])

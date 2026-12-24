@@ -1,4 +1,6 @@
-import { test, expect, navigate, ready, evidence } from "./fixtures";
+import { test, expect, navigate, evidence } from "./fixtures";
+
+test.describe.configure({ mode: "parallel" });
 
 const coreStageCounts = [6, 5, 6, 4, 5];
 const coreStageTitles = [
@@ -14,7 +16,6 @@ for (const width of [320, 375, 618, 1280]) {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: width >= 1000 ? 800 : 812 });
     await page.goto("/");
-    await ready(page);
 
     await navigate(page, "课程");
     await page.getByRole("button", { name: "自然拼读", exact: true }).click();

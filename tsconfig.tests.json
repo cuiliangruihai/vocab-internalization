@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/desktop.d.ts",
+    "playwright.config.ts",
+    "playwright.pwa.config.ts",
+    "playwright.mobile.config.ts",
+    "vitest.config.ts",
+    "tests/ui/**/*.ts",
+    "tests/ui/**/*.tsx",
+    "tests/pwa/**/*.ts",
+    "tests/unit/**/*.ts",
+    "tests/unit/**/*.tsx",
+    "mobile/tests/ui/**/*.ts"
+  ]
+}

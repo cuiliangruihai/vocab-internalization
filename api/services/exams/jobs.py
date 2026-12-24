@@ -1,23 +1,21 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import threading
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-from api import config, deps
+from api import deps
 from api.services.cet import parse_cet_answer_key, parse_cet_document
 from api.services import exam_audio
 from api.services.kaoyan import parse_kaoyan_document
-from api.utils import normalize_term, now_iso, row_to_dict
+from api.utils import now_iso
 from tools.pdf_to_markdown import (
-    extract_text_layer,
     find_mineru,
     format_markdown,
     mineru_export,
-    ocr_pages,
-    prepare_mineru_text,
 )
 
 from .common import PARSER_VERSION, _active_jobs, _dump, _job_row, _jobs_lock, get_paper_row, paper_dir
@@ -106,6 +104,68 @@ def create_paper(user_id: str | None, title: str, original_name: str, payload: b
         )
         conn.execute("INSERT INTO exam_jobs (id,paper_id,kind,status,stage,progress) VALUES (?,?,?,'queued','等待处理',0)", (job_id, paper_id, "paper_parse"))
     _launch(job_id)
+    return paper_summary(paper_id, user_id)
+
+
+def create_mobile_paper(user_id: str | None, title: str, original_name: str, payload: bytes, pages: list[str], *, scanned: bool = False) -> dict[str, Any]:
+    """Persist locally extracted text and its original PDF without a background thread."""
+    name = title or Path(original_name).stem or "未命名试卷"
+    markdown = format_markdown(pages, Path(original_name).stem)
+    entries = [{"type": "text", "text": page, "page_idx": index, "bbox": None} for index, page in enumerate(pages)]
+    haystack = f"{name} {original_name}"
+    if re.search(r"(?<![A-Za-z])CET[\s_-]*4(?!\d)|四级", haystack, re.I):
+        category = "cet4"
+    elif re.search(r"(?<![A-Za-z])CET[\s_-]*6(?!\d)|六级", haystack, re.I):
+        category = "cet6"
+    elif re.search(r"考研|kaoyan|english[_ -]?(?:one|two)|英语[（(]?[一二][）)]?", haystack, re.I):
+        category = "kaoyan"
+    elif re.search(r"IELTS|雅思", haystack, re.I):
+        category = "ielts"
+    else:
+        category = "other"
+    year_match = re.search(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)", haystack)
+    year = int(year_match.group(1)) if year_match else None
+    if category in {"cet4", "cet6"}:
+        parsed = parse_cet_document(pages, haystack)
+        answers = parse_cet_answer_key("\n".join(pages))
+    elif category == "kaoyan":
+        parsed = parse_kaoyan_document(pages, haystack, entries=entries)
+        answers = {}
+    else:
+        parsed = parse_exam_document(markdown, pages, entries)
+        answers = {}
+    if not parsed["questions"]:
+        raise ValueError("未能识别试卷题目，请检查 PDF 内容")
+    if scanned:
+        for question in parsed["questions"]:
+            question.setdefault("issue_codes", []).append("scan_review")
+            parsed.setdefault("issues", []).append({"code": "scan_review", "question_number": question["number"], "message": "扫描识别结果需要核对原页"})
+
+    paper_id = str(uuid4())
+    directory = paper_dir(paper_id, user_id)
+    directory.mkdir(parents=True, exist_ok=False)
+    original_path = directory / "original.pdf"
+    committed = False
+    try:
+        original_path.write_bytes(payload)
+        (directory / "converted.md").write_text(markdown, encoding="utf-8")
+        (directory / "content_list.json").write_text(_dump(entries), encoding="utf-8")
+        with deps.connect() as conn:
+            conn.execute(
+                "INSERT INTO exam_papers (id,user_id,title,original_name,original_path,status,total_pages,exam_category,exam_year) VALUES (?,?,?,?,?,'queued',?,?,?)",
+                (paper_id, user_id, name, original_name, str(original_path), len(pages), category, year),
+            )
+            conn.execute(
+                "INSERT INTO exam_jobs (id,paper_id,kind,status,stage,progress,started_at,finished_at) VALUES (?,?,?,'completed','本机解析完成',100,?,?)",
+                (str(uuid4()), paper_id, "paper_parse", now_iso(), now_iso()),
+            )
+            _persist_parsed(conn, paper_id, parsed)
+            if answers:
+                _apply_answer_key(conn, paper_id, {"answers": answers, "raw_text": "\n".join(pages)})
+        committed = True
+    finally:
+        if not committed:
+            shutil.rmtree(directory, ignore_errors=True)
     return paper_summary(paper_id, user_id)
 
 
@@ -244,8 +304,8 @@ def create_answer_source(paper_id: str, user_id: str | None, original_name: str,
         conn.execute("INSERT INTO exam_answer_sources (id,paper_id,source_type,original_name,file_path,raw_text) VALUES (?,?,?,?,?,?)", (source_id, paper_id, "text" if raw_text is not None else "file", original_name, str(source_path) if source_path else None, raw_text))
         conn.execute("INSERT INTO exam_jobs (id,paper_id,kind,status,stage,progress) VALUES (?,?,?,'queued','等待解析答案',0)", (job_id, paper_id, "answer_key"))
         conn.execute("UPDATE exam_papers SET answer_key_status='processing',updated_at=CURRENT_TIMESTAMP WHERE id=?", (paper_id,))
-    if raw_text is not None:
-        _launch(job_id)
+    if os.environ.get("VOCAB_MOBILE_RUNTIME") == "1":
+        _run_job(job_id)
     else:
         _launch(job_id)
     return paper_summary(paper_id, user_id)

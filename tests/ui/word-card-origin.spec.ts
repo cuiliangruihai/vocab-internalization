@@ -1,17 +1,14 @@
 import { test, expect, navigate, ready, evidence } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 type OriginMotionDialog = HTMLElement & { wordCardOriginMotion: { seek: (progress: number) => void; resume: () => void } };
 
 for (const reduce of [false, true]) {
-  test(`阅读词卡接续题目单词${reduce ? "，减少动态效果时直接显示" : "，展开中途关闭也能继续练习"}`, async ({ page, request }, info) => {
+  test(`阅读词卡接续题目单词${reduce ? "，减少动态效果时直接显示" : "，展开中途关闭也能继续练习"}`, async ({ page, request, learner }, info) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.emulateMedia({ reducedMotion: reduce ? "reduce" : "no-preference" });
-    const registration = await request.post("/api/auth/register", {
-      data: { email: `origin-${reduce}-${Date.now()}@example.test`, password: "qa-only-password" },
-    });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+    const { headers: auth } = learner;
     const created = await request.post("/api/items", { headers: auth,
       data: { text: "smoothword", item_type: "word", meaning_zh: "经历；经受", priority: "recognize", practice_skills: ["reading"] } });
     expect(created.status()).toBe(201);
@@ -67,14 +64,9 @@ for (const reduce of [false, true]) {
 }
 
 for (const wrong of [false, true]) {
-  test(`中文释义分别从正确选项接续到词卡标签${wrong ? "，错误选项不移入正确释义" : "，键盘作答同样接续"}`, async ({ page, request }, info) => {
+  test(`中文释义分别从正确选项接续到词卡标签${wrong ? "，错误选项不移入正确释义" : "，键盘作答同样接续"}`, async ({ page, request, learner }, info) => {
     await page.setViewportSize({ width: 1113, height: 890 });
-    const registration = await request.post("/api/auth/register", { data: {
-      email: `meaning-origin-${wrong}-${Date.now()}@example.test`, password: "qa-only-password",
-    } });
-    expect(registration.ok()).toBeTruthy();
-    const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-    await page.context().setExtraHTTPHeaders(auth);
+    const { headers: auth } = learner;
     const created = await request.post("/api/items", { headers: auth, data: {
       text: "undergo", item_type: "word", meaning_zh: "经历；经受", priority: "recognize", practice_skills: ["reading"],
     } });

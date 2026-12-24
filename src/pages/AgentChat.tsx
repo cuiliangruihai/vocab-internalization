@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { Bot, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bot, LoaderCircle, Send } from "lucide-react";
 import { UiButton, UiCard, UiInput, UiLabel } from "../components/primitives";
-import { BackButton } from "../components/ui";
 import { WordCardModal } from "../components/WordCardModal";
 import { request } from "../api/client";
 import type { AgentChatResponse, Item, View } from "../types";
+import "./agent-chat.css";
 
 
 
@@ -18,6 +18,12 @@ export function AgentChat({ setView }: { setView: (view: View) => void }) {
       text: "告诉我你想学习哪些单词或短语。例如：学习 apple，banana。"
     }
   ]);
+  const transcriptRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = transcriptRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+  }, [messages, loading]);
 
   async function openWordCard(item: Item) {
     try {
@@ -59,45 +65,56 @@ export function AgentChat({ setView }: { setView: (view: View) => void }) {
   }
 
   return (
-    <section className="studio-agent-page mx-auto max-w-3xl px-4 py-8">
-      <BackButton onClick={() => setView({ name: "dashboard" })} />
-      <UiCard className="p-6">
-        <div className="mb-6 flex items-center gap-4 border-b border-ui-black pb-4">
-          <div className="flex h-12 w-12 items-center justify-center border border-ui-black bg-ui-secondary shadow-soft-sm">
-            <Bot size={24} />
+    <section className="studio-agent-page">
+      <header className="studio-agent-header">
+        <div className="studio-agent-header-main">
+          <div className="studio-agent-mark" aria-hidden="true">
+            <Bot size={22} strokeWidth={1.8} />
           </div>
           <div>
-            <UiLabel className="mb-1 block text-ui-accent">随时帮你整理想学的词</UiLabel>
-            <h1 className="text-2xl font-black uppercase tracking-tight">学习助手</h1>
+            <UiLabel className="mb-1 block">STUDY ASSISTANT</UiLabel>
+            <h1>学习助手</h1>
+            <p>随时帮你整理想学的单词或短语，点击结果卡片可直接打开单词卡。</p>
           </div>
         </div>
-        <div className="mb-4 flex h-[360px] flex-col gap-3 overflow-auto border border-ui-black bg-ui-cream p-4">
+      </header>
+
+      <UiCard className="studio-agent-workbench p-0" hover={false}>
+        <div ref={transcriptRef} className="studio-agent-transcript" aria-label="对话记录">
           {messages.map((message, index) => (
-            <div key={`${message.role}-${index}`} className={`max-w-[80%] border border-ui-black p-3 shadow-soft-sm ${message.role === "user" ? "self-end bg-ui-accent text-white" : "self-start bg-white"}`}>
-              <p className="font-bold">{message.text}</p>
+            <div key={`${message.role}-${index}`} className={`studio-agent-turn studio-agent-turn--${message.role}`}>
+              <span className="studio-agent-turn-role">{message.role === "user" ? "你" : "学习助手"}</span>
+              <p className="studio-agent-turn-text">{message.text}</p>
               {message.items?.length ? (
-                <div className="mt-2 flex flex-col gap-2">
+                <div className="studio-agent-items">
                   {message.items.map((item) => (
-                    <button key={item.id} type="button" onClick={() => void openWordCard(item)} className="border border-ui-black bg-ui-cream p-2 text-left shadow-soft-sm motion-interactive   active:shadow-none">
-                      <strong className="block">{item.text}</strong>
-                      <span className="text-sm text-ui-black/70">{item.meaning_zh}</span>
+                    <button key={item.id} type="button" onClick={() => void openWordCard(item)} className="studio-agent-item-card">
+                      <strong lang="en">{item.text}</strong>
+                      <span>{item.meaning_zh}</span>
                     </button>
                   ))}
                 </div>
               ) : null}
-              {message.provider && <small className="mt-1 block text-xs font-black opacity-70">{agentProviderLabel(message.provider)}</small>}
+              {message.provider && <small className="studio-agent-provider">{agentProviderLabel(message.provider)}</small>}
             </div>
           ))}
+          {loading && (
+            <div className="studio-agent-turn studio-agent-turn--agent" role="status" aria-live="polite">
+              <span className="studio-agent-turn-role">学习助手</span>
+              <p className="studio-agent-loading"><LoaderCircle size={15} className="studio-agent-spinner" aria-hidden="true" />正在整理学习项…</p>
+            </div>
+          )}
         </div>
-        <form className="studio-agent-compose flex gap-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        <form className="studio-agent-compose" onSubmit={(event) => { event.preventDefault(); void send(); }}>
           <UiInput
             aria-label="给学习助手发送消息"
+            className="studio-agent-input"
             value={input}
             placeholder="例如：学习 apple，banana"
             onChange={(event) => setInput(event.target.value)}
           />
-          <UiButton type="submit" disabled={!input.trim() || loading}>
-            <Send size={18} />
+          <UiButton type="submit" className="studio-agent-submit" disabled={!input.trim() || loading}>
+            <Send size={16} aria-hidden="true" />
             发送
           </UiButton>
         </form>

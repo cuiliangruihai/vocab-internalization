@@ -1,12 +1,8 @@
 import { test, expect, ready, evidence } from "./fixtures";
 
-test("短桌面窗口进入练习即显示完整选项、底部操作和轨道，缩回窗口仍可完整显示", async ({ page, request }, info) => {
+test("短桌面窗口进入练习即显示完整选项、底部操作和轨道，缩回窗口仍可完整显示", async ({ page, request, learner }, info) => {
   await page.setViewportSize({ width: 1224, height: 660 });
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `entry-layout-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  const headers = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(headers);
+  const { headers } = learner;
   const words = [["geographically", "地理上地；按地理分布"], ["method", "方式；方法；道路"], ["equal", "平等的；相等的"], ["feedback", "反馈；回应"]];
   let itemId = "";
   for (const [text, meaning_zh] of words) {
@@ -38,9 +34,7 @@ test("短桌面窗口进入练习即显示完整选项、底部操作和轨道�
   await assertFits();
   await evidence(page, info, "practice-entry-short-desktop");
   await page.setViewportSize({ width: 1224, height: 900 });
-  await ready(page);
   await page.setViewportSize({ width: 1044, height: 615 });
-  await ready(page);
   await assertFits();
   await evidence(page, info, "practice-entry-resized-short-desktop");
 });

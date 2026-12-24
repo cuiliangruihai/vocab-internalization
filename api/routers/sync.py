@@ -8,13 +8,13 @@ from fastapi import APIRouter, Header, HTTPException
 from api import deps
 from api.schemas import AuthRequest, SyncRefreshRequest
 from api.services import learning_sync
-from api.services.sync_cloud import SyncCloudClient, SyncCloudConfig, SyncCloudError, load_cloud_config
+from api.services.sync_cloud import AsyncSyncCloudClient, SyncCloudConfig, SyncCloudError, load_cloud_config
 
 router = APIRouter(prefix="/api/sync")
 
 
-def _client() -> tuple[SyncCloudConfig, httpx.Client]:
-    return load_cloud_config(), httpx.Client()
+def _client() -> tuple[SyncCloudConfig, httpx.AsyncClient]:
+    return load_cloud_config(), httpx.AsyncClient()
 
 
 def _raise_cloud_error(error: SyncCloudError, *, auth_request: bool = False) -> None:
@@ -60,57 +60,57 @@ def sync_status() -> dict[str, Any]:
 
 
 @router.post("/signup")
-def sync_signup(payload: AuthRequest) -> dict[str, Any]:
+async def sync_signup(payload: AuthRequest) -> dict[str, Any]:
     try:
         settings, http = _client()
-        with http:
-            result = SyncCloudClient(settings, http).sign_up(payload.email.strip().lower(), payload.password)
+        async with http:
+            result = await AsyncSyncCloudClient(settings, http).sign_up(payload.email.strip().lower(), payload.password)
         return _safe_session(result)
     except SyncCloudError as error:
         _raise_cloud_error(error, auth_request=True)
 
 
 @router.post("/login")
-def sync_login(payload: AuthRequest) -> dict[str, Any]:
+async def sync_login(payload: AuthRequest) -> dict[str, Any]:
     try:
         settings, http = _client()
-        with http:
-            result = SyncCloudClient(settings, http).sign_in(payload.email.strip().lower(), payload.password)
+        async with http:
+            result = await AsyncSyncCloudClient(settings, http).sign_in(payload.email.strip().lower(), payload.password)
         return _safe_session(result)
     except SyncCloudError as error:
         _raise_cloud_error(error, auth_request=True)
 
 
 @router.post("/refresh")
-def sync_refresh(payload: SyncRefreshRequest) -> dict[str, Any]:
+async def sync_refresh(payload: SyncRefreshRequest) -> dict[str, Any]:
     try:
         settings, http = _client()
-        with http:
-            result = SyncCloudClient(settings, http).refresh_session(payload.refresh_token)
+        async with http:
+            result = await AsyncSyncCloudClient(settings, http).refresh_session(payload.refresh_token)
         return _safe_session(result)
     except SyncCloudError as error:
         _raise_cloud_error(error)
 
 
 @router.get("/me")
-def sync_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+async def sync_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     token = _bearer(authorization)
     try:
         settings, http = _client()
-        with http:
-            user = SyncCloudClient(settings, http).current_user(token)
+        async with http:
+            user = await AsyncSyncCloudClient(settings, http).current_user(token)
         return {"id": user["id"], "email": user.get("email")}
     except SyncCloudError as error:
         _raise_cloud_error(error)
 
 
 @router.post("/logout", status_code=204, response_model=None)
-def sync_logout(authorization: str | None = Header(default=None)) -> None:
+async def sync_logout(authorization: str | None = Header(default=None)) -> None:
     token = _bearer(authorization)
     try:
         settings, http = _client()
-        with http:
-            SyncCloudClient(settings, http).sign_out(token)
+        async with http:
+            await AsyncSyncCloudClient(settings, http).sign_out(token)
     except SyncCloudError as error:
         if error.status_code not in {401, 403}:
             _raise_cloud_error(error)
@@ -132,15 +132,15 @@ def _bearer(authorization: str | None) -> str:
 
 
 @router.post("/run")
-def run_sync(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+async def run_sync(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     token = _bearer(authorization)
     try:
         settings, http = _client()
-        with http:
-            cloud = SyncCloudClient(settings, http)
-            user = cloud.current_user(token)
+        async with http:
+            cloud = AsyncSyncCloudClient(settings, http)
+            user = await cloud.current_user(token)
             with deps.connect() as conn:
-                return learning_sync.run_sync(conn, cloud, token, str(user["id"]))
+                return await learning_sync.run_sync_async(conn, cloud, token, str(user["id"]))
     except learning_sync.SyncAccountMismatch as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except SyncCloudError as error:

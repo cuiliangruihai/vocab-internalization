@@ -3,6 +3,7 @@ import { Check, Plus, RotateCcw } from "lucide-react";
 import { UiButton } from "../../components/primitives";
 import { WordCardModal, createWordCardPreview } from "../../components/WordCardModal";
 import { senseToneFor } from "../../lib/senses";
+import { isHosted } from "../../lib/hostedMode";
 import { request } from "../../api/client";
 import type { ExamContentBlock, Item, LookupResult, View } from "../../types";
 export type ExamLearningState = "known" | "learning" | "unfamiliar";
@@ -84,7 +85,7 @@ export function ExamLearningMaterial({ paperId, blocks, flash, onModalChange, se
       const result = await request<LookupResult>("/lookup", {
         method: "POST",
         timeoutMs: 60_000,
-        body: JSON.stringify({ text: normalizeExamLearningWord(word), force_ai: true }),
+        body: JSON.stringify({ text: normalizeExamLearningWord(word), force_ai: !isHosted }),
       });
       if (requestId !== lookupRequestRef.current) return null;
       const lookup = result.lookup;
@@ -203,13 +204,13 @@ export function ExamLearningMaterial({ paperId, blocks, flash, onModalChange, se
   const textBlocks = blocks.filter((block) => block.block_type === "instruction" || block.block_type === "passage" || block.block_type === "reading_passage" || block.block_type === "option_group");
   const imageBlocks = blocks.filter((block) => block.block_type === "image" && block.image_url);
   return (
-    <article className="border border-ui-black bg-white p-5 shadow-soft-sm" aria-label="学习模式材料">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-black/10 pb-4">
+    <article className="exams-learning-card" aria-label="学习模式材料">
+      <div className="exams-learning-card-head">
         <div>
-          <p className="font-black">学习模式</p>
-          <p className="mt-1 text-xs font-bold text-ui-black/55">点击英文单词查看资料，可加入学习或提升阅读识别。</p>
+          <p className="exams-learning-card-title">学习模式</p>
+          <p className="exams-learning-card-copy">点击英文单词查看资料，可加入学习或提升阅读识别。</p>
         </div>
-        <span className="border border-ui-black bg-ui-secondary px-2 py-1 text-xs font-black">可点击单词</span>
+        <span className="exams-meta-chip">可点击单词</span>
       </div>
       <div className="reader-legend mt-4" aria-label="学习模式颜色图例">
         <span className="known">已认识</span>

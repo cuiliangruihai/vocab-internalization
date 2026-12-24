@@ -11,6 +11,9 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=30)
     conn.row_factory = sqlite3.Row
+    from api.services.study_calendar import register_study_calendar
+
+    register_study_calendar(conn)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
     from api.request_diagnostics import measure_request_phase, request_metrics

@@ -1,15 +1,10 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { test, expect, ready, evidence, navigate } from "./fixtures";
+import { test, expect, ready, evidence, navigate, createLearner } from "./fixtures";
 import { installWordCardMotionProbe, measureWordCardAnswer, measureWordCardClose, waitForWordCardReadable } from "./helpers/motion-probe";
 import { installPhaseProbe, phaseTraces } from "./helpers/motion-phase-probe";
 
 async function readingAccount(page: Page, request: APIRequestContext, prefix: string, count: number) {
-  const registration = await request.post("/api/auth/register", { data: {
-    email: `${prefix}-${Date.now()}@example.test`, password: "qa-only-password",
-  } });
-  expect(registration.ok()).toBeTruthy();
-  const headers = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(headers);
+  const { headers } = await createLearner(page, request, prefix);
   expect((await request.put("/api/learning/settings", { headers, data: { daily_new_limit: count } })).ok()).toBeTruthy();
   const items: Array<{ id: string; text: string }> = [];
   for (let index = 0; index < count; index++) {
@@ -29,6 +24,30 @@ async function readingAccount(page: Page, request: APIRequestContext, prefix: st
   await ready(page);
   return { headers, items, tasks };
 }
+
+test("继续练习时，解除词卡锁的首帧就能看清下一题", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { tasks } = await readingAccount(page, request, "handoff", 2);
+  await page.getByRole("button", { name: tasks[0].correct_answer, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+
+  // Observe the handoff itself: polling from the test runner can miss a second entrance fade.
+  const unlocked = page.evaluate(nextWord => new Promise<number>(resolve => {
+    const observer = new MutationObserver(() => {
+      if (document.getElementById("root")?.inert || document.querySelector('[role="dialog"]')) return;
+      const answer = document.querySelector<HTMLButtonElement>(".practice-answer-option:not(:disabled)");
+      if (!answer || document.querySelector(".practice-prompt .pronunciation-word")?.textContent?.trim() !== nextWord) return;
+      observer.disconnect();
+      let opacity = 1;
+      for (let node: HTMLElement | null = answer; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+      resolve(opacity);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", "disabled"] });
+  }), tasks[1].item_text);
+  await dialog.getByRole("button", { name: "我记住了，继续", exact: true }).click();
+  expect(await unlocked).toBeGreaterThanOrEqual(.99);
+});
 
 test("词卡展开和收起的绘制帧不触发同步样式计算或布局", async ({ page, request }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -202,14 +221,34 @@ test("同批收到正文和来源动画完成时仍提交可读阶段", async ({
 });
 
 test("连续中途关闭重开词卡后，切换减少动态效果可恢复正文与背景", async ({ page, request }, info) => {
+  const clockStarted = Date.now();
+  await page.clock.install({ time: clockStarted });
+  await page.addInitScript(() => {
+    const held = new WeakSet<Animation>();
+    new MutationObserver(() => {
+      for (const card of document.querySelectorAll('.word-card-modal[data-motion-phase="opening"]')) {
+        for (const animation of card.getAnimations({ subtree: true })) {
+          const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+          if (!(target instanceof Element) || target.parentElement !== card
+            || animation instanceof CSSAnimation || animation instanceof CSSTransition) continue;
+          if (!held.has(animation)) { held.add(animation); animation.pause(); }
+        }
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-motion-phase"] });
+  });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await installWordCardMotionProbe(page);
   await installPhaseProbe(page);
   const { headers, tasks } = await readingAccount(page, request, "interrupt", 1);
   const dialog = page.getByRole("dialog", { name: `${tasks[0].item_text}单词卡`, exact: true });
+  await expect(page.getByRole("button", { name: "不知道", exact: true })).toBeEnabled();
   for (let attempt = 0; attempt < 3; attempt++) {
+    // Hold the opening/closing boundary while browser protocol commands run.
+    // Otherwise a slow host can finish the handoff before emulateMedia arrives.
+    await page.clock.pauseAt(clockStarted + (attempt + 1) * 60_000);
     await page.getByRole("button", { name: "不知道", exact: true }).click();
     await expect(dialog).toHaveAttribute("data-motion-phase", "opening");
+    await page.clock.runFor(100);
     // Repeated cancellation must not call onClose twice or leave a source hidden.
     await page.keyboard.press("Escape");
     if (attempt === 2) {
@@ -217,13 +256,19 @@ test("连续中途关闭重开词卡后，切换减少动态效果可恢复正�
       await page.emulateMedia({ reducedMotion: "reduce" });
     }
     await page.keyboard.press("Escape");
+    if (attempt < 2) await page.clock.resume();
     await expect(dialog).toHaveCount(0);
+    if (attempt === 2) await page.clock.resume();
     await expect(page.locator("#root")).not.toHaveAttribute("inert");
     await expect(page.locator(".practice-prompt .pronunciation-word > span")).toHaveCSS("opacity", "1");
     await expect(page.locator(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "不知道", exact: true })).toBeEnabled();
     const traces = await phaseTraces(page, `${tasks[0].item_text}单词卡`);
     const phases = traces[attempt];
+    if (attempt === 2) await info.attach("reduce-during-close-phase-timing", {
+      body: Buffer.from(JSON.stringify(await page.evaluate(() => window.__wordCardPhaseEvents))),
+      contentType: "application/json",
+    });
     expect(phases[0]).toBe("opening");
     expect(phases.indexOf("closing")).toBeGreaterThan(phases.indexOf("opening"));
     if (attempt < 2) {
@@ -234,11 +279,14 @@ test("连续中途关闭重开词卡后，切换减少动态效果可恢复正�
     }
     if (attempt === 2) await page.emulateMedia({ reducedMotion: "no-preference" });
   }
+  await page.clock.pauseAt(clockStarted + 4 * 60_000);
   await page.getByRole("button", { name: "不知道", exact: true }).click();
   await expect(dialog).toHaveAttribute("data-motion-phase", "opening");
+  await page.clock.runFor(100);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await waitForWordCardReadable(page);
   await expect(dialog).toHaveAttribute("data-motion-phase", "open");
+  await page.clock.resume();
+  await waitForWordCardReadable(page);
   await expect.poll(async () => phaseTraces(page, `${tasks[0].item_text}单词卡`)).toHaveLength(4);
   expect((await phaseTraces(page, `${tasks[0].item_text}单词卡`))[3]).toEqual(["opening", "open"]);
   await expect(dialog.locator(".word-card-origin-word, .word-card-origin-meaning, .word-card-origin-surface")).toHaveCount(0);

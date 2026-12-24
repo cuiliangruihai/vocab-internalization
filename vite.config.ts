@@ -6,6 +6,9 @@ import { PWA_PRACTICE_AUDIO_URL_PATTERN } from "./src/lib/pwaAudioRoutes";
 const pwaQaApiTarget = process.env.UI_QA_API_TARGET;
 
 export default defineConfig({
+  // QA snapshots and generated native bundles live below the repository root.
+  // They are not application entry points and must not be crawled for deps.
+  optimizeDeps: { entries: ["index.html", "tests/ui/fixtures/*.html"] },
   plugins: [
     react(),
     VitePWA({

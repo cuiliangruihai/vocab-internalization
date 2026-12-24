@@ -2,6 +2,26 @@
 
 首版面向 Apple Silicon，最低 macOS 14，受随包媒体/数值库的系统要求约束。产品范围见 [desktop-app.md](../docs/product/desktop-app.md)，架构选择见 [ADR-0019](../docs/adr/0019-electron-macos-local-client.md)。
 
+## 本机浏览器便携版
+
+这是个人学习版，不依赖 Electron 窗口。适用 Apple Silicon Mac，目标系统 macOS 14+。将 ZIP 解压后，双击文件夹内「开始学习.command」。学习期间保留终端，结束时按 Control+C；关闭浏览器标签本身不会停止服务。默认地址是 `http://127.0.0.1:8175/`，不对局域网或公网监听。新开第二个启动窗口会复用同一份便携版资料的服务，不会接管别的程序。
+
+首次运行会在 `~/Library/Application Support/词汇内化便携版/` 新建资料，不从已有桌面版或 Web 版导入。退出服务后，可以双击「导出学习备份.command」，将生成的 `.vocab-backup` 另存到安全位置。双击「恢复学习备份.command」选择备份，核对来源和目标后输入「恢复」确认；直接回车取消。恢复是替换，不是合并：有现有数据库时先自动备份。服务正在使用资料时拒绝替换。内置离线词表、词典和课程，未缓存的真人音频、AI 等仍依赖外部服务。它不是签名公证的 Electron 安装包，不提供桌面自动更新、账号或手机同步。若系统策略阻止打开，不要关闭安全保护。
+
+维护者在已安装开发依赖的 Apple Silicon Mac 上构建；最终用户不需要开发工具。输出目录必须是新目录，打包范围限定为公开种子、生产页面、原生工具、运行时与许可证，不含个人数据库、密钥或下载的试卷。
+
+```sh
+npm run build
+npm run desktop:build:backend
+python -m desktop.package_browser --output release/local-browser/build-1
+# 从压缩文件独立解压，不直接测试打包器留下的目录
+mkdir -p work/browser-acceptance
+ditto -x -k release/local-browser/build-1/词汇内化-macOS-arm64-本机版.zip work/browser-acceptance
+node scripts/test-local-web-launcher.mjs work/browser-acceptance/词汇内化-本机版
+```
+
+验收使用临时 HOME 和虚构词汇记录，断开外部服务，在浏览器中查词、加入、答题、看进度，关闭浏览器和后端再打开，并用随包脚本把备份恢复到另一份测试资料。还会在新的资料目录中用浏览器连续完成两道阅读题，确认词书已载入、粘贴文章可以保存、离线课程答案可以提交。未传目录时，脚本测试已经准备好的项目版启动器。
+
 ## 环境诊断
 
 开始桌面任务时运行 `npm run desktop:doctor`。它分别报告开发、预览构建和正式发布是否具备条件，检查本机架构、系统、Node.js、Python、核心依赖、原生工具、更新源及签名和公证配置。诊断只报告凭证是否存在，不输出密钥、证书身份或环境变量值，也不读取学习数据库。

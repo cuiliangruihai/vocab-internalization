@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
 
 from api import deps
 from api.routers import auth
@@ -20,6 +20,7 @@ from api.schemas import (
     VideoLearningImport,
 )
 from api.services import daily_plan as daily_plan_service
+from api.services import ai_engineer
 from api.services import learning_sets as learning_sets_service
 from api.services import video_transcription as video_transcription_service
 from api.services import learning_workflow as learning_workflow_service
@@ -32,6 +33,43 @@ class VideoLibraryUpdate(BaseModel):
     learned_words: list[str] = []
 
 
+class VideoUrlImport(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    page_html: str | None = Field(default=None, max_length=ai_engineer.MAX_PAGE_BYTES)
+
+    @field_validator("page_html")
+    @classmethod
+    def validate_page_size(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode("utf-8")) > ai_engineer.MAX_PAGE_BYTES:
+            raise ValueError("演讲页面不能超过 2 MB")
+        return value
+
+
+class NativeVideoSentence(BaseModel):
+    id: str = Field(min_length=1)
+    text: str
+    start: FiniteFloat = Field(ge=0)
+    end: FiniteFloat = Field(gt=0)
+
+    @field_validator("text")
+    @classmethod
+    def clean_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("字幕文字为空")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def validate_timing(self):
+        if self.end <= self.start:
+            raise ValueError("字幕结束时间必须晚于开始时间")
+        return self
+
+
+class NativeVideoResult(BaseModel):
+    expected_sentences: list[dict[str, Any]]
+    sentences: list[NativeVideoSentence] = Field(min_length=1)
+
+
 def _video_scope(user_id: str | None) -> str:
     return user_id or "anonymous"
 
@@ -42,6 +80,8 @@ def _video_clip(row, *, summary: bool = False) -> dict[str, Any]:
         "size": row["size"], "createdAt": row["created_at"], "updatedAt": row["updated_at"],
         "transcriptionStatus": row["transcription_status"], "transcriptionError": row["transcription_error"],
         "transcriptionModel": row["transcription_model"],
+        "sourceType": row["source_type"], "sourceUrl": row["source_url"],
+        "externalVideoId": row["external_video_id"], "durationSeconds": row["duration_seconds"],
     }
     if summary:
         clip.update(sentenceCount=row["sentence_count"], learnedWordCount=row["learned_word_count"])
@@ -57,11 +97,23 @@ def list_video_library(summary: bool = False, user_id: str | None = Depends(auth
     with deps.connect() as conn:
         rows = conn.execute(
             f"""SELECT id,title,file_name,mime_type,size,created_at,updated_at,
-                       transcription_status,transcription_error,transcription_model,{columns}
+                       transcription_status,transcription_error,transcription_model,
+                       source_type,source_url,external_video_id,duration_seconds,{columns}
                 FROM video_library_files WHERE owner_scope=? ORDER BY updated_at DESC, id""",
             (_video_scope(user_id),),
         ).fetchall()
     return {"clips": [_video_clip(row, summary=summary) for row in rows]}
+
+
+@router.post("/api/learning/video-library/import-url", status_code=201)
+async def import_video_url(payload: VideoUrlImport, response: Response, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    try:
+        row, existing = await ai_engineer.import_talk(payload.url, user_id, payload.page_html)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if existing:
+        response.status_code = 200
+    return {**_video_clip(row), "existing": existing}
 
 
 @router.get("/api/learning/video-library/{video_id}")
@@ -104,11 +156,22 @@ def upload_video_library(file: UploadFile = File(...), video_id: str | None = Fo
     now = datetime.now(timezone.utc).isoformat()
     with deps.connect() as conn:
         conn.execute("INSERT INTO video_library_files(id,owner_scope,title,file_name,mime_type,size,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)", (video_id, _video_scope(user_id), Path(name).stem, name, file.content_type or "video/mp4", size, now, now))
-    return {"id": video_id, "title": Path(name).stem, "fileName": name, "mimeType": file.content_type or "video/mp4", "size": size, "createdAt": now, "updatedAt": now, "sentences": [], "learnedWords": [], "transcriptionStatus": "idle", "transcriptionError": None, "transcriptionModel": None}
+    return {"id": video_id, "title": Path(name).stem, "fileName": name, "mimeType": file.content_type or "video/mp4", "size": size, "createdAt": now, "updatedAt": now, "sentences": [], "learnedWords": [], "transcriptionStatus": "idle", "transcriptionError": None, "transcriptionModel": None, "sourceType": "local", "sourceUrl": None, "externalVideoId": None, "durationSeconds": None}
+
+
+def _require_local_video(video_id: str, user_id: str | None):
+    with deps.connect() as conn:
+        row = conn.execute("SELECT * FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id))).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="视频不存在")
+    if row["source_type"] != "local":
+        raise HTTPException(status_code=409, detail="这段演讲通过在线视频播放，没有本地视频文件")
+    return row
 
 
 @router.post("/api/learning/video-library/{video_id}/transcription", status_code=202)
 def start_video_transcription(video_id: str, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    _require_local_video(video_id, user_id)
     try:
         return video_transcription_service.start(video_id, user_id)
     except LookupError as exc:
@@ -125,12 +188,21 @@ def get_video_transcription_status(video_id: str, user_id: str | None = Depends(
         raise HTTPException(status_code=404, detail="视频不存在") from exc
 
 
+@router.put("/api/learning/video-library/{video_id}/transcription/local-result")
+def save_native_video_transcription(video_id: str, payload: NativeVideoResult, user_id: str | None = Depends(auth.optional_user)) -> dict[str, Any]:
+    _require_local_video(video_id, user_id)
+    try:
+        video_transcription_service.save_local_result(video_id, user_id, payload.expected_sentences, [sentence.model_dump() for sentence in payload.sentences])
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="视频不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"video_id": video_id, "status": "completed", "model": "whisper.cpp-base.en", "error": None}
+
+
 @router.get("/api/learning/video-library/{video_id}/file")
 def get_video_library_file(video_id: str, user_id: str | None = Depends(auth.optional_user)) -> FileResponse:
-    with deps.connect() as conn:
-        row = conn.execute("SELECT file_name,mime_type FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id))).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="视频不存在")
+    row = _require_local_video(video_id, user_id)
     path = deps.VIDEO_LIBRARY_DIR / _video_scope(user_id) / f"{video_id}{Path(row['file_name']).suffix.lower()}"
     return FileResponse(path, media_type=row["mime_type"], filename=row["file_name"])
 
@@ -148,11 +220,12 @@ def update_video_library(video_id: str, payload: VideoLibraryUpdate, user_id: st
 @router.delete("/api/learning/video-library/{video_id}", status_code=204)
 def delete_video_library(video_id: str, user_id: str | None = Depends(auth.optional_user)) -> Response:
     with deps.connect() as conn:
-        row = conn.execute("SELECT file_name FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id))).fetchone()
+        row = conn.execute("SELECT file_name,source_type FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id))).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="视频不存在")
         conn.execute("DELETE FROM video_library_files WHERE id=? AND owner_scope=?", (video_id, _video_scope(user_id)))
-    (deps.VIDEO_LIBRARY_DIR / _video_scope(user_id) / f"{video_id}{Path(row['file_name']).suffix.lower()}").unlink(missing_ok=True)
+    if row["source_type"] == "local":
+        (deps.VIDEO_LIBRARY_DIR / _video_scope(user_id) / f"{video_id}{Path(row['file_name']).suffix.lower()}").unlink(missing_ok=True)
     return Response(status_code=204)
 
 

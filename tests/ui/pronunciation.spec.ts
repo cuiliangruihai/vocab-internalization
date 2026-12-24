@@ -1,8 +1,8 @@
 import { test, expect, navigate, evidence } from "./fixtures";
 
 // A local tone exercises actual HTMLAudioElement events, not external dictionary availability.
-function recording() {
-  const rate = 8000, samples = rate * 2;
+function recording(seconds = 1) {
+  const rate = 8000, samples = Math.round(rate * seconds);
   const wav = Buffer.alloc(44 + samples * 2);
   wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
@@ -13,17 +13,15 @@ function recording() {
   return wav;
 }
 
-test("点击单词和键盘重播跟随真实音频状态，失败可重试且不提交答案", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: { email: `audio-${Date.now()}@example.test`, password: "qa-only-password" } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("点击单词和键盘重播跟随真实音频状态，失败可重试且不提交答案", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: { text: "resonance", item_type: "word", meaning_zh: "共鸣", priority: "recognize", practice_skills: ["reading"] } });
   expect(created.status()).toBe(201);
   const item = await created.json();
   await page.route("**/api/pronunciation**", route => route.fulfill({ json: { text: "resonance", phonetics: [{ audio_url: "/__qa__/pronunciation.wav", accent: "en-us" }] } }));
   let failAudio = false;
-  await page.route("**/__qa__/pronunciation.wav", route => failAudio ? route.abort() : route.fulfill({ body: recording(), contentType: "audio/wav" }));
+  let audioSeconds = 2;
+  await page.route("**/__qa__/pronunciation.wav", route => failAudio ? route.abort() : route.fulfill({ body: recording(audioSeconds), contentType: "audio/wav" }));
   let submits = 0;
   page.on("request", req => { if (req.url().includes("/submit")) submits++; });
   await page.goto("/"); await navigate(page, "学习项");
@@ -34,6 +32,7 @@ test("点击单词和键盘重播跟随真实音频状态，失败可重试且�
   expect(await cardWord.locator(".pronunciation-word__letter").first().evaluate(el => getComputedStyle(el).animationName)).toBe("pronunciation-word-wave");
   await evidence(page, info, "word-card-pronunciation");
   await expect(cardWord).toHaveAttribute("data-playing", "false");
+  audioSeconds = 0.6;
   await page.getByRole("button", { name: "查看详情", exact: true }).click();
   await page.getByRole("button", { name: "练习这个词", exact: true }).click();
   const word = page.getByRole("button", { name: "resonance，点击播放发音", exact: true });
@@ -51,6 +50,7 @@ test("点击单词和键盘重播跟随真实音频状态，失败可重试且�
   await expect(page.getByText(/发音播放失败/)).toBeVisible();
   await expect(word).toHaveAttribute("data-playing", "false");
   failAudio = false;
+  audioSeconds = 2;
   await page.emulateMedia({ reducedMotion: "reduce" });
   await word.click(); await expect(word).toHaveAttribute("data-playing", "true");
   await expect(page.getByText(/发音播放失败/)).toHaveCount(0);
@@ -64,11 +64,8 @@ test("点击单词和键盘重播跟随真实音频状态，失败可重试且�
   await expect(word).toHaveCount(0);
 });
 
-test("词卡展示发音来源、署名和许可链接", async ({ page, request }, info) => {
-  const registration = await request.post("/api/auth/register", { data: { email: `attribution-${Date.now()}@example.test`, password: "qa-only-password" } });
-  expect(registration.ok()).toBeTruthy();
-  const auth = { Authorization: `Bearer ${(await registration.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(auth);
+test("词卡展示发音来源、署名和许可链接", async ({ page, request, learner }, info) => {
+  const { headers: auth } = learner;
   const created = await request.post("/api/items", { headers: auth, data: { text: "attribution", item_type: "word", meaning_zh: "署名", priority: "recognize", practice_skills: ["reading"] } });
   expect(created.status()).toBe(201);
   await page.route("**/api/pronunciation**", route => route.fulfill({ json: {

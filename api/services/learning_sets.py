@@ -7,7 +7,6 @@ from typing import Any
 from uuid import uuid4
 
 from api.schemas import ItemCreate, SKILLS
-from api.services import agent as agent_service
 from api.services import items as items_service
 from api.services import inflections
 from api.services.learning_item_intake import (
@@ -168,6 +167,26 @@ def add_item_to_set(
                VALUES (?, ?, ?, ?, ?)""",
             (user_scope(user_id), set_id, item["id"], normalize_term(term), entry["position"]),
         )
+
+
+def remove_personal_entries_for_item(conn: sqlite3.Connection, item_id: str, user_id: str | None) -> None:
+    conn.execute(
+        """DELETE FROM learning_set_entries WHERE id IN (
+             SELECT entries.id FROM learning_set_entries AS entries
+             JOIN learning_sets AS sets ON sets.id=entries.learning_set_id
+             JOIN learning_items AS items ON items.id=? AND items.user_id IS ?
+             LEFT JOIN learning_set_memberships AS memberships
+               ON memberships.learning_set_id=sets.id AND memberships.item_id=items.id
+                  AND memberships.user_scope=sets.owner_scope
+             LEFT JOIN learning_item_terms AS terms
+               ON terms.item_id=items.id AND terms.user_id IS items.user_id
+                  AND terms.normalized_text=entries.normalized_text
+             WHERE sets.owner_scope=? AND sets.source_kind='personal'
+               AND (terms.item_id IS NOT NULL
+                    OR entries.normalized_text=memberships.normalized_text)
+           )""",
+        (item_id, user_id, user_scope(user_id)),
+    )
 
 
 def _sync_legacy_set_entries(
@@ -817,6 +836,85 @@ def mark_local_copy_deleted(conn: sqlite3.Connection, video_id: str, user_id: st
     return True
 
 
+def _has_resolved_form_decisions(conn: sqlite3.Connection, user_id: str | None) -> bool:
+    return bool(
+        conn.execute(
+            """SELECT 1 FROM item_form_decisions
+               WHERE user_scope = ?
+                 AND status IN ('reviewed', 'model', 'confirmed')
+                 AND (status = 'reviewed' OR sentence = '')
+               LIMIT 1""",
+            (user_scope(user_id),),
+        ).fetchone()
+    )
+
+
+def terms_in_sets(
+    conn: sqlite3.Connection,
+    set_ids: list[str],
+    user_id: str | None,
+    terms: list[str],
+) -> set[str]:
+    accessible_ids = [set_id for set_id in dict.fromkeys(set_ids) if _accessible_set(conn, set_id, user_id)]
+    unique_terms = list(dict.fromkeys(normalize_term(term) for term in terms if normalize_term(term)))
+    if not accessible_ids or not unique_terms:
+        return set()
+    matched: set[str] = set()
+    set_placeholders = ",".join("?" for _ in accessible_ids)
+    for start in range(0, len(unique_terms), 400):
+        batch = unique_terms[start:start + 400]
+        term_placeholders = ",".join("?" for _ in batch)
+        for row in conn.execute(
+            f"""SELECT DISTINCT normalized_text FROM learning_set_entries
+                WHERE learning_set_id IN ({set_placeholders})
+                  AND normalized_text IN ({term_placeholders})""",
+            [*accessible_ids, *batch],
+        ):
+            matched.add(row["normalized_text"])
+    return matched
+
+
+def iter_unmaterialized_plan_entries(
+    conn: sqlite3.Connection,
+    set_ids: list[str],
+    user_id: str | None,
+    *,
+    page_size: int = 120,
+):
+    scope = user_scope(user_id)
+    for set_id in set_ids:
+        set_row = _accessible_set(conn, set_id, user_id)
+        if not set_row:
+            continue
+        source_kind = set_row["source_kind"]
+        offset = 0
+        while True:
+            rows = conn.execute(
+                """SELECT entries.* FROM learning_set_entries AS entries
+                   WHERE entries.learning_set_id = ?
+                     AND NOT EXISTS (
+                       SELECT 1 FROM learning_items AS items
+                       WHERE items.user_id IS ?
+                         AND items.normalized_text = entries.normalized_text
+                         AND (items.started_at IS NOT NULL
+                              OR items.status = 'archived'
+                              OR items.priority = 'skip')
+                     )
+                   ORDER BY entries.position, entries.rowid
+                   LIMIT ? OFFSET ?""",
+                (set_id, user_id, page_size, offset),
+            ).fetchall()
+            if not rows:
+                break
+            yield [
+                {**dict(row), "source_kind": source_kind, "learning_set_id": set_id, "user_scope": scope}
+                for row in rows
+            ]
+            if len(rows) < page_size:
+                break
+            offset += page_size
+
+
 def plan_entries(conn: sqlite3.Connection, set_ids: list[str], user_id: str | None) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     scope = user_scope(user_id)
@@ -851,16 +949,27 @@ def find_user_items_by_terms(
 ) -> dict[str, dict[str, Any]]:
     items_by_term: dict[str, dict[str, Any]] = {}
     terms = list(dict.fromkeys(normalized_terms))
+    if not terms:
+        return items_by_term
+    use_view = _has_resolved_form_decisions(conn, user_id)
     for start in range(0, len(terms), 500):
         batch = terms[start:start + 500]
         placeholders = ",".join("?" for _ in batch)
-        rows = conn.execute(
-            f"""SELECT items.*, terms.normalized_text AS matched_term FROM learning_items AS items
-                JOIN learning_item_terms AS terms ON terms.item_id = items.id
-                WHERE terms.user_id IS ? AND terms.normalized_text IN ({placeholders})
-                ORDER BY items.created_at, items.rowid""",
-            [user_id, *batch],
-        ).fetchall()
+        if use_view:
+            rows = conn.execute(
+                f"""SELECT items.*, terms.normalized_text AS matched_term FROM learning_items AS items
+                    JOIN learning_item_terms AS terms ON terms.item_id = items.id
+                    WHERE terms.user_id IS ? AND terms.normalized_text IN ({placeholders})
+                    ORDER BY items.created_at, items.rowid""",
+                [user_id, *batch],
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"""SELECT items.*, items.normalized_text AS matched_term FROM learning_items AS items
+                    WHERE items.user_id IS ? AND items.normalized_text IN ({placeholders})
+                    ORDER BY items.created_at, items.rowid""",
+                [user_id, *batch],
+            ).fetchall()
         for row in rows:
             items_by_term.setdefault(row["matched_term"], row_to_dict(row) or {})
     return items_by_term
@@ -917,17 +1026,41 @@ def item_entries_for_selected_sets(
     result: list[dict[str, Any]] = []
     seen_terms: set[str] = set()
     seen_items: set[str] = set()
+    use_view = _has_resolved_form_decisions(conn, user_id)
     for set_id in set_ids:
         if not _accessible_set(conn, set_id, user_id):
             continue
-        rows = conn.execute(
-            """SELECT learning_items.* FROM learning_set_entries
-               JOIN learning_item_terms AS terms ON terms.normalized_text = learning_set_entries.normalized_text
-               JOIN learning_items ON learning_items.id = terms.item_id
-               WHERE learning_set_entries.learning_set_id = ? AND terms.user_id IS ?
-               ORDER BY learning_set_entries.position, learning_set_entries.rowid,
-                        learning_items.created_at, learning_items.rowid""", (set_id, user_id),
-        )
+        if use_view:
+            rows = conn.execute(
+                """SELECT learning_items.* FROM learning_set_entries
+                   JOIN learning_item_terms AS terms ON terms.normalized_text = learning_set_entries.normalized_text
+                   JOIN learning_items ON learning_items.id = terms.item_id
+                   WHERE learning_set_entries.learning_set_id = ? AND terms.user_id IS ?
+                   ORDER BY learning_set_entries.position, learning_set_entries.rowid,
+                            learning_items.created_at, learning_items.rowid""", (set_id, user_id),
+            )
+        else:
+            rows = conn.execute(
+                """SELECT learning_items.* FROM learning_set_entries
+                   JOIN learning_items ON learning_items.normalized_text = learning_set_entries.normalized_text
+                   WHERE learning_set_entries.learning_set_id = ?
+                     AND learning_items.user_id IS ?
+                     AND learning_items.started_at IS NULL
+                     AND (learning_items.status IS NULL OR learning_items.status != 'archived')
+                     AND (learning_items.priority IS NULL OR learning_items.priority != 'skip')
+                     AND NOT EXISTS (
+                       SELECT 1 FROM learning_items AS earlier
+                       WHERE earlier.user_id IS learning_items.user_id
+                         AND earlier.normalized_text = learning_items.normalized_text
+                         AND (
+                           (earlier.created_at IS NULL AND learning_items.created_at IS NOT NULL)
+                           OR earlier.created_at < learning_items.created_at
+                           OR (earlier.created_at IS learning_items.created_at AND earlier.rowid < learning_items.rowid)
+                         )
+                     )
+                   ORDER BY learning_set_entries.position, learning_set_entries.rowid,
+                            learning_items.created_at, learning_items.rowid""", (set_id, user_id),
+            )
         for row in rows:
             item = dict(row)
             term = item["normalized_text"]

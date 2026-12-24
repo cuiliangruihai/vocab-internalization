@@ -7,6 +7,7 @@ import { ExamReview } from "./exams/ExamReviewView";
 import { ExamResults } from "./exams/ExamResultsView";
 import { ExamAttemptView } from "./exams/ExamAttemptView";
 import type { ExamAttempt, ExamPaper, ExamPaperSummary, View } from "../types";
+import "./exams/exams.css";
 
 export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash: (message: string) => void; setView: (view: View) => void; paperId?: string; sourceRequestKey?: number }) {
   const [papers, setPapers] = useState<ExamPaperSummary[]>([]);
@@ -16,10 +17,21 @@ export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash
   const [resultAttemptId, setResultAttemptId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<{ completed: number; total: number } | null>(null);
+  const usedOcr = useRef(false);
   const [vocabProgressLoading, setVocabProgressLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onProgress = (event: Event) => {
+      usedOcr.current = true;
+      setOcrProgress((event as CustomEvent<{ completed: number; total: number }>).detail);
+    };
+    window.addEventListener("vocab-pdf-ocr-progress", onProgress);
+    return () => window.removeEventListener("vocab-pdf-ocr-progress", onProgress);
+  }, []);
 
   async function refreshList() {
     const data = await requestExamList();
@@ -80,6 +92,8 @@ export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash
 
   async function choosePdf(file?: File) {
     if (!file) return;
+    usedOcr.current = false;
+    setOcrProgress(null);
     const form = new FormData();
     form.append("file", file);
     setUploading(true);
@@ -88,11 +102,12 @@ export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash
       await refreshList();
       await loadPaper(created.id);
       setScreen("detail");
-      flash("试卷已进入后台解析");
+      flash(usedOcr.current ? "扫描试卷已识别，请核对题目" : window.vocabMobile ? "试卷已导入" : "试卷已进入后台解析");
     } catch (err) {
       flash(err instanceof Error ? err.message : "试卷上传失败");
     } finally {
       setUploading(false);
+      setOcrProgress(null);
       if (fileRef.current) fileRef.current.value = "";
     }
   }
@@ -128,6 +143,7 @@ export function ExamsPage({ flash, setView, paperId, sourceRequestKey }: { flash
           papers={papers}
           loading={loading}
           uploading={uploading}
+          ocrProgress={ocrProgress}
           vocabProgressLoading={vocabProgressLoading}
           error={error}
           fileRef={fileRef}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { motionTokens } from "../motion/tokens";
@@ -23,10 +23,10 @@ export function StatsPanel({
   children: ReactNode;
 }) {
   return (
-    <section className={`card-spotlight border border-ui-black bg-white p-6 shadow-soft ${className}`.trim()}>
+    <section className={`ui-card border border-ui-black bg-white p-6 shadow-soft ${className}`.trim()}>
       <div className="mb-4">
-        {eyebrow && <p className="mb-1 font-black text-xs uppercase tracking-widest text-ui-accent">{eyebrow}</p>}
-        <h2 className="font-black text-2xl uppercase tracking-tight">{title}</h2>
+        {eyebrow && <p className="mb-1 font-semibold text-[11px] tracking-[0.1em] text-ui-black/70">{eyebrow}</p>}
+        <h2 className="font-semibold text-xl tracking-tight">{title}</h2>
       </div>
       {children}
     </section>
@@ -35,9 +35,9 @@ export function StatsPanel({
 
 export function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="card-spotlight border border-ui-black bg-white p-5 shadow-soft motion-surface ">
-      <span className="mb-2 block font-black text-xs uppercase tracking-widest text-ui-black/70">{label}</span>
-      <strong className="block font-black text-3xl uppercase tracking-tight">{value}</strong>
+    <div className="ui-card border border-ui-black bg-white p-5 shadow-soft motion-surface">
+      <span className="mb-2 block font-semibold text-[11px] tracking-[0.08em] text-ui-black/70">{label}</span>
+      <strong className="block font-semibold text-3xl tracking-tight tabular-nums">{value}</strong>
     </div>
   );
 }
@@ -45,10 +45,11 @@ export function Metric({ label, value }: { label: string; value: string | number
 export function BackButton({ onClick }: { onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 border border-ui-black bg-white px-3 py-2 font-black uppercase tracking-wide shadow-soft-sm motion-interactive   active:shadow-none"
+      className="ui-button ui-button--outline mb-3 inline-flex min-h-[36px] items-center gap-1.5 border border-ui-black bg-white px-3 py-1.5 text-sm font-medium shadow-soft-sm motion-interactive active:shadow-none"
     >
-      <ArrowLeft size={17} strokeWidth={3} />
+      <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
       返回
     </button>
   );
@@ -61,7 +62,10 @@ export function Field({
   required,
   placeholder,
   wide,
-  textarea
+  textarea,
+  autoCapitalize,
+  autoCorrect,
+  spellCheck
 }: {
   label: string;
   value: string;
@@ -70,15 +74,18 @@ export function Field({
   placeholder?: string;
   wide?: boolean;
   textarea?: boolean;
-}) {
-  const inputClasses = "w-full border border-ui-black bg-white px-4 py-3 font-bold text-ui-black placeholder:text-ui-black/40 outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive";
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "autoCapitalize" | "autoCorrect" | "spellCheck">) {
+  const inputClasses = "ui-input w-full min-h-[42px] border border-ui-black bg-white px-3.5 py-2.5 font-medium text-ui-black placeholder:text-ui-black/50 outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive";
   return (
     <label className={`block ${wide ? "md:col-span-2" : ""}`}>
-      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-ui-black/70">
+      <span className="mb-1.5 block font-semibold text-xs tracking-wide text-ui-black/70">
         {label}{required && <b className="text-ui-accent ml-1">*</b>}
       </span>
       {textarea ? (
         <textarea
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          spellCheck={spellCheck}
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
@@ -86,6 +93,9 @@ export function Field({
         />
       ) : (
         <input
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          spellCheck={spellCheck}
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
@@ -109,11 +119,11 @@ export function SelectField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-black text-xs uppercase tracking-widest text-ui-black/70">{label}</span>
+      <span className="mb-1.5 block font-semibold text-xs tracking-wide text-ui-black/70">{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full border border-ui-black bg-white px-4 py-3 font-bold text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive appearance-none"
+        className="ui-input w-full min-h-[42px] border border-ui-black bg-white px-3.5 py-2.5 font-medium text-ui-black outline-none focus:bg-ui-secondary focus:shadow-soft-sm motion-interactive"
       >
         {Object.entries(options).map(([key, option]) => (
           <option key={key} value={key}>{option}</option>
@@ -214,7 +224,8 @@ export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
   const recentStartIndex = Math.max(data.length - recentData.length, 0);
   const [selectedDate, setSelectedDate] = useState(recentData[recentData.length - 1]?.date || "");
   const [mode, setMode] = useState<DailyChartMode>("daily");
-  if (!recentData.length) return <p className="text-ui-black/60 font-bold">暂无练习数据</p>;
+  const modeTabRefs = useRef<Partial<Record<DailyChartMode, HTMLButtonElement>>>({});
+  if (!recentData.length) return <p className="text-ui-black/60 font-medium">暂无练习数据</p>;
 
   const selectedIndex = Math.max(0, recentData.findIndex((day) => day.date === selectedDate));
   const selected = recentData[selectedIndex] || recentData[recentData.length - 1];
@@ -252,6 +263,17 @@ export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
     { key: "daily", label: "每日" },
     { key: "movingAverage", label: "5日均线" },
   ];
+  const selectMode = (nextMode: DailyChartMode) => {
+    setMode(nextMode);
+    requestAnimationFrame(() => modeTabRefs.current[nextMode]?.focus());
+  };
+  const onModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const next = modeLabels[(index + direction + modeLabels.length) % modeLabels.length];
+    selectMode(next.key);
+  };
 
   return (
     <div className="daily-practice-chart">
@@ -263,14 +285,20 @@ export function DailyPracticeChart({ data }: { data: ActivityDay[] }) {
         <div className="daily-chart-controls">
           <span className="daily-chart-hint">点击或触摸节点查看当天数据</span>
           <div className="daily-chart-mode-tabs" role="tablist" aria-label="练习量图表模式">
-            {modeLabels.map((item) => (
+            {modeLabels.map((item, index) => (
               <button
                 key={item.key}
+                ref={(element) => {
+                  if (element) modeTabRefs.current[item.key] = element;
+                  else delete modeTabRefs.current[item.key];
+                }}
                 type="button"
                 role="tab"
                 aria-selected={mode === item.key}
+                tabIndex={mode === item.key ? 0 : -1}
                 className={mode === item.key ? "active" : ""}
                 onClick={() => setMode(item.key)}
+                onKeyDown={(event) => onModeKeyDown(event, index)}
               >
                 {item.label}
               </button>
@@ -552,19 +580,19 @@ export function Heatmap({ data }: { data: ActivityDay[] }) {
 }
 
 export function MiniTrend({ data }: { data: Array<{ date: string; accuracy: number; total: number }> }) {
-  if (!data.length) return <p className="text-ui-black/60 font-bold">暂无趋势数据</p>;
+  if (!data.length) return <p className="text-ui-black/60 font-medium">暂无趋势数据</p>;
   const maxTotal = Math.max(...data.map((d) => d.total), 1);
   return (
-    <div className="flex h-40 items-end gap-2 border border-ui-black bg-white p-4 shadow-soft">
+    <div className="ui-card flex h-40 items-end gap-2 border border-ui-black bg-white p-4 shadow-soft tabular-nums">
       {data.map((d) => (
         <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.accuracy}% 正确 (${d.total} 次)`}>
-          <div className="relative w-full flex-1 border-x-2 border-ui-black/10 bg-ui-muted/30">
+          <div className="relative w-full flex-1 border-x border-ui-black/10 bg-ui-muted/30">
             <div
               className="absolute bottom-0 w-full bg-ui-accent border-t border-ui-black"
               style={{ height: `${Math.max(4, (d.total / maxTotal) * 100)}%` }}
             />
           </div>
-          <span className="text-[10px] font-black -rotate-2">{d.date.slice(8)}</span>
+          <span className="text-[11px] font-medium text-ui-black/70">{d.date.slice(8)}</span>
         </div>
       ))}
     </div>

@@ -121,6 +121,7 @@ export function WordCardModal({
   pronunciationGamepadKey?: string;
 }) {
   const reduce = useMotionPreference();
+  const timing = learningSkill ? motionPresets.practiceWordCard : motionPresets.wordCard;
   const [motionPhase, setMotionPhase] = useState<WordCardMotionPhase>(reduce ? "open" : "opening");
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -230,10 +231,10 @@ export function WordCardModal({
   function renderSourceBadge(source?: ExampleSource, unavailable = false) {
     if (!source) return null;
     const label = sourceLabel(source.source_type);
-    const className = "inline-flex items-center rounded-full bg-ui-secondary px-2 py-0.5 text-xs font-bold text-ui-black/70";
+    const className = "wordcard-source-tag";
     const canOpen = Boolean(source.source_id && setView && source.source_type !== "ai" && !unavailable);
     return canOpen
-      ? <button type="button" className={`${className} cursor-pointer underline underline-offset-2`} aria-label={`打开来源：${label}`} onClick={() => openExampleSource(source)}>{label}</button>
+      ? <button type="button" className={`${className} wordcard-source-tag--link`} aria-label={`打开来源：${label}`} onClick={() => openExampleSource(source)}>{label}</button>
       : <span className={className}>{label}</span>;
   }
 
@@ -357,7 +358,7 @@ export function WordCardModal({
     };
   }, []);
 
-  useWordCardOriginMotion({ dialogRef, source: originElement, meaningSource: originMeaningElement, closing, reduce,
+  useWordCardOriginMotion({ dialogRef, source: originElement, meaningSource: originMeaningElement, timing, closing, reduce,
     onClosed: () => onCloseRef.current(), onPhaseChange: (phase) => {
       const commit = () => { setMotionPhase(phase); onMotionPhaseChange?.(phase); };
       // Only readable arrives from the async content-animation completion.
@@ -372,7 +373,7 @@ export function WordCardModal({
   </div> : <UiButton className="w-full" onClick={requestClose}>{closeLabel}</UiButton>;
   const activeFooter = relatedItemStack.length > 0 ? defaultFooter : footer ?? defaultFooter;
 
-  return createPortal(<motion.div initial={false} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: reduce ? 0 : motionSeconds(closing ? motionPresets.wordCard.closeDuration : motionTokens.duration.overlay) }} style={motionCssVariables} className="motion-system word-card-modal-backdrop word-card-continuity-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-ui-black/60" onClick={requestClose}>
+  return createPortal(<motion.div initial={false} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: reduce ? 0 : motionSeconds(closing ? timing.closeDuration : motionTokens.duration.overlay) }} style={motionCssVariables} className="motion-system word-card-modal-backdrop word-card-continuity-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-ui-black/60" onClick={requestClose}>
     <div data-motion-phase={motionPhase}
       ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${displayItem.text}单词卡`} tabIndex={-1} className="word-card-modal word-card-continuity relative flex w-full max-w-md flex-col rounded-2xl border border-ui-black bg-white shadow-soft-lg" onClick={(event) => event.stopPropagation()}>
       <div className="word-card-paper-spine" aria-hidden="true"><span>{displayItem.item_type === "word" ? "WORD" : "EXPRESSION"}</span><span>KEEP THIS ONE.</span></div>
@@ -381,13 +382,13 @@ export function WordCardModal({
         <h2 className="min-w-0 max-w-full break-words text-2xl font-black sm:text-3xl"><PronunciationWordButton word={displayItem.text} playing={audioPlaying} loading={audioLoading} disabled={closing} onPlay={() => void replayPronunciation()} />{pronunciationGamepadKey && <kbd className="practice-gamepad-key word-card-pronunciation-key" aria-label={`手柄 ${pronunciationGamepadKey}`}>{pronunciationGamepadKey}</kbd>}</h2>
         {displayItem.item_type === "word" && rootOnlyWord === displayItem.text.trim().toLowerCase() && <span className="word-card-root-badge">词根</span>}
         <button type="button" aria-label="关闭单词卡" className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center border border-ui-black bg-white shadow-soft-sm" onClick={requestClose}><X size={20}/></button>
-        {audioError && <p className="w-full text-sm" role="alert">{audioError}</p>}
+        {audioError && <p className="word-card-audio-error w-full text-sm" role="alert">{audioError}</p>}
       </div>
       <div className="word-card-modal-body min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {displayItem.phonetic_parts?.length ? <div className="wordcard-syllables mb-3">
+      {displayItem.phonetic_parts?.length ? <div className="wordcard-syllables mb-2">
         <div className="syllable-text">{displayItem.phonetic_parts.map((part, index) => <span key={index}>{index > 0 && <span className="syllable-dot"> · </span>}{part.syllable}</span>)}</div>
         <div className="syllable-phonetic">{displayItem.phonetic_parts.map((part, index) => <span key={index}>{part.phonetic}</span>)}</div>
-      </div> : displayItem.phonetic ? <p className="mb-3 text-lg font-bold text-ui-black/70">{displayItem.phonetic}</p> : null}
+      </div> : displayItem.phonetic ? <p className="wordcard-phonetic-line">{displayItem.phonetic}</p> : null}
       <div className={`wordcard-dictionary-block${(learningSkill || displayItem.primary_skill || "reading") === "reading" ? " wordcard-dictionary-block--reading" : ""}`}>
         <div className="wordcard-dictionary-meanings">
           {visibleMeanings.map((meaning) => <span
@@ -401,35 +402,37 @@ export function WordCardModal({
         if (!relatedItemStack.length) onItemChange?.(updated);
       }} />
       <WordCardMorphology word={displayItem.text} itemType={displayItem.item_type} onOpenLearnedItem={openLearnedRelatedItem} onOpenPreviewItem={openPreviewRelatedItem} onRootOnlyChange={reportRootOnlyStatus} />
-      {audioAttribution && <p className="mb-3 text-xs text-ui-black/55">
+      {audioAttribution && <p className="wordcard-attribution">
         <span>发音来源：</span>
         {audioAttribution.speaker && <span>{audioAttribution.speaker} · </span>}
         {audioAttribution.source_url && <a className="underline" href={audioAttribution.source_url} target="_blank" rel="noreferrer">音频来源</a>}
         {audioAttribution.source_url && audioAttribution.license_url && <span> · </span>}
         {audioAttribution.license_url && <a className="underline" href={audioAttribution.license_url} target="_blank" rel="noreferrer">{audioAttribution.license_name || "许可信息"}</a>}
       </p>}
-      {visibleSentence && <div className="wordcard-example mb-4 rounded-xl border border-ui-black bg-ui-cream p-4 shadow-soft-sm">
-        <p className="font-bold">{highlightContextWord(visibleSentence, displayItem.text, activeContext)}</p>
-        {visibleTranslation && <p className="mt-1 font-bold text-ui-black/65">{visibleTranslation}</p>}
-        <div className="mt-2 flex justify-end">{renderSourceBadge(visibleExampleSource)}</div>
+      {visibleSentence && <div className="wordcard-example">
+        <p>{highlightContextWord(visibleSentence, displayItem.text, activeContext)}</p>
+        {visibleTranslation && <p className="wordcard-example-translation">{visibleTranslation}</p>}
+        <div className="wordcard-example-meta">{renderSourceBadge(visibleExampleSource)}</div>
       </div>}
-      {Boolean(displayItem.video_contexts?.length) && <section className="mb-4 space-y-2" aria-label="视频语境">
-        <p className="text-sm font-black text-ui-black/65">视频语境</p>
-        {displayItem.video_contexts?.map((videoContext) => <div key={videoContext.video_id} className="rounded-xl border border-ui-black/15 bg-white p-3">
-          <p className="mb-2 text-xs font-black text-ui-black/55">{videoContext.video_title} · {Math.floor(videoContext.start_seconds / 60)}:{String(Math.floor(videoContext.start_seconds % 60)).padStart(2, "0")}</p>
-          <p className="mb-2 text-sm font-bold">{videoContext.sentence}</p>
-          <div className="mb-2 flex justify-end">{renderSourceBadge({ source_type: "video", source_id: videoContext.video_id }, !videoContext.replay_available)}</div>
-          <UiButton
-            size="sm"
-            variant="outline"
-            disabled={!videoContext.replay_available || !onPlayVideoContext}
-            onClick={() => onPlayVideoContext?.(videoContext)}
-          >
-            <Play size={14} />{videoContext.replay_available ? "回到视频" : "本地视频已删除"}
-          </UiButton>
+      {Boolean(displayItem.video_contexts?.length) && <section className="wordcard-video-contexts" aria-label="视频语境">
+        <p className="wordcard-section-label">视频语境</p>
+        {displayItem.video_contexts?.map((videoContext) => <div key={videoContext.video_id} className="wordcard-video-context-item">
+          <p className="wordcard-video-context-meta">{videoContext.video_title} · {Math.floor(videoContext.start_seconds / 60)}:{String(Math.floor(videoContext.start_seconds % 60)).padStart(2, "0")}</p>
+          <p className="wordcard-video-context-sentence" lang="en">{videoContext.sentence}</p>
+          <div className="wordcard-video-context-actions">
+            <UiButton
+              size="sm"
+              variant="outline"
+              disabled={!videoContext.replay_available || !onPlayVideoContext}
+              onClick={() => onPlayVideoContext?.(videoContext)}
+            >
+              <Play size={14} />{videoContext.replay_available ? "回到视频" : "本地视频已删除"}
+            </UiButton>
+            {renderSourceBadge({ source_type: "video", source_id: videoContext.video_id }, !videoContext.replay_available)}
+          </div>
         </div>)}
       </section>}
-      <div className="mb-4 space-y-3">
+      <div className="wordcard-scores">
         {displayScoreSkills.map((skill) => {
           const change = scoreChanges?.find((entry) => entry.skill === skill);
           return <ScoreBar key={skill} label={skillLabels[skill]}

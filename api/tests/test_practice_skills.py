@@ -245,7 +245,7 @@ def test_today_summary_reads_existing_plan_without_rebuilding(tmp_path, monkeypa
 
 
 def test_today_summary_query_count_stays_bounded_at_library_scale(tmp_path, monkeypatch):
-    client = fresh_app(tmp_path, monkeypatch)
+    fresh_app(tmp_path, monkeypatch)
     item_count = 3192
     planned_count = 213
     skills = ["reading", "listening", "spelling", "speaking", "usage"]

@@ -3,15 +3,15 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from api.services import study_calendar
 from api import deps
-from api.services import learning_progress
 from api.tests.helpers import fresh_app
 
 
 def test_standalone_self_report_changes_only_its_skill_and_applies_timing_multiplier(tmp_path, monkeypatch):
     client = fresh_app(tmp_path, monkeypatch)
     operation_time = datetime(2026, 9, 29, 12, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
-    monkeypatch.setattr(learning_progress, "current_time", lambda now=None: operation_time)
+    monkeypatch.setattr(study_calendar, "utc_now", lambda now=None: operation_time)
     due_times = {
         "early": (datetime(2026, 9, 30, 4, 0, tzinfo=ZoneInfo("Asia/Shanghai")), 4),
         "on-time": (datetime(2026, 9, 29, 4, 0, tzinfo=ZoneInfo("Asia/Shanghai")), 8),

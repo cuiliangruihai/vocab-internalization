@@ -1,0 +1,6 @@
+body { margin: 0; background: #fffdf8; color: #26372d; font-family: system-ui, sans-serif; }
+#root > p[role="status"], #root > h1, #root > p[role="alert"], #root > button { margin: 24px; }
+body { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+body::before { content: ""; position: fixed; z-index: 100; inset: 0 0 auto; height: env(safe-area-inset-top); background: #fffdf8; pointer-events: none; }
+.studio-root .studio-topbar { top: env(safe-area-inset-top); }
+:root[data-native-keyboard="open"] .studio-mobile-nav { display: none; }

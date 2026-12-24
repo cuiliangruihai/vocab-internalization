@@ -1,11 +1,11 @@
-import { StrictMode, Suspense, lazy, useEffect, useState } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { LayoutGroup } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import { UiPage } from "./components/primitives";
 import { AppShell } from "./components/AppShell";
+import { HostedBoundary } from "./components/HostedBoundary";
 import { DesktopRuntime } from "./components/desktop/DesktopRuntime";
 import { Dashboard } from "./pages/Dashboard";
-import { WordBookRecognitionPrototype } from "./pages/WordBookRecognition.prototype";
 import { startWebVitals } from "./lib/webVitals";
 import { MotionPage } from "./motion/MotionPage";
 import { MotionSystemProvider } from "./motion/MotionSystemProvider";
@@ -14,6 +14,7 @@ import { startSyncRuntime } from "./lib/syncRuntime";
 import { registerSW } from "virtual:pwa-register";
 import { startPwaRuntime, warmPwaPracticeCache } from "./lib/pwaRuntime";
 import { preloadView, routeModules } from "./lib/routeModules";
+import { bindHostedFetch, isHosted, learnerStorage } from "./lib/hostedMode";
 import type { View } from "./types";
 import "./styles.css";
 import "./studio.css";
@@ -27,7 +28,8 @@ import "./editorial-studio.css";
 
 const SEMANTIC_ACTIVE_STORAGE_KEY = "semantic-demo-active-v1";
 
-applyInterfaceTheme(getInterfaceTheme());
+bindHostedFetch();
+if (!isHosted) applyInterfaceTheme(getInterfaceTheme());
 
 if (!window.vocabDesktop && startPwaRuntime()) {
   registerSW({ immediate: true });
@@ -96,6 +98,9 @@ const LazyCourseLearningPage = lazy(() => routeModules.courses().then(({ CourseL
 const LazyCoursePractice = lazy(() => routeModules.coursePractice().then(({ CoursePractice: component }) => ({ default: component })));
 
 const LazyNotesPage = lazy(() => routeModules.notes().then(({ NotesPage: component }) => ({ default: component })));
+const LazyWordBookRecognitionPrototype = lazy(() =>
+  import("./pages/WordBookRecognition.prototype").then(({ WordBookRecognitionPrototype: component }) => ({ default: component }))
+);
 
 function RouteLoading() {
   return (
@@ -104,7 +109,7 @@ function RouteLoading() {
 }
 
 function App() {
-  useEffect(() => startSyncRuntime(), []);
+  useEffect(() => isHosted ? undefined : startSyncRuntime(), []);
   const [wordBookRecognitionPrototype, setWordBookRecognitionPrototype] = useState(() =>
     import.meta.env.DEV
       && typeof window !== "undefined"
@@ -113,13 +118,42 @@ function App() {
   const [view, setViewState] = useState<View>(() => (
     wordBookRecognitionPrototype
       ? { name: "wordbook", bookId: "cet4-6" }
-      : typeof window !== "undefined" && window.localStorage.getItem(SEMANTIC_ACTIVE_STORAGE_KEY) === "true"
+      : learnerStorage.getItem(SEMANTIC_ACTIVE_STORAGE_KEY) === "true"
         ? { name: "semanticDemo" }
         : { name: "dashboard" }
   ));
   const [toast, setToast] = useState("");
+  const mobileHistory = useRef<View[]>([]);
+
+  useEffect(() => {
+    if (!window.vocabMobile) return;
+    const onBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      const modal = [...document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"][aria-modal="true"]')]
+        .filter(element => element.getClientRects().length && !element.closest('[data-page-presence="exiting"]')).at(-1);
+      if (modal) {
+        event.preventDefault();
+        if (modal instanceof HTMLDialogElement) {
+          const cancel = new Event("cancel", { cancelable: true });
+          if (modal.dispatchEvent(cancel)) modal.close();
+        } else {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        }
+        return;
+      }
+      const previous = mobileHistory.current.pop();
+      if (!previous) return;
+      event.preventDefault();
+      setViewState(previous);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+    window.addEventListener("vocab-mobile-back", onBack);
+    return () => window.removeEventListener("vocab-mobile-back", onBack);
+  }, []);
 
   function setView(nextView: View) {
+    if (isHosted && nextView.name === "agent") return;
+    if (window.vocabMobile && routeMotionKey(view) !== routeMotionKey(nextView)) mobileHistory.current.push(view);
     preloadView(nextView);
     if (wordBookRecognitionPrototype && nextView.name !== "wordbook") {
       setWordBookRecognitionPrototype(false);
@@ -131,9 +165,9 @@ function App() {
     setViewState((currentView) => {
       if (typeof window !== "undefined") {
         if (nextView.name === "semanticDemo") {
-          window.localStorage.setItem(SEMANTIC_ACTIVE_STORAGE_KEY, "true");
+          learnerStorage.setItem(SEMANTIC_ACTIVE_STORAGE_KEY, "true");
         } else if (currentView.name === "semanticDemo") {
-          window.localStorage.removeItem(SEMANTIC_ACTIVE_STORAGE_KEY);
+          learnerStorage.removeItem(SEMANTIC_ACTIVE_STORAGE_KEY);
         }
       }
       return nextView;
@@ -159,11 +193,11 @@ function App() {
           <Suspense fallback={<RouteLoading />}>
             {view.name === "dashboard" && <Dashboard setView={setView} />}
             {view.name === "learning" && <LazyLearningPlanPage setView={setView} flash={flash} />}
-            {view.name === "agent" && <LazyAgentChat setView={setView} />}
+            {!isHosted && view.name === "agent" && <LazyAgentChat setView={setView} />}
             {view.name === "settings" && <LazySettingsPage setView={setView} flash={flash} />}
             {view.name === "stats" && <LazyStatsBoard setView={setView} />}
             {view.name === "wordbook" && (import.meta.env.DEV && wordBookRecognitionPrototype
-              ? <WordBookRecognitionPrototype />
+              ? <LazyWordBookRecognitionPrototype />
               : <LazyWordBookPage bookId={view.bookId} setView={setView} flash={flash} />)}
             {view.name === "decks" && <LazyDecksPage setView={setView} flash={flash} />}
             {(view.name === "videos" || view.name === "reading") && <LazyVideoLearningPage view={view.name === "videos" ? view : { name: "videos" }} setView={setView} flash={flash} />}
@@ -187,12 +221,27 @@ function App() {
 
 startWebVitals();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <DesktopRuntime>
-    <MotionSystemProvider>
-      <App />
-    </MotionSystemProvider>
-    </DesktopRuntime>
-  </StrictMode>
-);
+const embedParams = new URLSearchParams(window.location.search);
+const embedWord = window.parent !== window ? embedParams.get("wordCard") : null;
+const embeddedWord = embedWord && embedWord.length <= 100 && /^[a-z]+(?:[ -][a-z]+)*$/.test(embedWord) ? embedWord : null;
+const embeddedMeaning = embedParams.get("meaning")?.slice(0, 120);
+if (embeddedWord && embedParams.get("appearance") === "obsidian") {
+  const root = document.documentElement;
+  root.dataset.obsidianWordCard = embedParams.get("scheme") === "dark" ? "dark" : "light";
+  for (const key of ["surface", "raised", "ink", "muted", "line", "accent", "onAccent"]) {
+    const color = embedParams.get(key);
+    if (color && color.length <= 100 && CSS.supports("color", color)) {
+      root.style.setProperty(`--obsidian-word-card-${key}`, color);
+    }
+  }
+}
+
+const app = <MotionSystemProvider>
+  {!isHosted && embeddedWord
+    ? <Dashboard embeddedLookup={{ word: embeddedWord, meaning: embeddedMeaning }} />
+    : <App />}
+</MotionSystemProvider>;
+
+createRoot(document.getElementById("root")!).render(isHosted
+  ? <HostedBoundary><StrictMode>{app}</StrictMode></HostedBoundary>
+  : <StrictMode><DesktopRuntime>{app}</DesktopRuntime></StrictMode>);

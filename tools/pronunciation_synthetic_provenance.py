@@ -14,51 +14,12 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import sqlite3
-from pathlib import Path
 
 from api import deps
+from api.services.pronunciation_cache import backfill_source_metadata
 
 SOURCE_NOTES = "docs/product/pronunciation-sources.md"
 
-PROVIDERS = {
-    "elevenlabs": {
-        "speaker": "ElevenLabs · Rachel",
-        "license_name": "ElevenLabs 服务条款（AI 生成）",
-        "license_url": "https://elevenlabs.io/terms",
-        "source_url": "https://elevenlabs.io/",
-    },
-    "minimax_web": {
-        "speaker": "MiniMax Web · 活力学姐",
-        "license_name": "MiniMax 语音付费服务协议（AI 生成）",
-        "license_url": "https://www.minimax.cn/audio/doc/payment-policy.html",
-        "source_url": "https://www.minimax.cn/audio/text-to-speech",
-    },
-    "macos_say": {
-        "speaker": "macOS 系统语音 · Eddy",
-        "license_name": "macOS 系统语音合成（本地生成）",
-        "license_url": "https://support.apple.com/guide/mac-help/speak-text-listen-to-it-mchlp1168/mac",
-        "source_url": "https://support.apple.com/guide/mac-help/speak-text-listen-to-it-mchlp1168/mac",
-    },
-    "gemini_tts": {
-        "speaker": "Gemini TTS · Kore",
-        "license_name": "Google Gemini API 服务条款（AI 生成）",
-        "license_url": "https://ai.google.dev/terms",
-        "source_url": "https://ai.google.dev/gemini-api/docs/speech-generation",
-    },
-    "Gemini 3.8 Flash TTS · gemini-3.8-flash-tts": {
-        "speaker": "Gemini 3.8 Flash TTS · Kore",
-        "license_name": "Google Gemini API 服务条款（AI 生成）",
-        "license_url": "https://ai.google.dev/terms",
-        "source_url": "https://ai.google.dev/gemini-api/docs/speech-generation",
-    },
-    "ElevenLabs TTS · eleven_multilingual_v2": {
-        "speaker": "ElevenLabs TTS · Rachel",
-        "license_name": "ElevenLabs 服务条款（AI 生成）",
-        "license_url": "https://elevenlabs.io/terms",
-        "source_url": "https://elevenlabs.io/",
-    },
-}
 
 
 def main() -> int:
@@ -67,42 +28,11 @@ def main() -> int:
     args = parser.parse_args()
 
     deps.load_env_file()
-    conn = sqlite3.connect(deps.DB_PATH, timeout=30)
-    try:
-        updated = 0
-        for provider, meta in PROVIDERS.items():
-            rows = conn.execute(
-                """
-                SELECT id FROM pronunciation_audio_assets
-                WHERE provider = ?
-                  AND (source_url IS NULL OR source_url = '' OR license_name IS NULL OR license_name = '')
-                """,
-                (provider,),
-            ).fetchall()
-            if not rows:
-                continue
-            if not args.dry_run:
-                conn.execute(
-                    """
-                    UPDATE pronunciation_audio_assets
-                    SET source_url = ?, license_name = ?, license_url = ?, speaker = COALESCE(speaker, ?)
-                    WHERE provider = ?
-                    """,
-                    (
-                        meta["source_url"],
-                        meta["license_name"],
-                        meta["license_url"],
-                        meta["speaker"],
-                        provider,
-                    ),
-                )
-            updated += len(rows)
-            print(f"{provider}: {len(rows)} rows", flush=True)
-        if not args.dry_run:
-            conn.commit()
-        print(f"done updated={updated} notes={SOURCE_NOTES}", flush=True)
-    finally:
-        conn.close()
+    with deps.connect() as conn:
+        counts = backfill_source_metadata(conn, dry_run=args.dry_run)
+    for provider, count in counts.items():
+        print(f"{provider}: {count}", flush=True)
+    print(f"done updated={sum(counts.values())} notes={SOURCE_NOTES}", flush=True)
     return 0
 
 

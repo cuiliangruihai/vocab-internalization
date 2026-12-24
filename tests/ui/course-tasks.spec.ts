@@ -2,17 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import catalog from "../../data/course-catalog.json";
 import { test, expect, navigate, ready, evidenceElement } from "./fixtures";
 
+test.describe.configure({ mode: "parallel" });
+
 const answers = new Map(catalog.flatMap(course => course.lessons.flatMap(lesson => lesson.cards.map(card => [card.id, card.answer] as const))));
 const practicePath = "/api/learning/course-tasks/practice";
 
-test("首页退场尚未结束时加入课程并返回，今日任务重新读取已保存的知识卡", async ({ page, request }) => {
+test("首页退场尚未结束时加入课程并返回，今日任务重新读取已保存的知识卡", async ({ page, request, learner }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  const registered = await request.post("/api/auth/register", {
-    data: { email: `course-home-reentry-${Date.now()}@example.test`, password: "password123" },
-  });
-  expect(registered.ok()).toBeTruthy();
-  const headers = { Authorization: `Bearer ${(await registered.json()).access_token}` };
-  await page.context().setExtraHTTPHeaders(headers);
+  const { headers } = learner;
   await page.goto("/");
   await expect(page.getByRole("button", { name: "课程练习，0 张知识卡", exact: true })).toBeEnabled();
   await ready(page);
@@ -46,17 +43,10 @@ test("首页退场尚未结束时加入课程并返回，今日任务重新读�
 });
 
 for (const width of [320, 375, 618, 1280]) {
-  test(`${width}px 按技能练一练中的课程逐张出选择题，答错重试并保存每张卡的进度`, async ({ page, request }, info) => {
+  test(`${width}px 按技能练一练中的课程逐张出选择题，答错重试并保存每张卡的进度`, async ({ page, request, learner }, info) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: width >= 1000 ? 800 : 812 });
-    const registered = await request.post("/api/auth/register", {
-      data: { email: `course-cards-${width}-${Date.now()}@example.com`, password: "password123" },
-    });
-    const headers = { Authorization: `Bearer ${(await registered.json()).access_token}` };
-    await page.route("**/api/**", async route => {
-      const response = await route.fetch({ headers: { ...route.request().headers(), ...headers } });
-      await route.fulfill({ response });
-    });
+    const { headers } = learner;
     await page.goto("/");
     const courseMode = page.getByRole("button", { name: /^课程练习，/ });
     await expect(courseMode).toBeEnabled();
@@ -124,19 +114,15 @@ for (const width of [320, 375, 618, 1280]) {
   });
 }
 
-test("课程选择题提交失败保留题目，重试后只完成当前卡片", async ({ page, request }) => {
-  const registered = await request.post("/api/auth/register", {
-    data: { email: `course-answer-retry-${Date.now()}@example.com`, password: "password123" },
-  });
-  const headers = { Authorization: `Bearer ${(await registered.json()).access_token}` };
+test("课程选择题提交失败保留题目，重试后只完成当前卡片", async ({ page, request, learner }) => {
+  const { headers } = learner;
   let rejectAnswer = true;
-  await page.route("**/api/**", async route => {
-    if (rejectAnswer && route.request().method() === "POST" && /\/course-tasks\/practice\/[^/]+\/submit$/.test(new URL(route.request().url()).pathname)) {
+  await page.route("**/api/learning/course-tasks/practice/*/submit", async route => {
+    if (rejectAnswer && route.request().method() === "POST") {
       await route.fulfill({ status: 503, json: { detail: "课程答案暂时无法保存" } });
       return;
     }
-    const response = await route.fetch({ headers: { ...route.request().headers(), ...headers } });
-    await route.fulfill({ response });
+    await route.continue();
   });
   await page.goto("/");
   await page.getByRole("button", { name: /^课程练习，/ }).click();

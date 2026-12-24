@@ -1,3 +1,4 @@
+import { LocalAudio } from "../../../components/LocalMedia";
 import { useMemo, useRef, useState } from "react";
 import { Gauge, Headphones, Pause, Play } from "lucide-react";
 import { audioSegmentRange, formatAudioTime } from "../examsUtils";
@@ -21,6 +22,7 @@ export function ListeningSectionView({ asset, mode, locked, playedMockSections, 
   const [currentMs, setCurrentMs] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [audioError, setAudioError] = useState("");
+  const [startingFull, setStartingFull] = useState(false);
   const segments = asset?.segments || [];
   const groups = useMemo<ListeningGroup[]>(() => (["A", "B", "C"] as const).map((section) => {
     const pieces = segments.filter((item) => item.section === section && item.end_ms > item.start_ms);
@@ -65,21 +67,36 @@ export function ListeningSectionView({ asset, mode, locked, playedMockSections, 
     if (audioRef.current) audioRef.current.playbackRate = value;
   }
 
+  async function playFullRecording() {
+    const audio = audioRef.current;
+    if (!audio || locked || startingFull || playedMockSections.includes("full-audio")) return;
+    setAudioError("");
+    setStartingFull(true);
+    try {
+      audio.currentTime = 0;
+      await audio.play();
+      if (!(await onMockPlay("full-audio"))) audio.pause();
+    } catch {
+      setAudioError("录音播放失败，请检查设备的音频权限。");
+    } finally { setStartingFull(false); }
+  }
+
   if (!asset) {
-    return <article className="border border-ui-black bg-ui-secondary p-5 shadow-soft-sm"><div className="flex items-center gap-3 font-black text-ui-accent"><Headphones size={22} />听力音频尚未就绪</div><p className="mt-3 text-sm font-bold text-ui-black/65">当前答卷没有可播放的真题音频，页面不会生成 TTS 或替换成其他音频。</p></article>;
+    return <article className="exams-attempt-card exams-attempt-card--tinted"><div className="flex items-center gap-3 font-semibold text-ui-accent"><Headphones size={20} aria-hidden="true" />听力音频尚未就绪</div><p className="mt-3 text-sm text-ui-black/65">当前答卷没有可播放的真题音频，页面不会生成 TTS 或替换成其他音频。</p></article>;
   }
 
   const transcriptVisible = mode === "practice" || locked;
+  const unsegmentedLocalAudio = asset.source_url?.startsWith("local:") && !segments.length;
   return (
-    <article className="border border-ui-black bg-white p-5 shadow-soft-sm">
+    <article className="exams-attempt-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2"><Headphones size={20} /><span className="font-black">CET 真题原声音频</span></div>
-          <p className="mt-1 text-xs font-bold text-ui-black/55">{mode === "mock" ? "模考：每个 Section 只能播放一次，提交本节后显示原文。" : "学习：可重复播放、调速，并可随时查看中英文原文。"}</p>
+          <div className="flex items-center gap-2"><Headphones size={18} aria-hidden="true" /><span className="font-semibold">{unsegmentedLocalAudio ? "本机听力录音" : "CET 真题原声音频"}</span></div>
+          <p className="mt-1 text-xs text-ui-black/60">{unsegmentedLocalAudio ? mode === "mock" ? "模考：整段录音只能播放一次。" : "学习：可重复播放和调速。" : mode === "mock" ? "模考：每个 Section 只能播放一次，提交本节后显示原文。" : "学习：可重复播放、调速，并可随时查看中英文原文。"}</p>
         </div>
-        {mode === "practice" && <label className="inline-flex items-center gap-2 border border-ui-black bg-ui-cream px-2 py-1 text-xs font-black"><Gauge size={15} />倍速<select aria-label="听力播放倍速" value={playbackRate} onChange={(event) => changeRate(Number(event.target.value))} className="bg-transparent font-black outline-none"><option value={0.75}>0.75×</option><option value={1}>1.0×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>}
+        {mode === "practice" && <label className="exams-speed-control"><Gauge size={14} aria-hidden="true" />倍速<select aria-label="听力播放倍速" value={playbackRate} onChange={(event) => changeRate(Number(event.target.value))}><option value={0.75}>0.75×</option><option value={1}>1.0×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>}
       </div>
-      <audio
+      <LocalAudio
         ref={audioRef}
         src={asset.audio_url}
         controls={mode === "practice"}
@@ -94,7 +111,8 @@ export function ListeningSectionView({ asset, mode, locked, playedMockSections, 
         aria-label="CET 真题听力音频"
       />
       {audioError && <p className="mt-3 border border-ui-black bg-ui-secondary p-3 text-sm font-black text-ui-accent">{audioError}</p>}
-      <div className="mt-5 grid gap-3 md:grid-cols-3">
+      {unsegmentedLocalAudio && mode === "mock" && <button type="button" onClick={() => void playFullRecording()} disabled={locked || startingFull || playedMockSections.includes("full-audio")} className="mt-4 border border-ui-black bg-white px-3 py-2 font-black disabled:opacity-45">{playedMockSections.includes("full-audio") ? "录音已播放" : startingFull ? "正在播放" : "播放完整录音"}</button>}
+      {!unsegmentedLocalAudio && <div className="mt-5 grid gap-3 md:grid-cols-3">
         {groups.map((group) => {
           const available = group.end_ms > group.start_ms;
           const alreadyPlayed = mode === "mock" && playedMockSections.includes(group.key);
@@ -111,7 +129,7 @@ export function ListeningSectionView({ asset, mode, locked, playedMockSections, 
             </div>
           );
         })}
-      </div>
+      </div>}
       <div className="mt-4 flex items-center justify-between gap-3 text-xs font-bold text-ui-black/55"><span>当前播放位置 {formatAudioTime(currentMs)}</span><span>{asset.format.toUpperCase()} · {formatAudioTime(asset.duration_ms)}</span></div>
       <div className="mt-5 border-t border-ui-black/10 pt-4">
         <div className="flex items-center justify-between gap-3"><h3 className="font-black">听力原文</h3><span className="text-xs font-bold text-ui-black/55">{transcriptVisible ? asset.transcript.length ? "可查看" : "来源未提供" : "提交本节后显示"}</span></div>

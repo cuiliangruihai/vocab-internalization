@@ -151,7 +151,7 @@ def update_settings(
 
 
 @router.post("/api/settings/tts/preview")
-def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
+async def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
     tts_provider = deps.setting_value("TTS_PROVIDER", "gemini").lower()
     text = payload.text.strip()
     if not text:
@@ -160,7 +160,7 @@ def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
     if tts_provider == "elevenlabs":
         if deps.setting_value("ELEVENLABS_TTS_ENABLED", "true").lower() != "true":
             raise HTTPException(status_code=409, detail="ElevenLabs TTS 当前已关闭，请在设置页启用")
-        audio_bytes, model, voice, fmt = deps.generate_elevenlabs_tts(text)
+        audio_bytes, model, voice, fmt = await deps.generate_elevenlabs_tts_async(text)
         media_type = "audio/mpeg" if fmt == "mp3" else "audio/wav"
         return Response(
             content=audio_bytes,
@@ -170,7 +170,7 @@ def preview_gemini_tts(payload: TTSPreviewRequest) -> Response:
     elif tts_provider == "gemini":
         if deps.setting_value("GEMINI_TTS_ENABLED", "true").lower() != "true":
             raise HTTPException(status_code=409, detail="Gemini TTS 当前已关闭，请在设置页启用")
-        audio_bytes, model, voice = deps.generate_gemini_tts(text)
+        audio_bytes, model, voice = await deps.generate_gemini_tts_async(text)
         return Response(
             content=audio_bytes,
             media_type="audio/wav",

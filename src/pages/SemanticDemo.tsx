@@ -1,3 +1,4 @@
+import { learnerStorage } from "../lib/hostedMode";
 import { ProgressMeter } from "../components/progress/ProgressMeter";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Pause, Play, RotateCcw, SkipForward, Trophy } from "lucide-react";
@@ -193,7 +194,7 @@ function allAnswerTargets() {
 function readSession(): SemanticSession {
   if (typeof window === "undefined") return initialSession();
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null") as Partial<SemanticSession> | null;
+    const parsed = JSON.parse(learnerStorage.getItem(STORAGE_KEY) || "null") as Partial<SemanticSession> | null;
     if (!parsed || parsed.version !== 3) return initialSession();
     const sentenceIndex = typeof parsed.sentenceIndex === "number"
       ? Math.min(Math.max(Math.floor(parsed.sentenceIndex), 0), SEMANTIC_SENTENCES.length - 1)
@@ -237,9 +238,9 @@ function activateKey(event: KeyboardEvent) {
 
 function optionTone(index: number, selectedIndex: number | undefined, correctIndex: number) {
   if (selectedIndex === undefined) return "bg-white text-ui-black hover:bg-ui-muted";
-  if (index === correctIndex) return "bg-ui-secondary text-ui-black";
-  if (index === selectedIndex) return "bg-ui-accent text-white";
-  return "bg-white text-ui-black opacity-60";
+  if (index === correctIndex) return "practice-answer-option is-correct";
+  if (index === selectedIndex) return "practice-answer-option is-incorrect";
+  return "practice-answer-option is-muted";
 }
 
 export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
@@ -259,7 +260,7 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
   const correctRate = session.answeredCount ? Math.round((session.correctCount / session.answeredCount) * 100) : 0;
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    learnerStorage.setItem(STORAGE_KEY, JSON.stringify(session));
   }, [session]);
 
   useEffect(() => {
@@ -549,10 +550,15 @@ export function SemanticDemo({ setView }: { setView: (view: View) => void }) {
               ))}
             </div>
             {isAnswered && (
-              <div className={`border border-ui-black p-4 shadow-soft-sm ${selectedIndex === sentence.question.correctIndex ? "bg-ui-secondary" : "bg-ui-accent text-white"}`}>
+              <div
+                className="border p-4"
+                style={selectedIndex === sentence.question.correctIndex
+                  ? { background: "var(--ed-correct-wash)", borderColor: "var(--ed-correct-ink)", color: "var(--ed-correct-ink)" }
+                  : { background: "var(--ed-error-wash)", borderColor: "var(--ed-error-border)", color: "var(--ed-error-ink)" }}
+              >
                 <strong className="block text-lg font-black">{selectedIndex === sentence.question.correctIndex ? "回答正确" : "再看一下整句关系"}</strong>
                 <p className="mt-2 font-bold">{sentence.question.explanation}</p>
-                <UiButton variant={selectedIndex === sentence.question.correctIndex ? "outline" : "secondary"} className="mt-4" onClick={nextSentence}>
+                <UiButton variant="outline" className="mt-4" onClick={nextSentence}>
                   {session.sentenceIndex + 1 >= SEMANTIC_SENTENCES.length ? "查看总结" : "下一句"}
                   <ChevronRight size={18} />
                   <kbd className="border border-ui-black/20 bg-white/70 px-1.5 py-0.5 text-xs">Enter</kbd>

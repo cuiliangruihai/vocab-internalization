@@ -134,3 +134,11 @@ def test_sync_doctor_requires_permissions_to_be_denied(monkeypatch, capsys, anon
         transport=httpx.MockTransport(respond)))
     assert sync_doctor.main() == expected
     assert "must-not-print" not in capsys.readouterr().out
+
+
+def test_refresh_request_accepts_opaque_provider_token_without_assuming_length():
+    from api.schemas import SyncRefreshRequest
+
+    assert SyncRefreshRequest(refresh_token="aB3dE6gH9jK2").refresh_token == "aB3dE6gH9jK2"
+    with pytest.raises(ValueError):
+        SyncRefreshRequest(refresh_token="")

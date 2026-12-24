@@ -1,3 +1,4 @@
+import { LocalAudio } from "../components/LocalMedia";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Mic, RotateCcw, Volume2, X } from "lucide-react";
 import { motion } from "framer-motion";
@@ -57,16 +58,24 @@ function goalKey(task: PracticeTask) {
   return `${task.item_id}:${task.skill}`;
 }
 
+function matchingSnapshot(task: PracticeTask) {
+  const item = task.word_card_item;
+  if (!item || item.id !== task.item_id) return undefined;
+  if (task.item_text && item.text.trim().toLowerCase() !== task.item_text.trim().toLowerCase()) return undefined;
+  return item;
+}
+
 function answersMatch(value: string, expected: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ") === expected.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function alignWordCardWithTask(item: Item, targetTask: PracticeTask): Item {
-  const snapshot = targetTask.word_card_item;
+  const snapshot = matchingSnapshot(targetTask);
   const expectedText = targetTask.item_text || snapshot?.text || item.text;
-  const snapshotMatchesTask = Boolean(snapshot && snapshot.text.trim().toLowerCase() === expectedText.trim().toLowerCase());
   const itemMatchesTask = item.text.trim().toLowerCase() === expectedText.trim().toLowerCase();
-  const matchingItem = snapshotMatchesTask ? snapshot : itemMatchesTask ? item : null;
+  // Keep fresh metadata (including a completed inflection check) when it still
+  // describes the prompted word. A stale task snapshot must not undo it.
+  const matchingItem = itemMatchesTask ? item : snapshot;
   const meaning = targetTask.item_meaning_zh ?? (
     targetTask.skill === "reading" || targetTask.skill === "listening"
       ? targetTask.correct_answer
@@ -114,6 +123,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const pendingWordCardClose = useRef(false);
   const wordCardCloseRef = useRef<(() => void) | null>(null);
   const [taskItem, setTaskItem] = useState<Item | null>(null);
+  const submittedItemIds = useRef(new Set<string>());
+  const detailRead = useRef<{ taskId: string; response: Promise<Item> } | null>(null);
   const [wordCardForTask, setWordCardForTask] = useState<{ taskId: string; item: Item; originElement?: HTMLElement | null; originMeaningElement?: HTMLElement | null } | null>(null);
   const [submittedAnswersByTask, setSubmittedAnswersByTask] = useState<Record<string, string>>({});
   const [completedGoals, setCompletedGoals] = useState<Set<string>>(() => new Set());
@@ -144,12 +155,13 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   const task = tasks[index];
   const isReadingChoice = task?.task_type === "reading_choice";
   const wordCardItem = task && wordCardForTask?.taskId === task.id ? wordCardForTask.item : null;
-  const wordCardReturning = wordCardPhase === "returning";
+  const wordCardReturning = Boolean(wordCardItem) && wordCardPhase === "returning";
   useEffect(() => {
     if (!wordCardItem) setWordCardPhase(null);
   }, [wordCardItem]);
   useLayoutEffect(() => {
     activeTaskId.current = task?.id ?? null;
+    if (detailRead.current?.taskId !== task?.id) detailRead.current = null;
   }, [task?.id]);
   useEffect(() => {
     if (wordCardItem) return;
@@ -190,7 +202,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
       signal: controller.signal,
       onPlayingChange: (playing) => { if (isCurrent()) setAudioPlaying(playing); },
       onError: () => { if (isCurrent()) setAudioError("发音播放失败，点击单词重试"); },
-    }).catch(() => { if (isCurrent()) setAudioError("发音播放失败，请重试"); });
+    }).catch((error) => { if (isCurrent()) setAudioError(error instanceof Error ? error.message : "发音播放失败，请重试"); });
   }
 
   function replayTaskAudio() {
@@ -206,7 +218,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     setAudioError("");
     setAudioLoading(true);
     const term = targetTask.item_text?.trim()
-      || targetTask.word_card_item?.text.trim()
+      || matchingSnapshot(targetTask)?.text.trim()
       || (taskItem?.id === targetTask.item_id ? taskItem.text.trim() : "");
     if (!term) {
       setAudioError("单词信息不可用，无法查询真人发音");
@@ -272,14 +284,23 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     return () => { audioRequestSeq.current += 1; controller.abort(); };
   }, [task?.id]);
 
+  function readTaskDetail(target: PracticeTask) {
+    if (detailRead.current?.taskId === target.id) return detailRead.current.response;
+    const response = request<Item>(`/items/${encodeURIComponent(target.item_id)}`).catch(error => {
+      if (detailRead.current?.response === response) detailRead.current = null;
+      throw error;
+    });
+    detailRead.current = { taskId: target.id, response };
+    return response;
+  }
+
   useEffect(() => {
-    if (!task) {
-      setTaskItem(null);
-      return;
-    }
     setTaskItem(null);
+    // The queue includes the card. Re-read if absent, or if an earlier answer
+    // in this round may have changed this item's scores (including linked skills).
+    if (!task || (matchingSnapshot(task) && !submittedItemIds.current.has(task.item_id))) return;
     let active = true;
-    request<Item>(`/items/${task.item_id}`).then(item => {
+    readTaskDetail(task).then(item => {
       if (active && activeTaskId.current === task.id) setTaskItem(item);
     }).catch(() => {});
     return () => { active = false; };
@@ -365,10 +386,11 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           ? Array.from(practiceRef.current?.querySelectorAll<HTMLElement>(".practice-answer-meaning") ?? [])
             .find(element => element.textContent === scoreResult.correct_answer)
           : null;
-    if (targetTask.word_card_item?.id === targetTask.item_id) {
+    const available = taskItem?.id === targetTask.item_id ? taskItem : matchingSnapshot(targetTask);
+    if (available) {
       setWordCardForTask({
         taskId: targetTask.id,
-        item: cardItem(targetTask.word_card_item),
+        item: cardItem(available),
         originElement,
         originMeaningElement,
       });
@@ -376,7 +398,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
     }
     const requestId = wordCardRequestSeq.current + 1;
     wordCardRequestSeq.current = requestId;
-    request<Item>(`/items/${targetTask.item_id}`).then((item) => {
+    readTaskDetail(targetTask).then((item) => {
       if (wordCardRequestSeq.current !== requestId || activeTaskId.current !== targetTask.id) return;
       setWordCardForTask({ taskId: targetTask.id, item: cardItem(item), originElement, originMeaningElement });
     }).catch(() => {});
@@ -517,7 +539,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
         body: JSON.stringify(payload),
         offlinePracticeTask: task,
       });
-      if (task.task_type === "reading_choice") {
+      if (!data.offline_saved) submittedItemIds.current.add(task.item_id);
+      if (task.task_type === "reading_choice" || task.task_type === "listening_choice") {
         setSubmittedAnswersByTask((prev) => ({ ...prev, [task.id]: payload.user_answer ?? "" }));
       }
       setResultsByTask((prev) => ({ ...prev, [task.id]: data }));
@@ -670,8 +693,10 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
   }
 
   const submittedAnswer = submittedAnswersByTask[task.id];
-  const currentScore = result?.new_skill_score ?? (taskItem?.id === task.item_id ? taskItem.skills?.[task.skill] : undefined) ?? task.word_card_item?.skills?.[task.skill];
-  const currentPhonetic = (taskItem?.id === task.item_id ? taskItem.phonetic : undefined) ?? task.word_card_item?.phonetic;
+  const snapshot = matchingSnapshot(task);
+  const details = taskItem?.id === task.item_id ? taskItem : null;
+  const currentScore = result?.new_skill_score ?? details?.skills?.[task.skill] ?? snapshot?.skills?.[task.skill];
+  const currentPhonetic = details?.phonetic ?? snapshot?.phonetic;
   const correctAttempts = Object.values(resultsByTask).filter(attempt => attempt.is_correct).length;
   const attemptCount = Object.keys(resultsByTask).length;
   const taskInstruction = task.task_type === "reading_choice" ? "选择最贴切的中文释义"
@@ -713,9 +738,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
             <UiButton className="practice-completion-return" onClick={() => setView(view.itemId ? { name: "detail", id: view.itemId } : { name: "dashboard" })}>返回{view.itemId ? "学习项" : "今日任务"}<ArrowRight size={17} aria-hidden="true" /></UiButton>
           </div>
           <aside className="practice-session-aside practice-completion-aside"><span className="practice-small-label">本轮完成</span><div className="practice-round-count">{completedGoalCount.toString().padStart(2, "0")}<span>/ {goalCount.toString().padStart(2, "0")}</span></div><p>每一次回想，<br />都留下了一点。</p></aside>
-        </motion.div> : <motion.div key={task.id} className="practice-scene-content" layout="position"
-          initial={reduce ? false : { opacity: 0, x: motionTokens.distance.content }}
-          animate={{ opacity: wordCardReturning ? 0.5 : 1, x: 0 }} exit={{ opacity: 0, x: reduce ? 0 : -motionTokens.distance.content }}
+        </motion.div> : <motion.div key={task.id} className="practice-scene-content" layout="position" initial={false}
+          animate={{ opacity: wordCardReturning ? 0.5 : 1 }}
           transition={{ duration: reduce ? 0 : motionSeconds(motionTokens.duration.content), ease: motionTokens.easing.out }}>
         <div className="practice-stage-layout"><div className="practice-task-column">
 
@@ -733,7 +757,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
             <PronunciationWord word={task.prompt} playing={audioPlaying} loading={audioLoading}
               disabled={Boolean(result) || submitting} onPlay={replayTaskAudio} />
             {currentPhonetic && <p className="practice-word-phonetic">{currentPhonetic}</p>}
-            {audioError && <p className="text-sm text-ui-black/70" role="status">{audioError}</p>}
+            {taskAudio?.speaker && <p className="practice-audio-meta">发音来源：{taskAudio.speaker}</p>}
+            {audioError && <p className="practice-audio-meta" role="status">{audioError}</p>}
             <div className={`practice-options flex flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
               {task.options?.map((option, optionIndex) => {
                 const isCorrectOption = Boolean(result && option === result.correct_answer);
@@ -779,7 +804,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col items-center gap-5 text-center">
             {task.source_audio_url ? <div className="w-full border border-ui-black bg-ui-cream p-4 text-left shadow-soft-sm">
               <p className="mb-2 font-black text-ui-black/70">播客原声{task.source_sentence ? " · 当前句" : ""}</p>
-              <audio
+              <LocalAudio
                 ref={sourceAudioRef}
                 className="w-full"
                 controls
@@ -809,25 +834,36 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                 </UiButton>
               </div>
             </>}
-            {audioError && <p className="practice-audio-error text-sm text-ui-black/70" role="status">{audioError}</p>}
-            {audioPlaying && <span className="text-sm text-ui-black/65" role="status" aria-live="polite">正在播放发音</span>}
+            {audioError && <p className="practice-audio-error practice-audio-meta" role="status">{audioError}</p>}
+            {taskAudio?.speaker && <p className="practice-audio-meta">发音来源：{taskAudio.speaker}</p>}
+            {audioPlaying && <span className="practice-audio-meta" role="status" aria-live="polite">正在播放发音</span>}
             <div className={`practice-options flex w-full flex-col gap-3 ${gamepadStatus === "connected" ? "practice-options--gamepad" : ""}`}>
-              {task.options?.map((option, i) => (
-                <button
-                  key={option}
-                  data-gamepad-position={gamepadAnswerPositions[i]}
-                  disabled={Boolean(result) || submitting}
-                  onClick={() => submit({ user_answer: option })}
-                  className="practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50"
-                >
-                  {gamepadStatus === "connected" && gamepadAnswerKeys[i]
-                    ? <kbd className="practice-gamepad-key" aria-label={`手柄 ${gamepadAnswerKeys[i]}`}>{gamepadAnswerKeys[i]}</kbd>
-                    : <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{i + 1}</kbd>}
-                  <span className="practice-answer-meaning">{option}</span>
-                </button>
-              ))}
+              {task.options?.map((option, i) => {
+                const isCorrectOption = Boolean(result && option === result.correct_answer);
+                const isSelectedWrongOption = Boolean(result && !result.is_correct && option === submittedAnswer);
+                const isMutedOption = Boolean(result && !isCorrectOption && !isSelectedWrongOption);
+                const stateClass = isCorrectOption ? "is-correct" : isSelectedWrongOption ? "is-incorrect" : isMutedOption ? "is-muted" : "";
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    data-gamepad-position={gamepadAnswerPositions[i]}
+                    disabled={Boolean(result) || submitting}
+                    onClick={() => submit({ user_answer: option })}
+                    className={`practice-answer-option flex items-center gap-3 border border-ui-black bg-white px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50 ${stateClass}`}
+                  >
+                    {gamepadStatus === "connected" && gamepadAnswerKeys[i]
+                      ? <kbd className="practice-gamepad-key" aria-label={`手柄 ${gamepadAnswerKeys[i]}`}>{gamepadAnswerKeys[i]}</kbd>
+                      : <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">{i + 1}</kbd>}
+                    <span className="practice-answer-meaning">{option}</span>
+                    {isCorrectOption && <Check size={18} className="ml-auto shrink-0" aria-hidden="true" />}
+                    {isSelectedWrongOption && <X size={18} className="ml-auto shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
               <button
-                className="practice-answer-option unknown-choice flex items-center gap-3 border border-ui-black bg-ui-muted px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50"
+                type="button"
+                className={`practice-answer-option unknown-choice flex items-center gap-3 border border-ui-black bg-ui-muted px-4 py-3 text-left font-black shadow-soft-sm motion-interactive   active:shadow-none disabled:opacity-50 ${result ? submittedAnswer === "__unknown__" ? result.is_correct ? "is-correct" : "is-incorrect" : "is-muted" : ""}`}
                 disabled={Boolean(result) || submitting}
                 onClick={() => submit({ user_answer: "__unknown__" })}
               >
@@ -843,7 +879,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           <div key={task.id} className="practice-task-content studio-focus-stage practice-spelling-task flex flex-col items-center gap-6">
             <div className="spelling-prompt text-center">
               <h1 className="text-2xl font-black md:text-3xl">{renderMeaningOrigins(spellingPrompt,
-                task.item_meaning_zh ?? task.word_card_item?.meaning_zh ?? task.prompt)}</h1>
+                task.item_meaning_zh ?? snapshot?.meaning_zh ?? task.prompt)}</h1>
             </div>
             <div className="cloze-sentence" aria-label="英文句子填空">
               {renderSentencePart(spellingCloze?.before ?? "")}
@@ -867,6 +903,10 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
                 </span>
                 <input
                   ref={spellingInputRef}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={spellingInputValue}
                   onChange={(event) => {
                     if (needsForcedRetype) {
@@ -942,18 +982,18 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
 
         {task.task_type === "speaking_self_check" && (
           <div key={task.id} className="practice-task-content studio-focus-stage flex flex-col items-center gap-5 text-center">
-            <div className="flex h-20 w-20 items-center justify-center border border-ui-black bg-ui-secondary shadow-soft-sm">
-              <Mic size={34} />
+            <div className="practice-speaking-mark" aria-hidden="true">
+              <Mic size={26} strokeWidth={1.75} />
             </div>
             <h1 className="practice-speaking-prompt text-2xl font-black md:text-3xl">{renderMeaningOrigins(task.prompt,
-              task.item_meaning_zh ?? task.word_card_item?.meaning_zh ?? task.prompt)}</h1>
-            <p className="font-bold text-ui-black/60">请先说出英文</p>
+              task.item_meaning_zh ?? snapshot?.meaning_zh ?? task.prompt)}</h1>
+            <p className="practice-speaking-cue">请先说出英文</p>
             {!revealed ? (
               <UiButton aria-label="显示答案" onClick={() => {
                 setRevealed(true);
               }}>{gamepadStatus === "connected" && <kbd className="practice-gamepad-key" aria-hidden="true">X</kbd>}显示答案</UiButton>
             ) : (
-              <div className="practice-speaking-answer border border-ui-black bg-ui-secondary p-4 text-2xl font-black shadow-soft-sm"><span>{task.correct_answer}</span></div>
+              <div className="practice-speaking-answer"><span>{task.correct_answer}</span></div>
             )}
           </div>
         )}
@@ -965,6 +1005,8 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
               <span className="font-black uppercase tracking-widest text-ui-black/70">请造一个英文句子</span>
               <textarea
                 ref={usageInputRef}
+                autoCorrect="off"
+                spellCheck={false}
                 value={answer}
                 onChange={(event) => setAnswer(event.target.value)}
                 disabled={Boolean(result) || submitting}
@@ -979,16 +1021,16 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
               </UiButton>
             ) : (
               <>
-                <div className="border border-ui-black bg-ui-secondary p-4 font-black shadow-soft-sm">目标表达：{task.correct_answer}</div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="practice-usage-target">目标表达：<span lang="en">{task.correct_answer}</span></div>
+                <div className="practice-usage-ratings">
                   <UiButton disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "success" })}>
-                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">1</kbd>用得自然
+                    <kbd className="practice-kbd">1</kbd>用得自然
                   </UiButton>
                   <UiButton variant="outline" disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "almost" })}>
-                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">2</kbd>基本可用
+                    <kbd className="practice-kbd">2</kbd>基本可用
                   </UiButton>
                   <UiButton variant="outline" disabled={Boolean(result) || submitting} onClick={() => submit({ user_answer: answer, self_rating: "failed" })}>
-                    <kbd className="border border-ui-black/20 bg-ui-cream px-2 py-0.5 text-xs">3</kbd>不会使用
+                    <kbd className="practice-kbd">3</kbd>不会使用
                   </UiButton>
                 </div>
               </>
@@ -1002,7 +1044,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
           <div className="practice-session-score">{currentScore == null ? "—" : <AnimatedNumber value={currentScore} />}<small>/ 100</small></div>
           <div className="practice-aside-divider" />
           <span className="practice-small-label">本轮回想</span>
-          <div className="practice-attempts">{correctAttempts}<small> / {attemptCount}</small></div>
+          <div className="practice-attempts"><span className="practice-attempts-mobile-label">回想</span>{correctAttempts}<small> / {attemptCount}</small></div>
           <p>认出一个词，<br />进度就向前一步。</p>
         </aside>
         </div>
@@ -1038,7 +1080,7 @@ export function Practice({ view, setView, flash }: { view: Extract<View, { name:
               ? { ...current, item: alignWordCardWithTask(nextItem, task) }
               : current
           ));
-          setTaskItem((current) => current?.id === nextItem.id ? nextItem : current);
+          if (activeTaskId.current === task.id && nextItem.id === task.item_id) setTaskItem(nextItem);
         }}
         onPlayVideoContext={(videoContext) => setView({ name: "videos", clipId: videoContext.video_id, startAt: videoContext.start_seconds })}
         closeLabel={supportsGamepad && gamepadStatus === "connected" ? "X · 我记住了，继续" : "我记住了，继续"}

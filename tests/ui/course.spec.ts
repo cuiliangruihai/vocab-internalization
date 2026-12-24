@@ -1,4 +1,6 @@
-import { test, expect, navigate, ready, evidence } from "./fixtures";
+import { test, expect, navigate, evidence } from "./fixtures";
+
+test.describe.configure({ mode: "parallel" });
 
 const firstTitle = "拆词分析的基本工具：词素、词根、词基和词缀";
 const firstPointTitle = "词素：形式与意义的最小配对";
@@ -12,7 +14,6 @@ for (const width of [320, 375, 618, 1280]) {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: width >= 1000 ? 800 : 812 });
     await page.goto("/");
-    await ready(page);
 
     await navigate(page, "课程");
     await expect(page.getByRole("heading", { name: "课程", level: 1 })).toBeVisible();

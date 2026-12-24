@@ -161,6 +161,7 @@ type PracticeTask = {
   prompt: string;
   correct_answer: string;
   options?: string[];
+  source_audio_url?: string | null;
 };
 
 test("首次同步预览可确认合并未登录时保存的手机离线结果", async ({ page, request, context }) => {

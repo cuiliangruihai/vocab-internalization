@@ -150,7 +150,7 @@ function CourseLearningContent({ view, setView }: { view: CourseView; setView: (
   if (view.name === "courseLessons") {
     const renderTutorialList = (tutorials: MorphologyTutorial[], label: string, isParallelStage: boolean) => (
       <ol className="course-lesson-list" aria-label={label}>
-        {tutorials.map((tutorial) => {
+        {tutorials.map((tutorial, index) => {
           const prerequisites = getPrerequisites(tutorial.id);
           const titleId = `course-lesson-title-${tutorial.id}`;
           const summaryId = `course-lesson-summary-${tutorial.id}`;
@@ -170,6 +170,7 @@ function CourseLearningContent({ view, setView }: { view: CourseView; setView: (
                 aria-describedby={descriptionIds}
                 onClick={() => setView({ name: "courseLesson", courseId: view.courseId, lessonId: tutorial.id })}
               >
+                <span className="course-lesson-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
                 <span className="course-lesson-copy">
                   <span id={titleId} className="course-lesson-title">{tutorial.title}</span>
                   {tutorial.kind === "overview" && <span id={summaryId} className="course-lesson-summary">{tutorial.summary}</span>}
@@ -177,7 +178,7 @@ function CourseLearningContent({ view, setView }: { view: CourseView; setView: (
                     {relationLabel}
                   </span>
                 </span>
-                <ArrowRight size={19} aria-hidden="true" />
+                <ArrowRight className="course-lesson-arrow" size={18} aria-hidden="true" />
               </button>
               <CourseTaskAction courseId={view.courseId} lessonId={tutorial.id} compact />
             </li>

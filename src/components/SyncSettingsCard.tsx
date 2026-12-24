@@ -4,6 +4,7 @@ import { UiButton, UiCard, UiInput } from "./primitives";
 import { getSyncSession, saveSyncSession, clearSyncSession, subscribeSyncSession, syncRequest, type SyncSession } from "../lib/syncSession";
 import { getSyncRuntimeState, runSyncNow, subscribeSyncRuntime, type SyncRuntimeState } from "../lib/syncRuntime";
 import { adoptPwaUnboundSubmissions, getPwaUnboundSubmissionCount, subscribePwaRuntime } from "../lib/pwaRuntime";
+import "../pages/settings.css";
 
 type LocalSyncStatus = {
   configured: boolean;
@@ -159,40 +160,52 @@ export function SyncSettingsCard() {
   const firstSync = Boolean(session && localStatus && !localStatus.bootstrapped && !accountMismatch);
 
   return (
-    <UiCard className="p-6" hover={false}>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <UiCard className="studio-settings-card" hover={false}>
+      <div className="studio-settings-card-head">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-ui-accent"><Cloud size={18} /><span className="text-xs font-black uppercase tracking-widest">跨设备</span></div>
-          <h2 className="text-xl font-black tracking-tight">学习进度同步</h2>
-          <p className="mt-1 max-w-3xl text-sm font-medium text-ui-black/70">
-            Mac 离线练习会先保存在本机，联网后自动同步到电脑网页和其他设备。
+          <div className="sync-card-kicker"><Cloud size={15} aria-hidden="true" /><span>跨设备</span></div>
+          <h2 className="studio-settings-card-title">学习进度同步</h2>
+          <p className="studio-settings-card-desc">
+            手机和 Mac 的离线练习先保存在本机，联网后自动同步到同一账户的其他设备。
           </p>
         </div>
         {session && !firstSync && !accountMismatch && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-ui-black bg-ui-secondary px-3 py-1 text-xs font-bold">
-            <Check size={14} />{runtime.phase === "syncing" ? "同步中" : runtime.phase === "ready" ? "已连接" : "已登录"}
+          <span className="sync-card-badge">
+            <Check size={14} aria-hidden="true" />{runtime.phase === "syncing" ? "同步中" : runtime.phase === "ready" ? "已连接" : "已登录"}
           </span>
         )}
       </div>
 
-      {!localStatus?.configured && (
-        <p className="rounded-xl border border-ui-black bg-ui-secondary/70 p-3 text-sm font-bold" role="status">
+      {!localStatus && !error && (
+        <p className="studio-settings-inline-note" role="status">
+          正在读取本机同步状态…
+        </p>
+      )}
+
+      {localStatus?.configured === false && (
+        <p className="sync-card-callout" role="status">
           本机尚未配置 Supabase 连接。完成配置后可在这里登录。
         </p>
       )}
 
+      {!localStatus && error && (
+        <UiButton type="button" variant="outline" onClick={refreshPreview} disabled={busy}>
+          重新读取同步状态
+        </UiButton>
+      )}
+
       {localStatus?.configured && !session && (
-        <form className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end" onSubmit={submitCredentials}>
+        <form className="sync-card-form" onSubmit={submitCredentials}>
           <label className="block">
-            <span className="mb-1 block text-xs font-black text-ui-black/70">邮箱</span>
+            <span className="studio-settings-field-label">邮箱</span>
             <UiInput type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs font-black text-ui-black/70">密码</span>
+            <span className="studio-settings-field-label">密码</span>
             <UiInput type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} required />
           </label>
           <UiButton type="submit" disabled={busy}>{busy ? "请稍候…" : mode === "signup" ? "注册账户" : "登录"}</UiButton>
-          <button type="button" className="text-left text-sm font-bold underline underline-offset-4 md:col-span-3" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); setMessage(""); }}>
+          <button type="button" className="sync-card-mode-switch" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); setMessage(""); }}>
             {mode === "login" ? "还没有账户？注册一个" : "已有账户？返回登录"}
           </button>
         </form>
@@ -200,31 +213,31 @@ export function SyncSettingsCard() {
 
       {session && localStatus && (
         <div className="grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ui-black bg-white p-3">
+          <div className="sync-card-account-row">
             <div>
-              <div className="text-xs font-bold text-ui-black/60">当前同步账户</div>
-              <div className="font-black">{session.user.email}</div>
+              <div className="text-xs text-ui-black/60">当前同步账户</div>
+              <div className="font-semibold">{session.user.email}</div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {!firstSync && !accountMismatch && <UiButton type="button" variant="outline" size="sm" onClick={syncNow} disabled={busy || runtime.phase === "syncing"}><RefreshCw size={15} className="mr-2" />立即同步</UiButton>}
-              <UiButton type="button" variant="ghost" size="sm" onClick={signOut} disabled={busy}><LogOut size={15} className="mr-2" />退出</UiButton>
+              {!firstSync && !accountMismatch && <UiButton type="button" variant="outline" size="sm" onClick={syncNow} disabled={busy || runtime.phase === "syncing"}><RefreshCw size={14} aria-hidden="true" />立即同步</UiButton>}
+              <UiButton type="button" variant="ghost" size="sm" onClick={signOut} disabled={busy}><LogOut size={14} aria-hidden="true" />退出</UiButton>
             </div>
           </div>
 
           {firstSync && (
-            <div className="rounded-xl border border-ui-black bg-ui-secondary/70 p-4">
-              <h3 className="font-black">首次同步前先看本机进度</h3>
-              <p className="mt-1 text-sm font-medium text-ui-black/75">
+            <div className="sync-card-callout">
+              <h3 className="font-semibold">首次同步前先看本机进度</h3>
+              <p className="mt-1 text-sm text-ui-black/75">
                 开始后会先合并账户已有进度，再把本机可识别的学习进度加入账户。学习记录按事件去重。
               </p>
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-5">
-                <div><dt className="text-ui-black/60">公共词库学习项</dt><dd className="font-black">{localStatus.preview.public_items}</dd></div>
-                <div><dt className="text-ui-black/60">历史练习结果</dt><dd className="font-black">{localStatus.preview.practice_results}</dd></div>
-                <div><dt className="text-ui-black/60">课程知识卡</dt><dd className="font-black">{localStatus.preview.course_cards}</dd></div>
-                <div><dt className="text-ui-black/60">只保留在本机的词条</dt><dd className="font-black">{localStatus.preview.local_only_items}</dd></div>
-                <div><dt className="text-ui-black/60">未关联账户的手机离线结果</dt><dd className="font-black">{pwaUnboundCount}</dd></div>
+              <dl className="sync-card-preview-grid">
+                <div><dt>公共词库学习项</dt><dd>{localStatus.preview.public_items}</dd></div>
+                <div><dt>历史练习结果</dt><dd>{localStatus.preview.practice_results}</dd></div>
+                <div><dt>课程知识卡</dt><dd>{localStatus.preview.course_cards}</dd></div>
+                <div><dt>只保留在本机的词条</dt><dd>{localStatus.preview.local_only_items}</dd></div>
+                <div><dt>未关联账户的手机离线结果</dt><dd>{pwaUnboundCount}</dd></div>
               </dl>
-              {pwaUnboundCount > 0 && <p className="mt-3 text-sm font-bold text-ui-black/75">
+              {pwaUnboundCount > 0 && <p className="mt-3 text-sm text-ui-black/75">
                 确认开始后，这 {pwaUnboundCount} 条退出登录或未登录时保存的手机结果会关联到当前账户，再逐条合并同步。
               </p>}
               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -234,17 +247,17 @@ export function SyncSettingsCard() {
             </div>
           )}
 
-          {!firstSync && <p className="text-sm font-bold text-ui-black/70" role="status">{runtime.message}。待上传 {runtime.pendingEvents} 条{runtime.unmatchedEvents ? `，另有 ${runtime.unmatchedEvents} 条等待本机词库` : ""}。</p>}
-          <p className="text-xs font-medium text-ui-black/60">
+          {!firstSync && <p className="text-sm tabular-nums text-ui-black/70" role="status">{runtime.message}。待上传 {runtime.pendingEvents} 条。</p>}
+          <p className="text-xs text-ui-black/60">
             云端只保存学习结果、时间和公共内容引用。释义、例句、作答文本、音频、视频、PDF 与自建词条正文不会上传。
           </p>
         </div>
       )}
 
       {session && localStatus && !firstSync && !accountMismatch && pwaUnboundCount > 0 && (
-        <div className="mt-4 rounded-xl border border-ui-black bg-ui-secondary/70 p-4">
-          <h3 className="font-black">手机上有尚未关联账户的离线结果</h3>
-          <p className="mt-1 text-sm font-medium text-ui-black/75">
+        <div className="sync-card-callout mt-4">
+          <h3 className="font-semibold">手机上有尚未关联账户的离线结果</h3>
+          <p className="mt-1 text-sm text-ui-black/75">
             共 {pwaUnboundCount} 条。确认后会把它们关联到 {session.user.email}，再按学习结果事件同步。
           </p>
           <UiButton type="button" className="mt-3" onClick={adoptOfflineResults} disabled={busy || runtime.phase === "syncing"}>
@@ -254,12 +267,12 @@ export function SyncSettingsCard() {
       )}
 
       {accountMismatch && (
-        <p className="mt-3 rounded-xl border border-ui-black bg-ui-secondary/70 p-3 text-sm font-bold" role="alert">
+        <p className="sync-card-callout mt-3" role="alert">
           这份本机学习资料已经绑定另一个同步账户。请先在原账户中同步，避免把不同账户的进度合并。
         </p>
       )}
-      {message && <p className="mt-3 text-sm font-bold" role="status">{message}</p>}
-      {error && <p className="mt-3 text-sm font-bold text-red-700" role="alert">{error}</p>}
+      {message && <p className="mt-3 text-sm font-medium" role="status">{message}</p>}
+      {error && <p className="studio-settings-inline-error mt-3" role="alert">{error}</p>}
     </UiCard>
   );
 }

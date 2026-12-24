@@ -1,4 +1,28 @@
 target-version = "py312"
 
 [lint]
-select = ["F821"]
+select = [
+    "F",
+    "B006",
+    "B007",
+    "B011",
+    "B015",
+    "B018",
+    "B023",
+    "B033",
+    "E711",
+    "E712",
+    "E721",
+    "E722",
+]
+
+[lint.per-file-ignores]
+# Pre-existing legacy scripts outside api/ left untouched during backend test overhaul;
+# api/, desktop/, and all other/new files enforce the full rule set above.
+"hosted/gateway.py" = ["F401"]
+"scripts/performance_report.py" = ["B023"]
+"tools/pronunciation_provenance_backfill.py" = ["F401"]
+"tools/wordbook_audio_complete.py" = ["F401"]
+"tools/wordbook_audio_status.py" = ["F401"]
+"tools/wordbook_human_audio.py" = ["F401", "F841", "B007"]
+"tools/wordbook_wiktionary_audio.py" = ["F541"]

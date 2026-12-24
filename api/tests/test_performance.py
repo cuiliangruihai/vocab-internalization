@@ -233,3 +233,109 @@ def test_progress_read_uses_one_snapshot_during_concurrent_write(tmp_path, monke
     assert (progress['queued_items'], progress['started_items']) == (1, 0)
     after = client.get('/api/learning/progress').json()
     assert (after['queued_items'], after['started_items']) == (0, 1)
+
+
+def test_morphology_uses_precomputed_family_index_without_scanning_full_lexicon(tmp_path, monkeypatch):
+    from api.services import morphology
+
+    client = fresh_app(tmp_path, monkeypatch)
+    sample_word = next(
+        word for word, record in morphology.reviewed_lexicon().items()
+        if record.get('category') != 'simple_or_opaque'
+    )
+    warm = client.get(f'/api/morphology?text={sample_word}')
+    assert warm.status_code == 200
+    expected = warm.json()
+    assert expected['analysis'] is not None
+
+    def fail_if_rescanned(*_args, **_kwargs):
+        raise AssertionError('warm morphology lookup should use the precomputed family index')
+
+    monkeypatch.setattr(morphology, '_family_cores', fail_if_rescanned)
+    cached = client.get(f'/api/morphology?text={sample_word}')
+    assert cached.status_code == 200
+    assert cached.json() == expected
+
+
+def test_practice_task_word_card_snapshot_includes_inflection_state_and_video_contexts(tmp_path, monkeypatch):
+    from api.services import agent
+
+    client = fresh_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(agent, 'sensenova_inflection', lambda *_: None)
+    imported = client.post('/api/learning/videos/import', json={
+        'video_id': 'perf-card-video',
+        'title': '词卡上下文视频',
+        'items': [
+            {'text': 'working', 'meaning_zh': '工作', 'sentence': 'I am working now.', 'start_seconds': 5},
+        ],
+    })
+    assert imported.status_code == 201
+    set_id = imported.json()['learning_set']['id']
+    client.put('/api/learning/settings', json={'selected_learning_set_ids': [set_id], 'daily_new_limit': 5})
+
+    today = client.get('/api/practice/today')
+    assert today.status_code == 200
+    tasks = today.json()['tasks']
+    assert tasks
+    card = tasks[0]['word_card_item']
+    assert card['inflection_checked'] is True
+    assert any(form['text'] == 'working' for form in card['inflection_forms'])
+    assert card['video_contexts'] and card['video_contexts'][0]['video_id'] == 'perf-card-video'
+
+
+def test_reopening_practice_round_reuses_pending_tasks_without_writes(tmp_path, monkeypatch):
+    client = fresh_app(tmp_path, monkeypatch)
+    client.post('/api/learning/batch', json={'items': [
+        {'text': f'reopen-{index}', 'meaning_zh': f'重开释义{index}'} for index in range(5)
+    ]})
+    first = client.get('/api/practice/today?skill=reading')
+    assert first.status_code == 200
+    first_tasks = first.json()['tasks']
+    assert len(first_tasks) == 5
+
+    writes = []
+    original = deps.connect
+
+    @contextmanager
+    def traced_connect():
+        with original() as conn:
+            conn.set_trace_callback(lambda sql: writes.append(sql) if sql.lstrip().upper().startswith(
+                ('INSERT', 'UPDATE', 'DELETE')) else None)
+            yield conn
+
+    monkeypatch.setattr(deps, 'connect', traced_connect)
+    second = client.get('/api/practice/today?skill=reading')
+    assert second.status_code == 200
+    second_tasks = second.json()['tasks']
+    assert writes == []
+    assert [(task['id'], task['options']) for task in second_tasks] == [
+        (task['id'], task['options']) for task in first_tasks
+    ]
+
+    # Updating an item's gloss still refreshes its pending task on reopen.
+    target_id = first_tasks[0]['item_id']
+    monkeypatch.setattr(deps, 'connect', original)
+    updated = client.put(f'/api/items/{target_id}', json={'meaning_zh': '更新后的新释义'})
+    assert updated.status_code == 200
+    refreshed = client.get('/api/practice/today?skill=reading').json()['tasks']
+    refreshed_target = next(task for task in refreshed if task['item_id'] == target_id)
+    assert refreshed_target['correct_answer'] == '更新后的新释义'
+    assert '更新后的新释义' in refreshed_target['options']
+
+
+def test_word_book_overview_handles_direct_and_inflection_alias_matches(tmp_path, monkeypatch):
+    from api.services import agent
+
+    client = fresh_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(agent, 'sensenova_inflection', lambda *_: None)
+    # Direct match path (no resolved form decisions yet).
+    assert client.post('/api/items', json={'text': 'apple', 'meaning_zh': '苹果', 'item_type': 'word'}).status_code == 201
+    direct = client.get('/api/wordbook').json()['word_book']
+    assert direct['matched_items'] == 1
+    assert 'apple' not in direct['next_words']
+
+    # Inflection alias path (a reviewed form decision exists for the learner).
+    assert client.post('/api/items', json={'text': 'working', 'meaning_zh': '工作', 'item_type': 'word'}).status_code == 201
+    aliased = client.get('/api/wordbook').json()['word_book']
+    assert aliased['matched_items'] >= 1
+    assert 'apple' not in aliased['next_words']

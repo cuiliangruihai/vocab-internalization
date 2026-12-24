@@ -25,6 +25,26 @@ def _scope(user_id: str | None) -> str:
     return user_id or "anonymous"
 
 
+def save_local_result(video_id: str, user_id: str | None, expected: list[dict], sentences: list[dict]) -> None:
+    with deps.connect() as conn:
+        row = conn.execute(
+            "SELECT sentences_json FROM video_library_files WHERE id=? AND owner_scope=?",
+            (video_id, _scope(user_id)),
+        ).fetchone()
+        if not row:
+            raise LookupError(video_id)
+        if json.loads(row["sentences_json"]) != expected:
+            raise ValueError("字幕已被替换，已保留当前字幕")
+        result = conn.execute(
+            """UPDATE video_library_files SET sentences_json=?,transcription_status='completed',
+                      transcription_error=NULL,transcription_model='whisper.cpp-base.en',updated_at=?
+               WHERE id=? AND owner_scope=? AND sentences_json=?""",
+            (json.dumps(sentences, ensure_ascii=False), now_iso(), video_id, _scope(user_id), row["sentences_json"]),
+        )
+        if not result.rowcount:
+            raise ValueError("视频或字幕已更改，请重新打开视频")
+
+
 def _video_path(video_id: str, owner_scope: str, file_name: str, directory: Path | None = None) -> Path:
     root = ((directory or deps.VIDEO_LIBRARY_DIR) / owner_scope).resolve()
     path = (root / f"{video_id}{Path(file_name).suffix.lower()}").resolve()

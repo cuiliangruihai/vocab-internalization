@@ -30,7 +30,7 @@ def practice_scope_clause(scope: str) -> str:
 
 def activity_overview(
     conn,
-    tenant_clause: str,
+    user_id: str | None,
     result_skill_clause: str,
     scope_clause: str,
     days: int = 183,
@@ -44,12 +44,12 @@ def activity_overview(
         FROM practice_results
         JOIN learning_items ON learning_items.id = practice_results.item_id
         WHERE practice_results.created_at >= ?
-        {tenant_clause}
+          AND learning_items.user_id IS ?
         {result_skill_clause}
         {scope_clause}
         GROUP BY DATE(practice_results.created_at)
         """,
-        (cutoff,),
+        (cutoff, user_id),
     ).fetchall()
     heatmap_map = {row["date"]: {"count": row["count"], "correct": row["correct"] or 0} for row in heatmap_rows}
     heatmap = []
@@ -86,12 +86,11 @@ def stats(
     result_skill_clause = f"AND practice_results.skill IN ({enabled_skill_list})"
     task_skill_clause = f"AND practice_tasks.skill IN ({enabled_skill_list})"
     mistake_skill_clause = f"AND mistakes.skill IN ({enabled_skill_list})"
-    tenant_clause = "AND learning_items.user_id IS current_user_id()"
+    tenant_clause = "AND learning_items.user_id IS ?"
     with deps.connect() as conn:
         selected_book_id = book_id or wordbook_service.CET_WORD_BOOK_ID
         if not conn.execute("SELECT 1 FROM word_books WHERE id = ?", (selected_book_id,)).fetchone():
             raise HTTPException(status_code=404, detail="词书不存在")
-        conn.create_function("current_user_id", 0, lambda: user_id)
         if activity_only:
             learning_set = None
             if learning_set_id is not None:
@@ -100,27 +99,35 @@ def stats(
                 )
                 if learning_set is None:
                     raise HTTPException(status_code=404, detail="学习集不存在")
-            heatmap, streak = activity_overview(conn, tenant_clause, result_skill_clause, scope_clause)
-            skill_count_columns = ",\n                ".join(
-                f"COUNT(DISTINCT CASE WHEN item_skill_states.skill = '{skill}' AND item_skill_states.score >= {SKILL_MASTERY_SCORE_THRESHOLD} THEN learning_items.id END) AS {skill}_count"
-                for skill in SKILLS
+            heatmap, streak = activity_overview(conn, user_id, result_skill_clause, scope_clause)
+            total_items = int(
+                conn.execute(
+                    """SELECT COUNT(*) FROM learning_items
+                       WHERE status != 'archived' AND priority != 'skip'
+                         AND user_id IS ?""",
+                    (user_id,),
+                ).fetchone()[0]
+                or 0
             )
-            mastery_row = conn.execute(
-                f"""
-                SELECT COUNT(DISTINCT learning_items.id) AS total_items,
-                       {skill_count_columns}
-                FROM learning_items
-                LEFT JOIN item_skill_states ON item_skill_states.item_id = learning_items.id
-                WHERE learning_items.status != 'archived'
-                  AND learning_items.priority != 'skip'
-                {tenant_clause}
-                """
-            ).fetchone()
+            mastery_counts = {skill: 0 for skill in SKILLS}
+            for row in conn.execute(
+                f"""SELECT item_skill_states.skill, COUNT(*) AS cnt
+                    FROM item_skill_states
+                    JOIN learning_items ON learning_items.id = item_skill_states.item_id
+                    WHERE learning_items.user_id IS ?
+                      AND learning_items.status != 'archived'
+                      AND learning_items.priority != 'skip'
+                      AND item_skill_states.score >= {SKILL_MASTERY_SCORE_THRESHOLD}
+                    GROUP BY item_skill_states.skill""",
+                (user_id,),
+            ):
+                if row["skill"] in mastery_counts:
+                    mastery_counts[row["skill"]] = int(row["cnt"] or 0)
             response = {
                 "word_book": wordbook_service.word_book_overview(conn, user_id, selected_book_id),
                 "skill_mastery": {
-                    "counts": {skill: mastery_row[f"{skill}_count"] or 0 for skill in SKILLS},
-                    "total_items": mastery_row["total_items"] or 0,
+                    "counts": mastery_counts,
+                    "total_items": total_items,
                     "threshold": SKILL_MASTERY_SCORE_THRESHOLD,
                 },
                 "heatmap": heatmap,
@@ -143,7 +150,8 @@ def stats(
             WHERE 1 = 1
             {tenant_clause}
             {scope_clause}
-            """
+            """,
+            (user_id,),
         ).fetchone()
         result_row = conn.execute(
             f"""
@@ -156,7 +164,8 @@ def stats(
             {tenant_clause}
             {result_skill_clause}
             {scope_clause}
-            """
+            """,
+            (user_id,),
         ).fetchone()
         due_today = conn.execute(
             f"""
@@ -168,7 +177,7 @@ def stats(
             {state_skill_clause}
             {scope_clause}
             """,
-            (current,),
+            (current, user_id),
         ).fetchone()["count"]
         due_tomorrow = conn.execute(
             f"""
@@ -180,7 +189,7 @@ def stats(
             {state_skill_clause}
             {scope_clause}
             """,
-            (current, tomorrow),
+            (current, tomorrow, user_id),
         ).fetchone()["count"]
         due_week = conn.execute(
             f"""
@@ -192,7 +201,7 @@ def stats(
             {state_skill_clause}
             {scope_clause}
             """,
-            (tomorrow, week_later),
+            (tomorrow, week_later, user_id),
         ).fetchone()["count"]
         future_reviews = conn.execute(
             f"""
@@ -204,7 +213,7 @@ def stats(
             {state_skill_clause}
             {scope_clause}
             """,
-            (week_later,),
+            (week_later, user_id),
         ).fetchone()["count"]
         pending_tasks = conn.execute(
             f"""
@@ -214,7 +223,8 @@ def stats(
             {tenant_clause}
             {task_skill_clause}
             {scope_clause}
-            """
+            """,
+            (user_id,),
         ).fetchone()["count"]
         mistakes_total = conn.execute(
             f"""
@@ -224,16 +234,17 @@ def stats(
             {tenant_clause}
             {mistake_skill_clause}
             {scope_clause}
-            """
+            """,
+            (user_id,),
         ).fetchone()["count"]
 
         status_distribution = [
             {"status": row["status"], "count": row["count"]}
-            for row in conn.execute(f"SELECT status, COUNT(*) AS count FROM learning_items WHERE 1 = 1 {tenant_clause} {scope_clause} GROUP BY status ORDER BY count DESC")
+            for row in conn.execute(f"SELECT status, COUNT(*) AS count FROM learning_items WHERE 1 = 1 {tenant_clause} {scope_clause} GROUP BY status ORDER BY count DESC", (user_id,))
         ]
         priority_distribution = [
             {"priority": row["priority"], "count": row["count"]}
-            for row in conn.execute(f"SELECT priority, COUNT(*) AS count FROM learning_items WHERE 1 = 1 {tenant_clause} {scope_clause} GROUP BY priority ORDER BY count DESC")
+            for row in conn.execute(f"SELECT priority, COUNT(*) AS count FROM learning_items WHERE 1 = 1 {tenant_clause} {scope_clause} GROUP BY priority ORDER BY count DESC", (user_id,))
         ]
         skill_stats = [
             {
@@ -266,7 +277,7 @@ def stats(
                 GROUP BY item_skill_states.skill
                 ORDER BY average_stability ASC, average_score ASC
                 """,
-                (current,),
+                (current, user_id),
             )
         ]
         mistake_by_skill = [
@@ -280,7 +291,8 @@ def stats(
                 {mistake_skill_clause}
                 {scope_clause}
                 GROUP BY mistakes.skill ORDER BY count DESC
-                """
+                """,
+                (user_id,),
             )
         ]
         mistake_by_type = [
@@ -294,7 +306,8 @@ def stats(
                 {mistake_skill_clause}
                 {scope_clause}
                 GROUP BY mistakes.mistake_type ORDER BY count DESC
-                """
+                """,
+                (user_id,),
             )
         ]
         weak_items = [
@@ -328,7 +341,8 @@ def stats(
                 GROUP BY learning_items.id
                 ORDER BY average_stability ASC, average_score ASC, mistake_count DESC
                 LIMIT 10
-                """
+                """,
+                (user_id,),
             )
         ]
         recent_results = [
@@ -352,7 +366,8 @@ def stats(
                 {scope_clause}
                 ORDER BY practice_results.created_at DESC
                 LIMIT 20
-                """
+                """,
+                (user_id,),
             )
         ]
         total_results = result_row["total_results"] or 0
@@ -371,7 +386,7 @@ def stats(
             {scope_clause}
             GROUP BY DATE(practice_results.created_at)
             """,
-            ((datetime.now(timezone.utc) - timedelta(days=365)).isoformat(),),
+            ((datetime.now(timezone.utc) - timedelta(days=365)).isoformat(), user_id),
         ).fetchall()
         heatmap_map = {row["date"]: {"count": row["count"], "correct": row["correct"] or 0} for row in heatmap_rows}
         heatmap = []
@@ -381,17 +396,7 @@ def stats(
             heatmap.append({"date": day, "count": entry["count"], "correct": entry["correct"]})
 
         # --- Streak (consecutive practice days ending today) ---
-        date_rows = conn.execute(
-            f"""SELECT DISTINCT DATE(practice_results.created_at) AS d FROM practice_results
-               JOIN learning_items ON learning_items.id = practice_results.item_id
-               WHERE DATE(practice_results.created_at) >= ?
-               {tenant_clause}
-               {result_skill_clause}
-               {scope_clause}
-               ORDER BY d DESC""",
-            ((datetime.now(timezone.utc) - timedelta(days=365)).isoformat(),),
-        ).fetchall()
-        practice_dates = {row["d"] for row in date_rows}
+        practice_dates = set(heatmap_map)
         streak = 0
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         check = datetime.now(timezone.utc).date()
@@ -414,7 +419,7 @@ def stats(
             GROUP BY DATE(practice_results.created_at)
             ORDER BY date
             """,
-            ((datetime.now(timezone.utc) - timedelta(days=14)).isoformat(),),
+            ((datetime.now(timezone.utc) - timedelta(days=14)).isoformat(), user_id),
         ).fetchall()
         accuracy_trend = []
         for row in trend_rows:
@@ -437,7 +442,8 @@ def stats(
             {result_skill_clause}
             {scope_clause}
             GROUP BY practice_results.skill
-            """
+            """,
+            (user_id,),
         ).fetchall()
         baselines = {"reading": 25, "listening": 25, "spelling": 0, "speaking": 0, "usage": 0}
         skill_accuracy = []
